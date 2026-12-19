@@ -6,7 +6,7 @@
     "role": "public",
     "title": "马铃薯教育 · 让每一次学习都有清晰的下一步",
     "file": "01-site-home.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/",
+    "href": "index.html#/",
     "textLen": 1766,
     "sk": 0,
     "overflow": 0
@@ -18,7 +18,7 @@
     "role": "public",
     "title": "账号初始设置 · 马铃薯教育",
     "file": "02-account-setup-gated.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/account-setup?role=student",
+    "href": "index.html#/account-setup?role=student",
     "textLen": 271,
     "sk": 0,
     "overflow": 0
@@ -30,7 +30,7 @@
     "role": "public",
     "title": "登录 · 马铃薯教育",
     "file": "03-login.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/login",
+    "href": "index.html#/login",
     "textLen": 550,
     "sk": 0,
     "overflow": 0
@@ -42,7 +42,7 @@
     "role": "student",
     "title": "学习首页 · 马铃薯教育",
     "file": "04-student-home.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/home",
+    "href": "index.html#/student/home",
     "textLen": 1243,
     "sk": 0,
     "overflow": 0
@@ -54,7 +54,7 @@
     "role": "student",
     "title": "课程中心 · 马铃薯教育",
     "file": "05-student-courses.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/courses",
+    "href": "index.html#/student/courses",
     "textLen": 457,
     "sk": 0,
     "overflow": 0
@@ -66,7 +66,7 @@
     "role": "student",
     "title": "课程详情 · 马铃薯教育",
     "file": "06-student-course-detail.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/courses/detail",
+    "href": "index.html#/student/courses/detail",
     "textLen": 492,
     "sk": 0,
     "overflow": 0
@@ -78,7 +78,7 @@
     "role": "student",
     "title": "在线课堂 · 马铃薯教育",
     "file": "07-student-classroom.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/classroom",
+    "href": "index.html#/student/classroom",
     "textLen": 512,
     "sk": 0,
     "overflow": 0
@@ -90,7 +90,7 @@
     "role": "student",
     "title": "直播课堂 · 马铃薯教育",
     "file": "08-student-live.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/live",
+    "href": "index.html#/student/live",
     "textLen": 401,
     "sk": 0,
     "overflow": 0
@@ -102,7 +102,7 @@
     "role": "student",
     "title": "作业与考试 · 马铃薯教育",
     "file": "09-student-homework.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/homework",
+    "href": "index.html#/student/homework",
     "textLen": 414,
     "sk": 0,
     "overflow": 0
@@ -114,7 +114,7 @@
     "role": "student",
     "title": "作业提交 · 马铃薯教育",
     "file": "10-student-homework-submit.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/homework/submit",
+    "href": "index.html#/student/homework/submit",
     "textLen": 476,
     "sk": 0,
     "overflow": 0
@@ -126,7 +126,7 @@
     "role": "student",
     "title": "练习中心 · 马铃薯教育",
     "file": "11-student-practice.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/practice",
+    "href": "index.html#/student/practice",
     "textLen": 578,
     "sk": 0,
     "overflow": 0
@@ -138,7 +138,7 @@
     "role": "student",
     "title": "AI 学伴 · 马铃薯教育",
     "file": "12-student-ai-tutor.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/ai-tutor",
+    "href": "index.html#/student/ai-tutor",
     "textLen": 522,
     "sk": 0,
     "overflow": 0
@@ -150,7 +150,7 @@
     "role": "student",
     "title": "成长报告 · 马铃薯教育",
     "file": "13-student-growth.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/growth",
+    "href": "index.html#/student/growth",
     "textLen": 456,
     "sk": 0,
     "overflow": 0
@@ -162,7 +162,7 @@
     "role": "student",
     "title": "探索发现 · 马铃薯教育",
     "file": "14-student-explore.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/explore",
+    "href": "index.html#/student/explore",
     "textLen": 309,
     "sk": 0,
     "overflow": 0
@@ -174,7 +174,7 @@
     "role": "student",
     "title": "同伴社区 · 马铃薯教育",
     "file": "15-student-community.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/community",
+    "href": "index.html#/student/community",
     "textLen": 570,
     "sk": 0,
     "overflow": 0
@@ -186,7 +186,7 @@
     "role": "student",
     "title": "学习工具 · 马铃薯教育",
     "file": "16-student-tools.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/tools",
+    "href": "index.html#/student/tools",
     "textLen": 370,
     "sk": 0,
     "overflow": 0
@@ -198,7 +198,7 @@
     "role": "student",
     "title": "课表与考勤 · 马铃薯教育",
     "file": "17-student-schedule.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/schedule",
+    "href": "index.html#/student/schedule",
     "textLen": 608,
     "sk": 0,
     "overflow": 0
@@ -210,7 +210,7 @@
     "role": "student",
     "title": "成长档案 · 马铃薯教育",
     "file": "18-student-portfolio.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/portfolio",
+    "href": "index.html#/student/portfolio",
     "textLen": 344,
     "sk": 0,
     "overflow": 0
@@ -222,7 +222,7 @@
     "role": "student",
     "title": "家校沟通 · 马铃薯教育",
     "file": "19-student-message.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/messages",
+    "href": "index.html#/student/messages",
     "textLen": 530,
     "sk": 0,
     "overflow": 0
@@ -234,7 +234,7 @@
     "role": "student",
     "title": "个人中心 · 马铃薯教育",
     "file": "20-student-profile.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/student/profile",
+    "href": "index.html#/student/profile",
     "textLen": 322,
     "sk": 0,
     "overflow": 0
@@ -246,7 +246,7 @@
     "role": "teacher",
     "title": "教学工作台 · 马铃薯教育",
     "file": "21-teacher-home.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/home",
+    "href": "index.html#/teacher/home",
     "textLen": 543,
     "sk": 0,
     "overflow": 0
@@ -258,7 +258,7 @@
     "role": "teacher",
     "title": "班级管理 · 马铃薯教育",
     "file": "22-teacher-class.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/classes",
+    "href": "index.html#/teacher/classes",
     "textLen": 577,
     "sk": 0,
     "overflow": 0
@@ -270,7 +270,7 @@
     "role": "teacher",
     "title": "课程与备课 · 马铃薯教育",
     "file": "23-teacher-lessons.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/lessons",
+    "href": "index.html#/teacher/lessons",
     "textLen": 382,
     "sk": 0,
     "overflow": 0
@@ -282,7 +282,7 @@
     "role": "teacher",
     "title": "作业与测评 · 马铃薯教育",
     "file": "24-teacher-homework.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/homework",
+    "href": "index.html#/teacher/homework",
     "textLen": 372,
     "sk": 0,
     "overflow": 0
@@ -294,7 +294,7 @@
     "role": "teacher",
     "title": "学情分析 · 马铃薯教育",
     "file": "25-teacher-analytics.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/analytics",
+    "href": "index.html#/teacher/analytics",
     "textLen": 525,
     "sk": 0,
     "overflow": 0
@@ -306,7 +306,7 @@
     "role": "teacher",
     "title": "题库与组卷 · 马铃薯教育",
     "file": "26-teacher-question-bank.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/question-bank",
+    "href": "index.html#/teacher/question-bank",
     "textLen": 637,
     "sk": 0,
     "overflow": 0
@@ -318,7 +318,7 @@
     "role": "teacher",
     "title": "直播教学 · 马铃薯教育",
     "file": "27-teacher-live.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/live",
+    "href": "index.html#/teacher/live",
     "textLen": 320,
     "sk": 0,
     "overflow": 0
@@ -330,7 +330,7 @@
     "role": "teacher",
     "title": "教研社区 · 马铃薯教育",
     "file": "28-teacher-community.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/community",
+    "href": "index.html#/teacher/community",
     "textLen": 721,
     "sk": 0,
     "overflow": 0
@@ -342,7 +342,7 @@
     "role": "teacher",
     "title": "家校沟通 · 马铃薯教育",
     "file": "29-teacher-message.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/messages",
+    "href": "index.html#/teacher/messages",
     "textLen": 478,
     "sk": 0,
     "overflow": 0
@@ -354,7 +354,7 @@
     "role": "teacher",
     "title": "AI 教学助手 · 马铃薯教育",
     "file": "30-teacher-ai.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/ai",
+    "href": "index.html#/teacher/ai",
     "textLen": 345,
     "sk": 0,
     "overflow": 0
@@ -366,7 +366,7 @@
     "role": "teacher",
     "title": "个人中心 · 马铃薯教育",
     "file": "31-teacher-profile.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/teacher/profile",
+    "href": "index.html#/teacher/profile",
     "textLen": 288,
     "sk": 0,
     "overflow": 0
@@ -378,7 +378,7 @@
     "role": "parent",
     "title": "家长首页 · 马铃薯教育",
     "file": "32-parent-home.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/home",
+    "href": "index.html#/parent/home",
     "textLen": 438,
     "sk": 0,
     "overflow": 0
@@ -390,7 +390,7 @@
     "role": "parent",
     "title": "学情报告 · 马铃薯教育",
     "file": "33-parent-report.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/report",
+    "href": "index.html#/parent/report",
     "textLen": 535,
     "sk": 0,
     "overflow": 0
@@ -402,7 +402,7 @@
     "role": "parent",
     "title": "课表与考勤 · 马铃薯教育",
     "file": "34-parent-schedule.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/schedule",
+    "href": "index.html#/parent/schedule",
     "textLen": 783,
     "sk": 0,
     "overflow": 0
@@ -414,7 +414,7 @@
     "role": "parent",
     "title": "成长档案 · 马铃薯教育",
     "file": "35-parent-portfolio.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/portfolio",
+    "href": "index.html#/parent/portfolio",
     "textLen": 516,
     "sk": 0,
     "overflow": 0
@@ -426,7 +426,7 @@
     "role": "parent",
     "title": "家校沟通 · 马铃薯教育",
     "file": "36-parent-message.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/messages",
+    "href": "index.html#/parent/messages",
     "textLen": 555,
     "sk": 0,
     "overflow": 0
@@ -438,7 +438,7 @@
     "role": "parent",
     "title": "服务与缴费 · 马铃薯教育",
     "file": "37-parent-fees.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/fees",
+    "href": "index.html#/parent/fees",
     "textLen": 575,
     "sk": 0,
     "overflow": 0
@@ -450,7 +450,7 @@
     "role": "parent",
     "title": "身心健康 · 马铃薯教育",
     "file": "38-parent-health.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/health",
+    "href": "index.html#/parent/health",
     "textLen": 542,
     "sk": 0,
     "overflow": 0
@@ -462,7 +462,7 @@
     "role": "parent",
     "title": "安全守护 · 马铃薯教育",
     "file": "39-parent-safety.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/safety",
+    "href": "index.html#/parent/safety",
     "textLen": 496,
     "sk": 0,
     "overflow": 0
@@ -474,7 +474,7 @@
     "role": "parent",
     "title": "家庭教育 · 马铃薯教育",
     "file": "40-parent-education.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/education",
+    "href": "index.html#/parent/education",
     "textLen": 568,
     "sk": 0,
     "overflow": 0
@@ -486,7 +486,7 @@
     "role": "parent",
     "title": "AI 学情助手 · 马铃薯教育",
     "file": "41-parent-ai.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/ai",
+    "href": "index.html#/parent/ai",
     "textLen": 366,
     "sk": 0,
     "overflow": 0
@@ -498,7 +498,7 @@
     "role": "parent",
     "title": "个人中心 · 马铃薯教育",
     "file": "42-parent-profile.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/profile",
+    "href": "index.html#/parent/profile",
     "textLen": 469,
     "sk": 0,
     "overflow": 0
@@ -510,7 +510,7 @@
     "role": "parent",
     "title": "孩子管理 · 马铃薯教育",
     "file": "43-parent-child.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/parent/children",
+    "href": "index.html#/parent/children",
     "textLen": 536,
     "sk": 0,
     "overflow": 0
@@ -522,7 +522,7 @@
     "role": "admin",
     "title": "运营大盘 · 马铃薯教育",
     "file": "44-admin-dashboard.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/dashboard",
+    "href": "index.html#/admin/dashboard",
     "textLen": 356,
     "sk": 0,
     "overflow": 0
@@ -534,7 +534,7 @@
     "role": "admin",
     "title": "用户管理 · 马铃薯教育",
     "file": "45-admin-users.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/users",
+    "href": "index.html#/admin/users",
     "textLen": 719,
     "sk": 0,
     "overflow": 0
@@ -546,7 +546,7 @@
     "role": "admin",
     "title": "教师管理 · 马铃薯教育",
     "file": "46-admin-teachers.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/teachers",
+    "href": "index.html#/admin/teachers",
     "textLen": 654,
     "sk": 0,
     "overflow": 0
@@ -558,7 +558,7 @@
     "role": "admin",
     "title": "班级管理 · 马铃薯教育",
     "file": "47-admin-class.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/classes",
+    "href": "index.html#/admin/classes",
     "textLen": 412,
     "sk": 0,
     "overflow": 0
@@ -570,7 +570,7 @@
     "role": "admin",
     "title": "课程管理 · 马铃薯教育",
     "file": "48-admin-courses.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/courses",
+    "href": "index.html#/admin/courses",
     "textLen": 578,
     "sk": 0,
     "overflow": 0
@@ -582,7 +582,7 @@
     "role": "admin",
     "title": "内容审核 · 马铃薯教育",
     "file": "49-admin-review.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/review",
+    "href": "index.html#/admin/review",
     "textLen": 539,
     "sk": 0,
     "overflow": 0
@@ -594,7 +594,7 @@
     "role": "admin",
     "title": "订单与财务 · 马铃薯教育",
     "file": "50-admin-finance.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/finance",
+    "href": "index.html#/admin/finance",
     "textLen": 907,
     "sk": 0,
     "overflow": 0
@@ -606,7 +606,7 @@
     "role": "admin",
     "title": "AI 运营助手 · 马铃薯教育",
     "file": "51-admin-ai.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/ai",
+    "href": "index.html#/admin/ai",
     "textLen": 309,
     "sk": 0,
     "overflow": 0
@@ -618,7 +618,7 @@
     "role": "admin",
     "title": "系统设置 · 马铃薯教育",
     "file": "52-admin-settings.png",
-    "href": "file:///D:/PotatoEdu/deliverable/index.html#/admin/settings",
+    "href": "index.html#/admin/settings",
     "textLen": 286,
     "sk": 0,
     "overflow": 0
