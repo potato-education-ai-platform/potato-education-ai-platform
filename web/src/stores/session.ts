@@ -15,13 +15,13 @@ export const useSession = defineStore('session', function () {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   )
 
-  const users: Record<string, UserProfile> = {
+  const users = ref<Record<string, UserProfile>>({
     student: { name: '马小薯', role: '七年级 2 班', avatar: '马' },
     teacher: { name: '王老师', role: '七年级数学', avatar: '王' },
     parent: { name: '马妈妈', role: '马小薯（七年级 2 班）', avatar: '马' },
     admin: { name: '张校长', role: '系统管理员', avatar: '张' }
-  }
-  const user = computed(function () { return users[role.value] || users.student })
+  })
+  const user = computed(function () { return users.value[role.value] || users.value.student })
 
   const children: ChildProfile[] = [
     { id: 'c1', name: '马小薯', klass: '七年级 2 班', studentNo: '20260702', school: '马铃薯中学', avatar: '薯' },
@@ -34,6 +34,14 @@ export const useSession = defineStore('session', function () {
 
   const classes = ['七年级2班（班主任）', '七年级1班', '七年级3班']
   const klass = ref<string>(localStorage.getItem('mpe-class') || classes[0])
+
+  // 登录/账号设置成功后同步显示名称，让工作台问候语与账号姓名一致。
+  function setDisplayName(forRole: Role, name: string) {
+    if (!isAuthRole(forRole)) return
+    const value = name.trim()
+    if (!value) return
+    users.value[forRole] = { ...users.value[forRole], name: value, avatar: value.slice(0, 1) || users.value[forRole].avatar }
+  }
 
   // 演示身份切换：只改内存里的角色，不写存储、不产生任何认证凭据。
   function setRole(next: Role) {
@@ -87,7 +95,7 @@ export const useSession = defineStore('session', function () {
   return {
     role, user, users, collapsed, font, motionOff,
     children, childId, child, classes, klass,
-    setRole, logout, toggleCollapsed, setFont, setMotionOff, setChild, addChild, setKlass,
+    setRole, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff, setChild, addChild, setKlass,
     applyFont, applyMotion
   }
 })

@@ -58,6 +58,7 @@ const roleOptions: { key: AuthRole; label: string; icon: string }[] = [
 function toggle() { open.value = !open.value }
 function close() { open.value = false }
 function info() { close(); router.push(profileRoute.value) }
+function accountSettings() { close(); router.push({ path: '/account-setup', query: { role: session.role, from: 'account' } }) }
 // 切换账号：先结束当前会话，再进入目标端的登录页；不在已登录会话里直接改角色，避免被当成鉴权绕过。
 function switchAccount(item: { key: AuthRole; label: string; icon: string }) {
   close()
@@ -90,6 +91,10 @@ defineOptions({ name: 'common-shell-UserMenu' })
       <button type="button" role="menuitem" @click="info">
         <Icon name="user" :size="16" />个人中心
       </button>
+      <button type="button" role="menuitem" @click="accountSettings">
+        <Icon name="shield-check" :size="16" />账号设置
+      </button>
+
       <div class="menu-sep" />
       <div class="menu-label">切换账号</div>
       <div class="role-switch" role="group" aria-label="切换到其它账号登录">

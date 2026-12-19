@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isAuthRole, type AuthRole } from '@/data/accounts'
+import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
 import { readLocalAccount, saveLocalAccount } from '@/utils/localAuth'
+import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -10,6 +11,11 @@ import Icon from '@/components/common/Icon.vue'
 const route = useRoute()
 const router = useRouter()
 const ui = useUi()
+const session = useSession()
+const isFirst = computed(function () { return route.query.first === '1' })
+const fromAccount = computed(function () { return route.query.from === 'account' })
+const pageTitle = computed(function () { return isFirst.value ? '首次登录设置密码' : fromAccount.value ? '账号与安全设置' : current.value.title + '初始设置' })
+const backTo = computed(function () { return fromAccount.value ? homeForRole(session.role) : '/login' })
 
 const roleOptions: { key: AuthRole; label: string; title: string; icon: string; placeholder: string }[] = [
   { key: 'student', label: '学生端', title: '学生账号', icon: 'graduation', placeholder: '学号或学生账号，如 20260702' },
@@ -53,6 +59,13 @@ async function submit() {
   saving.value = true
   try {
     await saveLocalAccount(role.value, acc, display, password.value)
+    session.setDisplayName(role.value, display)
+    if (isFirst.value || (fromAccount.value && session.role === role.value)) {
+      ui.toast(isFirst.value ? '新密码已保存，正在进入' + current.value.label + '工作台' : '账号设置已保存')
+      session.setRole(role.value)
+      router.replace(homeForRole(role.value))
+      return
+    }
     ui.toast('账号初始设置成功，请登录')
     router.replace({ path: '/login', query: { role: role.value, account: acc, setup: '1' } })
   } catch (e) {
@@ -71,14 +84,14 @@ defineOptions({ name: 'common-view-AccountSetupView' })
       <router-link class="setup-brand" to="/" aria-label="返回马铃薯教育官网">
         <BrandMark :size="36" /><span><strong>马铃薯教育</strong><small>K12 智慧学习平台</small></span>
       </router-link>
-      <router-link class="setup-back" to="/login"><Icon name="arrow-l" :size="16" />返回登录</router-link>
+      <router-link class="setup-back" :to="backTo"><Icon name="arrow-l" :size="16" />{{ fromAccount ? '返回工作台' : '返回登录' }}</router-link>
     </header>
 
     <main class="setup-main">
       <section class="setup-intro" aria-labelledby="setup-title">
         <p class="setup-kicker"><span class="setup-dot" aria-hidden="true"></span>ACCOUNT SETUP</p>
         <h1 id="setup-title">账号初始设置</h1>
-        <p class="setup-lead">第一次使用？先为你的身份设置登录账号和密码，再回到登录页进入对应工作台。</p>
+        <p class="setup-lead">{{ isFirst ? '已通过初始密码验证，请设置新的登录密码；保存后将自动进入对应工作台。' : fromAccount ? '在这里修改登录账号、显示名称或登录密码；保存后立即生效并返回工作台。' : '第一次使用？先为你的身份设置登录账号和密码，再回到登录页进入对应工作台。' }}</p>
         <ol class="setup-steps">
           <li><span class="num">01</span><div><b>选择所属的端</b><small>学生、教师、家长或管理后台</small></div></li>
           <li><span class="num">02</span><div><b>设置账号与密码</b><small>账号用于登录，密码至少 6 位</small></div></li>
@@ -87,7 +100,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
       </section>
 
       <section class="setup-card" aria-label="账号初始设置表单">
-        <div class="setup-roles" role="group" aria-label="选择要设置的端">
+        <div v-if="!fromAccount" class="setup-roles" role="group" aria-label="选择要设置的端">
           <button
             v-for="item in roleOptions"
             :key="item.key"
@@ -102,9 +115,10 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 
         <div class="setup-head">
           <span class="setup-head-icon"><Icon :name="current.icon" :size="24" /></span>
-          <div><p>{{ current.label }}</p><h2>{{ current.title }}初始设置</h2></div>
+          <div><p>{{ current.label }}</p><h2>{{ pageTitle }}</h2></div>
         </div>
 
+        <p v-if="isFirst" class="setup-first-tip"><Icon name="shield-check" :size="16" />首次登录：请先设置新的登录密码。保存后原初始密码失效，并自动进入{{ current.label }}工作台。</p>
         <p v-if="role !== 'admin'" class="setup-admin-tip">内置账号 <b>{{ current.key === 'student' ? 'STU12345' : current.key === 'teacher' ? 'TEA12345' : 'PAR12345' }}</b>；保存后将改用你在这里设置的账号与密码登录。</p>
         <p v-if="role === 'admin'" class="setup-admin-tip"><Icon name="shield-check" :size="16" />管理员内置账号 <b>admin</b>，初始密码 <b>12345</b>；保存后以新设置的账号与密码登录。</p>
 
@@ -169,6 +183,8 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 .setup-head-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; color: var(--color-primary-700); background: var(--color-primary-50); flex-shrink: 0; }
 .setup-head p { margin: 0; color: var(--color-primary-700); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
 .setup-head h2 { margin: 8px 0 0; font-size: 20px; line-height: 1.35; font-weight: 800; }
+.setup-first-tip { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 16px; border-radius: 12px; background: var(--color-success-bg); color: var(--color-success); font-size: 12px; line-height: 1.7; }
+.setup-first-tip .ico { flex-shrink: 0; }
 .setup-admin-tip { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 16px; border-radius: 12px; background: var(--color-info-bg); color: var(--color-info); font-size: 12px; line-height: 1.7; }
 .setup-admin-tip .ico { flex-shrink: 0; }
 .setup-form { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; }

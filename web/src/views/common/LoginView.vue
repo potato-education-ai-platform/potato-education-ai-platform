@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
-import { DEFAULT_ACCOUNTS, verifyLocalAccount } from '@/utils/localAuth'
+import { DEFAULT_ACCOUNTS, hasCustomLocalAccount, readLocalAccount, verifyLocalAccount } from '@/utils/localAuth'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
 
@@ -83,6 +83,33 @@ watch(activeRole, function (next) {
   notice.value = ''
 })
 
+const helpMode = ref<'' | 'recovery' | 'service'>('')
+const recoveryQuery = ref('')
+const recoveryMsg = ref('')
+const recoveryResults = ref<{ role: AuthRole; label: string; account: string; name: string }[]>([])
+
+function toggleHelp(mode: 'recovery' | 'service') {
+  helpMode.value = helpMode.value === mode ? '' : mode
+  if (mode === 'recovery') { recoveryMsg.value = ''; recoveryResults.value = [] }
+}
+async function findAccount() {
+  const q = recoveryQuery.value.trim().toLowerCase()
+  recoveryResults.value = []
+  if (!q) { recoveryMsg.value = '请输入账号或姓名后再查找。'; return }
+  const found: { role: AuthRole; label: string; account: string; name: string }[] = []
+  for (const item of roleOptions) {
+    const acc = await readLocalAccount(item.key)
+    if (acc && (acc.account.toLowerCase().includes(q) || acc.name.toLowerCase().includes(q))) {
+      found.push({ role: item.key, label: item.label, account: acc.account, name: acc.name })
+    }
+  }
+  recoveryResults.value = found
+  recoveryMsg.value = found.length ? '已在本机找到匹配账号，可点击重设该端登录密码。' : '没有找到匹配账号，请检查输入，或点击「联系客服」寻求帮助。'
+}
+function goReset(item: { role: AuthRole }) {
+  router.push({ path: '/account-setup', query: { role: item.role, reset: '1' } })
+}
+
 function choose(role: AuthRole) {
   if (activeRole.value === role) return
   activeRole.value = role
@@ -112,6 +139,13 @@ async function enter() {
     return
   }
   if (result !== 'ok') { errorMsg.value = '账号或密码不正确，请重试。'; return }
+  const savedAcc = await readLocalAccount(activeRole.value)
+  if (savedAcc) session.setDisplayName(activeRole.value, savedAcc.name)
+  // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
+  if (!hasCustomLocalAccount(activeRole.value)) {
+    router.replace({ path: '/account-setup', query: { role: activeRole.value, first: '1' } })
+    return
+  }
   session.setRole(activeRole.value)
   router.replace(homeForRole(activeRole.value))
 }
@@ -225,6 +259,34 @@ defineOptions({ name: 'common-view-LoginView' })
           <div class="login-assist">
             <span>内置账号 <b>{{ DEFAULT_ACCOUNTS[activeRole].account }}</b> · 初始密码 <b>{{ DEFAULT_ACCOUNTS[activeRole].password }}</b></span>
             <router-link :to="{ path: '/account-setup', query: { role: activeRole } }">首次登录？设置账号与密码</router-link>
+          </div>
+
+          <div class="login-recovery">
+            <button type="button" :aria-expanded="helpMode === 'recovery'" aria-controls="login-recovery-panel" @click="toggleHelp('recovery')">账号找回</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" :aria-expanded="helpMode === 'service'" aria-controls="login-service-panel" @click="toggleHelp('service')">联系客服</button>
+          </div>
+
+          <div v-if="helpMode === 'recovery'" id="login-recovery-panel" class="recovery-panel">
+            <h3>账号找回</h3>
+            <p>输入本机账号或姓名，找到对应的端后可重设登录密码。</p>
+            <div class="recovery-search">
+              <input v-model="recoveryQuery" type="text" placeholder="输入账号或姓名，如 STU12345 / 马小薯" maxlength="40" @keydown.enter.prevent="findAccount" />
+              <button class="btn btn-sm" type="button" @click="findAccount">查找</button>
+            </div>
+            <p v-if="recoveryMsg" class="recovery-msg" role="status">{{ recoveryMsg }}</p>
+            <ul v-if="recoveryResults.length" class="recovery-results">
+              <li v-for="r in recoveryResults" :key="r.role">
+                <span>{{ r.label }} · {{ r.name }} <b>{{ r.account }}</b></span>
+                <button class="btn btn-sm" type="button" @click="goReset(r)">重设密码</button>
+              </li>
+            </ul>
+          </div>
+
+          <div v-if="helpMode === 'service'" id="login-service-panel" class="recovery-panel">
+            <h3>联系客服</h3>
+            <p>账号或密码无法找回时，请联系学校管理员或班主任协助核对账号信息并重置。管理员也可在本端右上角「账号设置」中维护账号与密码。</p>
+            <p class="recovery-small">在线客服 / 工单系统待接入；当前为单文件前端体验，账号只保存在本机浏览器中。</p>
           </div>
 
           <p class="login-card-note">
@@ -710,5 +772,24 @@ defineOptions({ name: 'common-view-LoginView' })
 .login-assist b { color: var(--color-ink); font-weight: 700; }
 .login-card-note { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) { .login-field input { transition: none; } }
+
+
+/* ---------- 账号找回与客服 ---------- */
+.login-recovery { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-line); font-size: 12px; color: var(--color-faint); }
+.login-recovery button { padding: 0; border: 0; background: transparent; color: var(--color-primary-700); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.login-recovery button:hover { color: var(--color-primary-800); }
+.recovery-panel { margin-top: 16px; padding: 16px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface-2); }
+.recovery-panel h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-ink); }
+.recovery-panel p { margin: 8px 0 0; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+.recovery-panel .recovery-small { color: var(--color-faint); }
+.recovery-search { display: flex; gap: 8px; margin-top: 16px; }
+.recovery-search input { flex: 1; min-width: 0; height: 40px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: 14px; outline: none; }
+.recovery-search input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 4px var(--color-primary-50); }
+.recovery-search .btn { flex-shrink: 0; height: 40px; }
+.recovery-msg { color: var(--color-ink-2) !important; }
+.recovery-results { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.recovery-results li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); font-size: 12px; color: var(--color-ink-2); }
+.recovery-results b { color: var(--color-ink); font-weight: 700; }
+.recovery-results .btn { flex-shrink: 0; }
 
 </style>

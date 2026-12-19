@@ -68,3 +68,7 @@ export async function verifyLocalAccount(role: AuthRole, account: string, passwo
   if (saved.account.trim().toLowerCase() !== account.trim().toLowerCase()) return 'bad'
   return saved.passwordHash === hash ? 'ok' : 'bad'
 }
+
+export function hasCustomLocalAccount(role: AuthRole): boolean {
+  try { return !!localStorage.getItem(KEY_PREFIX + role) } catch (e) { return false }
+}
