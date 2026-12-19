@@ -166,7 +166,6 @@ defineOptions({ name: 'teacher-class-ClassView' })
   <div>
     <PageHeader title="班级管理" subtitle="管理所带班级花名册、考勤纪律与班风建设" hero hero-theme="campus">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="openNotice">
           <Icon name="plus" :size="16" />发布班级公告
         </button>

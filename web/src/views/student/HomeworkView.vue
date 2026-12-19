@@ -389,9 +389,9 @@ defineOptions({ name: 'student-homework-HomeworkView' })
             class="btn btn-sm hw-demo-btn"
             type="button"
             :aria-pressed="demoExpired"
-            title="演示用：把限时作业立即置为已截止，再次点击恢复计时"
+            title="把限时作业立即置为已截止，再次点击恢复计时"
             @click="toggleDemoExpired"
-          >{{ demoExpired ? '演示：恢复计时' : '演示：立即到期' }}</button>
+          >{{ demoExpired ? '恢复计时' : '立即到期' }}</button>
           <select v-model="sort" class="select" style="width: auto" aria-label="排序方式">
             <option v-for="s in data.sorts" :key="s.key" :value="s.key">{{ s.label }}</option>
           </select>

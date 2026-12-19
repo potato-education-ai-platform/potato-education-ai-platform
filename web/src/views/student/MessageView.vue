@@ -25,7 +25,6 @@ defineOptions({ name: 'student-message-MessageView' })
   <div>
     <PageHeader title="家校沟通" subtitle="与老师随时保持联系，重要通知不漏读" hero hero-theme="campus">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 

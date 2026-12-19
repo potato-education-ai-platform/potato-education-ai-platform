@@ -222,7 +222,6 @@ defineOptions({ name: 'admin-courses-CoursesView' })
   <div>
     <PageHeader title="课程管理" subtitle="统筹全校课程上架、分类目录与质量巡检">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
         <button class="btn btn-primary" type="button" @click="openAdd">
           <Icon name="plus" :size="16" />新建课程
         </button>
@@ -451,7 +450,6 @@ defineOptions({ name: 'admin-courses-CoursesView' })
         <div class="row row-wrap" style="gap: 8px; margin-top: 16px; align-items: center">
           <span class="tag" :class="statusTone(preview.status)">{{ statusLabel(preview.status) }}</span>
           <span class="tag">{{ preview.category }} · {{ preview.stage }}</span>
-          <span class="tag tag-outline" style="margin-left: auto">示例数据</span>
         </div>
         <h4 style="font-size: 20px; font-weight: 600; margin: 8px 0 0">{{ preview.title }}</h4>
         <div class="hint num" style="margin-top: 8px">课程编号 · {{ preview.code }}</div>

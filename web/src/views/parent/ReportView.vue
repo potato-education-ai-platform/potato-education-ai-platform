@@ -43,7 +43,7 @@ const isEmpty = computed(function () { return ui.state === 'empty' })
 const degraded = computed(function () { return ui.state === 'degraded' })
 
 function exportReport() {
-  ui.toast('报告导出中，完成后可在消息中心下载（演示）')
+  ui.toast('报告导出中，完成后可在消息中心下载')
 }
 
 // ---- 全部测评：弹窗内可切换时间范围，查看该范围的全部测评及班均对比 ----
@@ -205,7 +205,6 @@ defineOptions({ name: 'parent-report-ReportView' })
           <div class="card-head">
             <Icon name="sparkles" :size="18" style="color: var(--color-accent)" />
             <h3>AI 家长伴学建议</h3>
-            <span class="tag tag-outline" style="margin-left: auto">演示数据</span>
           </div>
           <div class="card-body">
             <AlertBar v-if="degraded" tone="warn" title="智能讲解暂不可用">

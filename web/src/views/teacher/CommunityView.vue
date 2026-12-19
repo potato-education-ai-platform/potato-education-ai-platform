@@ -141,7 +141,6 @@ async function submit() {
   <div>
     <PageHeader title="教研社区" subtitle="跨校名师教研交流、精品公开课观摩与教案分享" hero hero-theme="campus">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="open = true">
           <Icon name="plus" :size="16" />发布教研话题
         </button>

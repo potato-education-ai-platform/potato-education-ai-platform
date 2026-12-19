@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
+import type { AuthRole } from '@/data/accounts'
 import Icon from '@/components/common/Icon.vue'
 import { THEMES, applyTheme, currentTheme } from '@/composables/useTheme'
 
@@ -48,12 +49,23 @@ const fonts = [
   { key: 'xl', label: '特大' }
 ]
 
+const roleOptions: { key: AuthRole; label: string; icon: string }[] = [
+  { key: 'student', label: '学生端', icon: 'graduation' },
+  { key: 'teacher', label: '教师端', icon: 'presentation' },
+  { key: 'parent', label: '家长端', icon: 'heart' },
+  { key: 'admin', label: '管理后台', icon: 'shield-check' }
+]
 function toggle() { open.value = !open.value }
 function close() { open.value = false }
 function info() { close(); router.push(profileRoute.value) }
-function overview() { close(); router.push('/overview') }
-// 演示身份退出：清掉本地演示角色并回官网首页（不涉及真实鉴权）
-function logout() { close(); session.logout(); router.push('/') }
+// 切换账号：先结束当前会话，再进入目标端的登录页；不在已登录会话里直接改角色，避免被当成鉴权绕过。
+function switchAccount(item: { key: AuthRole; label: string; icon: string }) {
+  close()
+  session.logout()
+  router.push({ path: '/login', query: { role: item.key } })
+}
+// 退出当前身份：回到登录页，可重新选择四端入口（不涉及真实鉴权）
+function logout() { close(); session.logout(); router.push('/login') }
 function motion(e: Event) {
   const checked = (e.target as HTMLInputElement).checked
   session.setMotionOff(checked)
@@ -78,9 +90,19 @@ defineOptions({ name: 'common-shell-UserMenu' })
       <button type="button" role="menuitem" @click="info">
         <Icon name="user" :size="16" />个人中心
       </button>
-      <button type="button" role="menuitem" @click="overview">
-        <Icon name="grid" :size="16" />切换角色 · 原型总览
-      </button>
+      <div class="menu-sep" />
+      <div class="menu-label">切换账号</div>
+      <div class="role-switch" role="group" aria-label="切换到其它账号登录">
+        <button
+          v-for="r in roleOptions"
+          :key="r.key"
+          type="button"
+          :aria-label="'切换到' + r.label + '登录'"
+          @click="switchAccount(r)"
+        >
+          <Icon :name="r.icon" :size="16" />{{ r.label }}
+        </button>
+      </div>
 
       <div class="menu-sep" />
       <div class="menu-label">主题风格</div>
@@ -126,3 +148,32 @@ defineOptions({ name: 'common-shell-UserMenu' })
     </div>
   </div>
 </template>
+
+<style scoped>
+.menu-label { white-space: nowrap; }
+.role-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 12px 8px;
+}
+.role-switch button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface-2);
+  color: var(--color-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.role-switch button:hover { border-color: var(--color-primary-200); background: var(--color-primary-50); color: var(--color-primary-700); }
+.role-switch button.is-active { border-color: var(--color-primary-300); background: var(--color-primary-50); color: var(--color-primary-700); }
+.role-switch button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+</style>

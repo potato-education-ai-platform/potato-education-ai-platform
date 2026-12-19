@@ -31,12 +31,12 @@ const clock = computed(function () {
 
 function toggleHand() {
   hand.value = !hand.value
-  ui.toast(hand.value ? '已举手，等待老师允许连麦（演示）' : '已取消举手')
+  ui.toast(hand.value ? '已举手，等待老师允许连麦' : '已取消举手')
 }
 function submitAnswer() {
   if (!picked.value) { ui.toast('先选一个答案吧', 'warn'); return }
   submitted.value = true
-  ui.toast('已提交答案：' + picked.value + '（演示）')
+  ui.toast('已选择答案：' + picked.value + '')
 }
 function leave() {
   ui.confirm('确定退出课堂？退出后需要重新进入直播。', '退出课堂').then(function (ok) {
@@ -89,7 +89,7 @@ defineOptions({ name: 'student-live-LiveView' })
                 <div class="wave" aria-hidden="true">
                   <i /><i /><i /><i /><i /><i /><i />
                 </div>
-                <span class="hint" style="color: rgba(255, 255, 255, .6)">直播画面加载中（演示）</span>
+                <span class="hint" style="color: rgba(255, 255, 255, .6)">直播画面加载中</span>
               </div>
             </div>
           </div>
@@ -113,22 +113,22 @@ defineOptions({ name: 'student-live-LiveView' })
               <small>举手</small>
             </div>
             <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
-              <button class="btn-ico" type="button" aria-label="白板笔" @click="ui.toast('白板笔为演示功能')">
+              <button class="btn-ico" type="button" aria-label="白板笔" @click="ui.toast('白板笔暂未开放')">
                 <Icon name="pen" :size="18" />
               </button>
               <small>白板笔</small>
             </div>
             <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
-              <button class="btn-ico" type="button" aria-label="互动" @click="ui.toast('发送互动表情（演示）')">
+              <button class="btn-ico" type="button" aria-label="互动" @click="ui.toast('发送互动表情')">
                 <Icon name="smile" :size="18" />
               </button>
               <small>互动</small>
             </div>
             <span style="flex: 1" />
-            <button class="btn-ico" type="button" aria-label="小窗" @click="ui.toast('小窗模式（演示）')">
+            <button class="btn-ico" type="button" aria-label="小窗" @click="ui.toast('小窗模式')">
               <Icon name="pip" :size="18" />
             </button>
-            <button class="btn-ico" type="button" aria-label="全屏" @click="ui.toast('全屏（演示）')">
+            <button class="btn-ico" type="button" aria-label="全屏" @click="ui.toast('全屏')">
               <Icon name="maximize" :size="18" />
             </button>
           </div>
@@ -172,7 +172,7 @@ defineOptions({ name: 'student-live-LiveView' })
               </div>
               <form class="chat-input" @submit.prevent="send">
                 <input v-model="input" class="input" type="text" placeholder="跟老师和同学们互动吧…" aria-label="聊天输入" />
-                <button class="btn-ico" type="button" aria-label="表情" @click="ui.toast('表情面板为演示功能')">
+                <button class="btn-ico" type="button" aria-label="表情" @click="ui.toast('表情面板暂未开放')">
                   <Icon name="smile" :size="18" />
                 </button>
                 <button class="btn btn-primary btn-sm" type="submit">发送</button>

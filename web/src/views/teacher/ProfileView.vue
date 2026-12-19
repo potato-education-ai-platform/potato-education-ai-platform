@@ -198,7 +198,6 @@ async function save() {
   <div>
     <PageHeader title="个人中心">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 
@@ -317,7 +316,7 @@ async function save() {
                     <label>{{ c.label }}</label>
                     <input class="input num" readonly :value="c.value" />
                   </div>
-                  <p class="hint">演示占位，字段待设计。</p>
+                  <p class="hint">更多信息待完善。</p>
                 </div>
 
                 <div v-else-if="tab === 'honors'">
@@ -325,7 +324,7 @@ async function save() {
                     <label>{{ h.label }}</label>
                     <input class="input num" readonly :value="h.value" />
                   </div>
-                  <p class="hint">演示占位，字段待设计。</p>
+                  <p class="hint">更多信息待完善。</p>
                 </div>
 
                 <div v-else>
@@ -333,7 +332,7 @@ async function save() {
                     <label>{{ a.label }}</label>
                     <input class="input num" readonly :value="a.value" />
                   </div>
-                  <p class="hint">演示占位，字段待设计。</p>
+                  <p class="hint">更多信息待完善。</p>
                 </div>
               </div>
             </div>

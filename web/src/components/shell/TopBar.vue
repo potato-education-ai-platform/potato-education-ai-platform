@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
 import Icon from '@/components/common/Icon.vue'
 import GlobalSearch from './GlobalSearch.vue'
 import UserMenu from './UserMenu.vue'
-import DemoPanel from '@/components/common/DemoPanel.vue'
 
 const emit = defineEmits<{ (e: 'toggle-nav'): void }>()
 const session = useSession()
 const ui = useUi()
 const router = useRouter()
 const childOpen = ref(false)
-const demoOpen = ref(false)
-const demoWrap = ref<HTMLElement | null>(null)
 
 const isParent = computed(function () { return session.role === 'parent' })
 const MESSAGE_ROUTE: Record<string, string> = {
@@ -33,25 +30,6 @@ function openMessages() {
   childOpen.value = false
   router.push(MESSAGE_ROUTE[session.role] || '/')
 }
-
-// 演示控制台（漏斗）：点组件外部或按 Esc 收起；先收起它再开用户菜单，保证同一时刻只展开一个面板
-function onDocPointer(e: Event) {
-  if (!demoOpen.value) return
-  const el = demoWrap.value
-  if (el && e.target instanceof Node && el.contains(e.target)) return
-  demoOpen.value = false
-}
-function onDocKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && demoOpen.value) demoOpen.value = false
-}
-onMounted(function () {
-  document.addEventListener('pointerdown', onDocPointer, true)
-  document.addEventListener('keydown', onDocKey)
-})
-onBeforeUnmount(function () {
-  document.removeEventListener('pointerdown', onDocPointer, true)
-  document.removeEventListener('keydown', onDocKey)
-})
 
 defineOptions({ name: 'common-shell-TopBar' })
 </script>
@@ -88,19 +66,6 @@ defineOptions({ name: 'common-shell-TopBar' })
       </div>
 
       <div class="top-actions row" style="margin-left: auto">
-        <!-- 演示控制台入口：全站状态（默认/空/错误/加载/AI 降级/已缴清/锁定）与故障注入开关 -->
-        <div ref="demoWrap" class="menu-wrap demo-wrap">
-          <button
-            class="icon-btn"
-            type="button"
-            aria-label="演示控制台"
-            :aria-expanded="demoOpen"
-            @click="demoOpen = !demoOpen"
-          >
-            <Icon name="filter" :size="20" />
-          </button>
-          <DemoPanel v-if="demoOpen" />
-        </div>
         <button class="icon-btn" type="button" aria-label="消息通知" @click="openMessages">
           <Icon name="bell" :size="20" />
           <span class="dot" aria-hidden="true" />
@@ -113,16 +78,4 @@ defineOptions({ name: 'common-shell-TopBar' })
 
 <style scoped>
 .top-actions { gap: 4px; }
-/* 窄屏：演示控制台面板相对顶栏铺开，避免 right:0 定位到左侧越出视口 */
-@media (max-width: 768px) {
-  .demo-wrap :deep(.demo-panel) {
-    position: fixed;
-    top: 60px;
-    left: 8px;
-    right: 8px;
-    width: auto;
-    max-height: calc(100dvh - 72px);
-    overflow-y: auto;
-  }
-}
 </style>

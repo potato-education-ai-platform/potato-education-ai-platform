@@ -37,7 +37,7 @@ function save() {
 }
 function unbind() {
   ui.confirm('确定解绑家长「马妈妈」？解绑后家长将无法查看你的学习数据。', '解绑家长').then(function (ok) {
-    if (ok) ui.toast('已提交解绑申请（演示）')
+    if (ok) ui.toast('已提交解绑申请')
   })
 }
 

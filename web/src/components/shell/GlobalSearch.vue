@@ -13,7 +13,7 @@ const router = useRouter()
 const open = ref(false)
 const keyword = ref('')
 
-// 建议面板：按角色给出 3 条快捷入口（演示）
+// 建议面板：按角色给出 3 条快捷入口
 const picks = computed(function () {
   const map: Record<string, string[]> = {
     student: ['student-courses', 'student-homework', 'student-ai-tutor'],
@@ -29,7 +29,7 @@ const picks = computed(function () {
 
 function submit() {
   open.value = false
-  ui.toast('搜索功能正在演示中，暂不返回真实结果。')
+  ui.toast('搜索暂未接入全文检索，请使用快捷入口。')
 }
 function go(path: string) {
   open.value = false
@@ -56,7 +56,7 @@ defineOptions({ name: 'common-shell-GlobalSearch' })
       @keydown="onKey"
     />
     <div v-if="open" class="search-suggest">
-      <div class="ss-label">快捷入口（演示）</div>
+      <div class="ss-label">快捷入口</div>
       <a v-for="s in picks" :key="s.id" @mousedown.prevent="go(s.path)">
         <span>{{ s.title }}</span>
         <small>{{ ROLE_LABEL[s.role] }}</small>

@@ -73,7 +73,6 @@ defineOptions({ name: 'parent-safety-SafetyView' })
         <Icon name="shield" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 

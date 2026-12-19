@@ -72,9 +72,9 @@ watch(flow, function (f) {
   mode.value = f.scope.modes[0]
 }, { immediate: true })
 
-function startCamera() { ui.toast('已打开相机（演示），拍好会自动纠偏') }
-function pickFile() { ui.toast('已选择文件（演示），支持 JPG / PNG / PDF') }
-function retake(p: any) { ui.toast('已重拍「' + p.name + '」（演示）') }
+function startCamera() { ui.toast('相机拍摄将在接入上传服务后开放') }
+function pickFile() { ui.toast('文件选择将在接入上传服务后开放（支持 JPG / PNG / PDF）') }
+function retake(p: any) { ui.toast('已重拍「' + p.name + '」') }
 
 function toScope() { step.value = 'scope' }
 

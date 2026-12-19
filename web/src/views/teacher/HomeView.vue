@@ -56,7 +56,6 @@ defineOptions({ name: 'teacher-home-HomeView' })
         <Icon name="sprout" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 

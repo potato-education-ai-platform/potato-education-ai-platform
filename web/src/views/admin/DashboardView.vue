@@ -74,7 +74,6 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
       </template>
       <template #actions>
         <span v-if="loading && view" class="tag">更新中…</span>
-        <span class="tag tag-outline">示例数据</span>
         <Segmented v-model="range" :options="ranges" />
         <button class="btn btn-primary" type="button" :disabled="exporting" @click="exportReport">
           <Icon name="download" :size="16" />{{ exporting ? '正在创建…' : '导出报表' }}

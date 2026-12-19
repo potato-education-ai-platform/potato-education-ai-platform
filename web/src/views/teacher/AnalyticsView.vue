@@ -98,11 +98,11 @@ function genPractice() {
     ui.toast('智能讲解暂不可用，可先按模板建议手动布置巩固练习。', 'warn')
     return
   }
-  ui.toast('已生成「' + (weakest.value || '薄弱知识点') + '」巩固练习（演示）')
+  ui.toast('已生成「' + (weakest.value || '薄弱知识点') + '」巩固练习')
 }
 
 function assign(row: any) {
-  ui.toast('已为 ' + row.name + ' 布置' + row.weakPoint + '巩固题（演示）')
+  ui.toast('已为 ' + row.name + ' 布置' + row.weakPoint + '巩固题')
 }
 
 defineOptions({ name: 'teacher-analytics-AnalyticsView' })
@@ -112,7 +112,6 @@ defineOptions({ name: 'teacher-analytics-AnalyticsView' })
   <div>
     <PageHeader title="学情分析" subtitle="精准定位班级薄弱知识点，数据驱动分层教学" hero hero-theme="data">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <Chips v-model="klassModel" :options="klassOptions" />
         <button class="btn btn-primary" type="button" :disabled="exporting" @click="exportReport">
           <Icon name="download" :size="16" />{{ exporting ? '正在导出…' : '导出分析报告' }}

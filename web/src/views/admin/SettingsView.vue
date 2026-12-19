@@ -126,7 +126,6 @@ defineOptions({ name: 'admin-settings-SettingsView' })
   <div>
     <PageHeader title="系统设置" subtitle="配置学校基础信息、角色权限、安全策略与系统日志">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
       </template>
     </PageHeader>
 

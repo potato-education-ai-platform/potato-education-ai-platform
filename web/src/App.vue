@@ -10,8 +10,9 @@ import { initTheme } from '@/composables/useTheme'
 const route = useRoute()
 const session = useSession()
 
-// 官网首页与登录页使用独立全屏版式，工作台共用 AppShell
-const useShell = computed(function () { return route.name !== 'login' && route.name !== 'site-home' })
+// 官网首页、登录页与账号初始设置使用独立全屏版式，工作台共用 AppShell
+const PUBLIC_PAGES = ['login', 'site-home', 'account-setup']
+const useShell = computed(function () { return !PUBLIC_PAGES.includes(String(route.name || '')) })
 
 onMounted(function () {
   session.applyFont()

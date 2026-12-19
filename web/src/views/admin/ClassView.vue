@@ -41,7 +41,6 @@ defineOptions({ name: 'admin-class-ClassView' })
   <div>
     <PageHeader title="班级管理" subtitle="统一维护班级建制、班主任配置与考勤概览">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
         <button class="btn btn-primary" type="button" @click="todo('新建班级')">
           <Icon name="grid" :size="16" />新建班级
         </button>

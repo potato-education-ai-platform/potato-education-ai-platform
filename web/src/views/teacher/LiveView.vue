@@ -225,7 +225,6 @@ onUnmounted(function () {
     <PageHeader title="直播教学" subtitle="七年级2班 · 一次函数专题">
       <template #icon><Icon name="sprout" :size="20" class="text-primary" /></template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-danger-solid" type="button" :disabled="ended || ending" @click="endLive">
           {{ ended ? '已结束' : ending ? '结束中…' : '结束直播' }}
         </button>

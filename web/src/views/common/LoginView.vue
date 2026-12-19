@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
+import { DEFAULT_ACCOUNTS, verifyLocalAccount } from '@/utils/localAuth'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
 
@@ -10,31 +11,109 @@ const route = useRoute()
 const router = useRouter()
 const session = useSession()
 
-interface DemoRoleOption {
+interface LoginRoleOption {
   key: AuthRole
   label: string
+  tab: string
+  title: string
   icon: string
   lead: string
   desc: string
+  persona: string
+  personaSub: string
+  button: string
+  scope: string[]
 }
 
-// 四个身份入口：点击即进入对应工作台，不提交任何表单，也不调用任何接口。
-const roleOptions: DemoRoleOption[] = [
-  { key: 'student', label: '学生', icon: 'graduation', lead: '继续今天的学习', desc: '课程、作业、练习与成长记录' },
-  { key: 'teacher', label: '教师', icon: 'presentation', lead: '安排今天的教学', desc: '备课、作业反馈与班级学情' },
-  { key: 'parent', label: '家长', icon: 'heart', lead: '了解孩子的近况', desc: '学情报告、成长档案与家校沟通' },
-  { key: 'admin', label: '管理员', icon: 'shield-check', lead: '查看学校运营全貌', desc: '课程、班级、教师与运营概览' }
+// 四个端各自独立的登录入口；只用前端内存中的体验身份，不校验、不保存任何账号密码。
+const roleOptions: LoginRoleOption[] = [
+  {
+    key: 'student', label: '学生', tab: '学生端登录', title: '学生登录', icon: 'graduation',
+    lead: '继续今天的学习', desc: '进入学生端学习空间，继续课程、作业、练习与成长记录。',
+    persona: '马小薯', personaSub: '七年级 2 班 · 学生', button: '登录学生端',
+    scope: ['课程中心', '作业考试', '成长报告']
+  },
+  {
+    key: 'teacher', label: '教师', tab: '教师端登录', title: '教师登录', icon: 'presentation',
+    lead: '安排今天的教学', desc: '进入教师工作台，开展备课、作业反馈、学情分析与班级管理。',
+    persona: '王老师', personaSub: '七年级数学 · 教师', button: '登录教师端',
+    scope: ['课程与备课', '作业与测评', '学情分析']
+  },
+  {
+    key: 'parent', label: '家长', tab: '家长端登录', title: '家长登录', icon: 'heart',
+    lead: '了解孩子的近况', desc: '进入家长端成长空间，查看学情报告、成长档案并与老师沟通。',
+    persona: '马妈妈', personaSub: '马小薯的家长', button: '登录家长端',
+    scope: ['学情报告', '成长档案', '家校沟通']
+  },
+  {
+    key: 'admin', label: '管理员', tab: '管理员登录', title: '管理员登录', icon: 'shield-check',
+    lead: '查看学校运营全貌', desc: '进入学校管理后台，查看课程、班级、教师、内容审核与运营数据。',
+    persona: '张校长', personaSub: '学校管理员', button: '进入管理后台',
+    scope: ['教务管理', '内容审核', '运营大盘']
+  }
 ]
 
-const requestedRole = typeof route.query.role === 'string' ? route.query.role : ''
-const suggested = computed<AuthRole | ''>(function () {
-  return isAuthRole(requestedRole) ? requestedRole : ''
+function roleFromQuery(): AuthRole {
+  const raw = route.query.role
+  return typeof raw === 'string' && isAuthRole(raw) ? raw : 'student'
+}
+const activeRole = ref<AuthRole>(roleFromQuery())
+watch(function () { return route.query.role }, function () {
+  const next = roleFromQuery()
+  if (next !== activeRole.value) activeRole.value = next
+})
+const activeOption = computed<LoginRoleOption>(function () {
+  return roleOptions.find(function (item) { return item.key === activeRole.value }) || roleOptions[0]
+})
+const accountCopy: Record<AuthRole, { label: string; placeholder: string }> = {
+  student: { label: '学号 / 学生账号', placeholder: '请输入学号或学生账号' },
+  teacher: { label: '工号 / 教师账号', placeholder: '请输入工号或教师账号' },
+  parent: { label: '手机号 / 家长账号', placeholder: '请输入手机号或家长账号' },
+  admin: { label: '管理员账号', placeholder: '请输入管理员账号' }
+}
+const initialAccount = typeof route.query.account === 'string' ? route.query.account : DEFAULT_ACCOUNTS[activeRole.value].account
+const account = ref(initialAccount)
+const password = ref('')
+const errorMsg = ref('')
+const notice = ref(typeof route.query.setup === 'string' ? '账号初始设置成功，请输入密码登录。' : '')
+watch(activeRole, function (next) {
+  account.value = DEFAULT_ACCOUNTS[next].account
+  password.value = ''
+  errorMsg.value = ''
+  notice.value = ''
 })
 
-// 身份入口：只切换内存中的身份并进入对应工作台，不做真实身份认证。
-function enter(role: AuthRole) {
-  session.setRole(role)
-  router.replace(homeForRole(role))
+function choose(role: AuthRole) {
+  if (activeRole.value === role) return
+  activeRole.value = role
+  router.replace({ path: '/login', query: { role: role } })
+}
+function onTabKey(e: KeyboardEvent, index: number) {
+  let next = -1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % roleOptions.length
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index - 1 + roleOptions.length) % roleOptions.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = roleOptions.length - 1
+  if (next < 0) return
+  e.preventDefault()
+  choose(roleOptions[next].key)
+  nextTick(function () { document.getElementById('login-tab-' + roleOptions[next].key)?.focus() })
+}
+
+// 本地登录：校验账号与密码摘要；通过后进入对应工作台。未设置的本端账号需先做初始设置。
+async function enter() {
+  errorMsg.value = ''
+  notice.value = ''
+  const acc = account.value.trim()
+  if (!acc || !password.value) { errorMsg.value = '请输入账号和密码。'; return }
+  const result = await verifyLocalAccount(activeRole.value, acc, password.value)
+  if (result === 'missing') {
+    errorMsg.value = '本端尚未设置登录账号，请先点击下方“首次使用？设置账号与密码”。'
+    return
+  }
+  if (result !== 'ok') { errorMsg.value = '账号或密码不正确，请重试。'; return }
+  session.setRole(activeRole.value)
+  router.replace(homeForRole(activeRole.value))
 }
 
 defineOptions({ name: 'common-view-LoginView' })
@@ -42,7 +121,7 @@ defineOptions({ name: 'common-view-LoginView' })
 
 <template>
   <div class="login-page">
-    <aside class="story" aria-label="马铃薯教育 · 身份入口">
+    <aside class="story" aria-label="马铃薯教育 · 登录">
       <span class="story-orb story-orb--a" aria-hidden="true"></span>
       <span class="story-orb story-orb--b" aria-hidden="true"></span>
 
@@ -55,9 +134,9 @@ defineOptions({ name: 'common-view-LoginView' })
       </router-link>
 
       <div class="story-body">
-        <p class="story-kicker"><span class="kicker-dot" aria-hidden="true"></span>产品体验</p>
-        <h2>先找到自己的位置，<br /><span class="story-accent">再开始今天的学习。</span></h2>
-        <p class="story-lead">学生、教师、家长与学校，在同一套学习空间里各就其位。选择一种身份，看看它对应的工作台。</p>
+        <p class="story-kicker"><span class="kicker-dot" aria-hidden="true"></span>统一登录入口</p>
+        <h2>每一种身份，<br /><span class="story-accent">都有一个清晰的开始。</span></h2>
+        <p class="story-lead">选择所属的端，输入账号密码登录，进入对应工作台。需要切换账号时，可在右上角菜单一步回到对应端的登录入口。</p>
         <ul class="story-list">
           <li v-for="(item, index) in roleOptions" :key="item.key">
             <span class="story-list-no num">0{{ index + 1 }}</span>
@@ -77,9 +156,6 @@ defineOptions({ name: 'common-view-LoginView' })
           <span>马铃薯教育</span>
         </router-link>
         <nav class="head-links" aria-label="快捷入口">
-          <router-link class="head-link head-link--overview" to="/overview">
-            <Icon name="grid" :size="16" />查看原型总览
-          </router-link>
           <router-link class="head-link" to="/">
             <Icon name="arrow-l" :size="16" />返回官网
           </router-link>
@@ -87,37 +163,80 @@ defineOptions({ name: 'common-view-LoginView' })
       </header>
 
       <section class="login-panel" aria-labelledby="login-title">
-        <p class="login-kicker">身份入口</p>
-        <h1 id="login-title">选择身份，进入学习空间</h1>
+        <p class="login-kicker">统一登录入口</p>
+        <h1 id="login-title">登录马铃薯教育</h1>
         <p class="login-lead">
-          选择身份，进入对应工作台。
-          <span class="login-lead-note">当前为离线体验版，不进行真实身份认证，不会登录真实账号，不收集账号密码，也不会保存凭据。</span>
+          先选择所属的端，再进入你的工作台。
+          <span class="login-lead-note">当前为单文件前端登录体验：账号与密码仅在本机浏览器校验，不发送或上传到服务器；正式认证、权限与跨设备登录需接入学校统一认证服务。</span>
         </p>
 
-        <div class="role-grid" role="group" aria-label="选择身份入口">
+        <div class="role-tabs" role="tablist" aria-label="选择所属端登录">
           <button
-            v-for="item in roleOptions"
+            v-for="(item, index) in roleOptions"
             :key="item.key"
+            :id="'login-tab-' + item.key"
             type="button"
-            class="role-card"
-            :class="['role-card--' + item.key, { 'is-suggested': suggested === item.key }]"
-            :aria-label="'以' + item.label + '身份进入工作台'"
-            @click="enter(item.key)"
+            role="tab"
+            class="role-tab"
+            :class="['role-tab--' + item.key, { 'is-active': activeRole === item.key }]"
+            :aria-selected="activeRole === item.key"
+            :tabindex="activeRole === item.key ? 0 : -1"
+            aria-controls="login-role-panel"
+            @click="choose(item.key)"
+            @keydown="onTabKey($event, index)"
           >
-            <span class="role-head">
-              <span class="role-icon"><Icon :name="item.icon" :size="20" /></span>
-              <span class="role-name">{{ item.label }}</span>
-            </span>
-            <span class="role-lead">{{ item.lead }}</span>
-            <span class="role-desc">{{ item.desc }}</span>
-            <span class="role-cta">进入工作台<Icon name="arrow-r" :size="16" /></span>
+            <span class="role-tab-ico"><Icon :name="item.icon" :size="16" /></span>
+            <span>{{ item.tab }}</span>
           </button>
+        </div>
+
+        <div
+          id="login-role-panel"
+          class="login-card"
+          :class="'login-card--' + activeRole"
+          role="tabpanel"
+          :aria-labelledby="'login-tab-' + activeRole"
+        >
+          <div class="login-card-head">
+            <span class="login-card-ico"><Icon :name="activeOption.icon" :size="24" /></span>
+            <div>
+              <p class="login-card-kicker">{{ activeOption.tab }}</p>
+              <h2>{{ activeOption.title }}</h2>
+            </div>
+          </div>
+          <p class="login-card-desc">{{ activeOption.desc }}</p>
+
+          <form class="login-form" @submit.prevent="enter" novalidate>
+            <label class="login-field">
+              <span>{{ accountCopy[activeRole].label }}</span>
+              <input v-model="account" type="text" name="account" autocomplete="username" :placeholder="accountCopy[activeRole].placeholder" maxlength="40" />
+            </label>
+            <label class="login-field">
+              <span>登录密码</span>
+              <input v-model="password" type="password" name="password" autocomplete="current-password" placeholder="请输入登录密码" maxlength="64" />
+            </label>
+            <p v-if="errorMsg" class="login-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ errorMsg }}</p>
+            <p v-if="notice" class="login-notice" role="status"><Icon name="check-circle" :size="16" />{{ notice }}</p>
+            <button class="btn btn-primary login-submit" type="submit">
+              {{ activeOption.button }}<Icon name="arrow-r" :size="16" />
+            </button>
+          </form>
+
+          <div class="login-assist">
+            <span>内置账号 <b>{{ DEFAULT_ACCOUNTS[activeRole].account }}</b> · 初始密码 <b>{{ DEFAULT_ACCOUNTS[activeRole].password }}</b></span>
+            <router-link :to="{ path: '/account-setup', query: { role: activeRole } }">首次登录？设置账号与密码</router-link>
+          </div>
+
+          <p class="login-card-note">
+            <Icon name="shield-check" :size="16" />
+            <span>本页为单文件前端的本地登录体验：账号与密码摘要仅保存在当前浏览器，不发送到服务器；真实账号与权限由学校统一认证服务管理，待后端接入后生效。</span>
+          </p>
         </div>
       </section>
 
       <footer class="login-foot-bar">
         <span>© <span class="num">2026</span> 马铃薯教育</span>
-        <router-link class="foot-overview" to="/overview">查看原型总览<Icon name="arrow-r" :size="16" /></router-link>
+        <span class="foot-tagline">从课堂到家庭，连接每一次教与学</span>
       </footer>
     </main>
   </div>
@@ -437,4 +556,159 @@ defineOptions({ name: 'common-view-LoginView' })
   .role-card:hover { transform: none; }
   .role-card:hover .role-cta .ico { transform: none; }
 }
+
+/* ---------- 2026-12-19 登录页：四个端独立登录入口 ---------- */
+.role-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 24px;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+}
+.role-tab {
+  --tab-tone: var(--color-primary-700);
+  --tab-soft: var(--color-primary-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.role-tab--teacher { --tab-tone: var(--color-success); --tab-soft: var(--color-success-bg); }
+.role-tab--parent { --tab-tone: var(--color-accent-700); --tab-soft: var(--color-accent-50); }
+.role-tab--admin { --tab-tone: var(--color-info); --tab-soft: var(--color-info-bg); }
+.role-tab:hover { color: var(--tab-tone); background: var(--tab-soft); }
+.role-tab.is-active { border-color: var(--tab-tone); color: var(--tab-tone); background: var(--tab-soft); font-weight: 700; }
+.role-tab-ico { display: inline-grid; place-items: center; flex-shrink: 0; }
+
+.login-card {
+  --card-tone: var(--color-primary-700);
+  --card-soft: var(--color-primary-50);
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px solid var(--color-line);
+  border-top: 4px solid var(--card-tone);
+  border-radius: 20px;
+  background: var(--color-surface);
+}
+.login-card--teacher { --card-tone: var(--color-success); --card-soft: var(--color-success-bg); }
+.login-card--parent { --card-tone: var(--color-accent-700); --card-soft: var(--color-accent-50); }
+.login-card--admin { --card-tone: var(--color-info); --card-soft: var(--color-info-bg); }
+.login-card-head { display: flex; align-items: center; gap: 16px; }
+.login-card-ico {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  color: var(--card-tone);
+  background: var(--card-soft);
+}
+.login-card-kicker { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--card-tone); }
+.login-card h2 { margin: 8px 0 0; font-size: 20px; line-height: 1.35; font-weight: 800; color: var(--color-ink); }
+.login-card-desc { margin: 16px 0 0; font-size: 14px; line-height: 1.8; color: var(--color-ink-2); }
+.login-scope { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.login-scope li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  color: var(--color-ink-2);
+  background: var(--color-surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.login-scope li .ico { color: var(--card-tone); }
+.login-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+}
+.login-identity-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--card-tone);
+}
+.login-identity-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.5; }
+.login-identity-text small { font-size: 12px; color: var(--color-muted); }
+.login-identity-text b { font-size: 14px; font-weight: 700; color: var(--color-ink); }
+.login-identity-text em { font-size: 12px; font-style: normal; color: var(--color-muted); }
+.login-identity-tag {
+  flex-shrink: 0;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--card-soft);
+  color: var(--card-tone);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.login-submit { width: 100%; min-height: 48px; margin-top: 16px; justify-content: center; font-size: 14px; font-weight: 700; }
+.login-card-note { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
+.login-card-note .ico { flex-shrink: 0; color: var(--card-tone); }
+.foot-tagline { color: var(--color-faint); }
+
+@media (max-width: 640px) {
+  .role-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+  .role-tab { justify-content: flex-start; padding: 8px; font-size: 12px; }
+  .login-card { padding: 16px; border-radius: 16px; }
+  .login-card-head { gap: 8px; }
+  .login-card-ico { width: 40px; height: 40px; border-radius: 12px; }
+  .login-identity { gap: 8px; padding: 8px; }
+  .login-identity-avatar { width: 32px; height: 32px; border-radius: 8px; }
+  .login-identity-tag { display: none; }
+  .login-submit { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .role-tab { transition: none; }
+}
+
+
+/* ---------- 2026-12-19 登录表单：账号 / 密码 ---------- */
+.login-form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.login-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.login-field > span { font-size: 12px; font-weight: 600; color: var(--color-ink-2); }
+.login-field input { width: 100%; height: 44px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: 14px; outline: none; }
+.login-field input:focus { border-color: var(--card-tone); box-shadow: 0 0 0 4px var(--card-soft); }
+.login-field input::placeholder { color: var(--color-faint); }
+.login-submit { margin-top: 0; }
+.login-error, .login-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 16px; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+.login-error { background: var(--color-danger-bg); color: var(--color-danger); }
+.login-notice { background: var(--color-success-bg); color: var(--color-success); }
+.login-error .ico, .login-notice .ico { flex-shrink: 0; margin-top: 2px; }
+.login-assist { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; font-size: 12px; line-height: 1.6; color: var(--color-muted); }
+.login-assist a { color: var(--color-primary-700); font-weight: 600; text-decoration: none; }
+.login-assist a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.login-assist b { color: var(--color-ink); font-weight: 700; }
+.login-card-note { margin-top: 16px; }
+@media (prefers-reduced-motion: reduce) { .login-field input { transition: none; } }
+
 </style>

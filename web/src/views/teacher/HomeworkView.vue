@@ -250,7 +250,6 @@ defineOptions({ name: 'teacher-homework-HomeworkView' })
   <div>
     <PageHeader title="作业与测评" subtitle="布置分层作业、AI 智能批改与发布随堂测评" hero>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="openModal()">
           <Icon name="plus" :size="16" />布置新作业
         </button>

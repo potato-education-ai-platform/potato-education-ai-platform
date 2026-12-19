@@ -39,7 +39,7 @@ function goLesson(state: string) {
   if (state === 'locked') { ui.toast('这一节还没解锁，先完成前面的内容吧。', 'warn'); return }
   router.push('/student/classroom')
 }
-function download(name: string) { ui.toast('已开始下载：' + name + '（演示）') }
+function download(name: string) { ui.toast('已开始下载：' + name + '') }
 
 defineOptions({ name: 'student-course-CourseDetailView' })
 </script>

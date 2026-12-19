@@ -32,7 +32,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
 </script>
 
 <template>
-  <div class="site">
+  <div id="site-top" class="site">
     <header class="site-head">
       <div class="site-wrap head-inner">
         <router-link class="brand-link" to="/" aria-label="马铃薯教育官网首页">
@@ -43,15 +43,17 @@ defineOptions({ name: 'common-view-SiteHomeView' })
           </span>
         </router-link>
 
-        <nav class="site-nav" aria-label="官网导航">
-          <button type="button" @click="scrollTo('roles')"><span class="nav-no num">01</span>适用角色</button>
-          <button type="button" @click="scrollTo('platform')"><span class="nav-no num">02</span>平台能力</button>
-          <button type="button" @click="scrollTo('principles')"><span class="nav-no num">03</span>教育理念</button>
+        <nav class="site-nav" aria-label="功能介绍导航">
+          <button type="button" @click="scrollTo('site-top')">首页</button>
+          <button type="button" @click="scrollTo('feature-classroom')">课堂学习</button>
+          <button type="button" @click="scrollTo('feature-homework')">作业反馈</button>
+          <button type="button" @click="scrollTo('feature-ai')">AI 学伴</button>
+          <button type="button" @click="scrollTo('feature-growth')">成长档案</button>
+          <button type="button" @click="scrollTo('feature-school')">校园管理</button>
         </nav>
 
         <div class="head-actions">
-          <router-link class="head-ghost" to="/overview">原型总览</router-link>
-          <router-link class="site-btn site-btn--primary site-btn--sm" to="/login">开始体验<Icon name="arrow-r" :size="16" /></router-link>
+          <router-link class="site-btn site-btn--primary site-btn--sm" to="/login">登录<Icon name="arrow-r" :size="16" /></router-link>
         </div>
       </div>
     </header>
@@ -64,15 +66,16 @@ defineOptions({ name: 'common-view-SiteHomeView' })
             <h1 id="hero-title">让每一次学习，<br /><span class="hl">都有清晰的下一步。</span></h1>
             <p class="hero-lead">马铃薯教育连接学生、教师、家长与学校，把课程、作业、反馈与成长记录放进一个温暖而有序的学习空间。少一点手忙脚乱，多一点专注和笃定。</p>
             <div class="hero-actions">
-              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">开始体验<Icon name="arrow-r" :size="18" /></router-link>
+              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
               <button type="button" class="site-btn site-btn--ghost site-btn--lg" @click="scrollTo('platform')">看看平台能做什么<Icon name="chev-d" :size="16" /></button>
             </div>
             <ul class="hero-facts">
-              <li><Icon name="check-circle" :size="16" />四种身份，各自独立的工作空间</li>
+              <li><Icon name="check-circle" :size="16" />从课堂到家庭，学习与成长都有迹可循</li>
+              <li><Icon name="check-circle" :size="16" />课程 · 作业 · 反馈 · 成长，一条主线连接</li>
             </ul>
             <nav class="hero-index" aria-label="页面章节">
-              <button type="button" @click="scrollTo('roles')">适用角色</button>
-              <button type="button" @click="scrollTo('platform')">平台能力</button>
+              <button type="button" @click="scrollTo('platform')">核心功能</button>
+              <button type="button" @click="scrollTo('roles')">试用角色</button>
               <button type="button" @click="scrollTo('principles')">教育理念</button>
             </nav>
           </div>
@@ -123,16 +126,30 @@ defineOptions({ name: 'common-view-SiteHomeView' })
         </div>
       </section>
 
+      <div class="site-wrap hero-loop" aria-label="学习闭环">
+        <div class="loop-intro">
+          <span class="loop-mark"><Icon name="sparkles" :size="20" /></span>
+          <div><b>一条完整的学习主线</b><small>从今天要学什么，到每一步成长被看见</small></div>
+        </div>
+        <ol class="loop-steps">
+          <li><Icon name="calendar" :size="16" /><div><b>明确目标</b><small>今天学什么</small></div></li>
+          <li><Icon name="book-open" :size="16" /><div><b>课堂学习</b><small>讲练结合</small></div></li>
+          <li><Icon name="clipboard" :size="16" /><div><b>作业反馈</b><small>知道怎么改</small></div></li>
+          <li><Icon name="chart" :size="16" /><div><b>学情分析</b><small>找到薄弱点</small></div></li>
+          <li><Icon name="check-circle" :size="16" /><div><b>成长记录</b><small>看见每一步</small></div></li>
+        </ol>
+      </div>
+
       <section id="roles" class="section roles" aria-labelledby="roles-title">
         <div class="site-wrap">
           <header class="section-head">
             <div>
-              <p class="eyebrow"><span class="eyebrow-no num">01</span>适用角色</p>
-              <h2 id="roles-title">每个身份，都有清晰的工作台</h2>
+              <p class="eyebrow"><span class="eyebrow-no num">01</span>试用角色</p>
+              <h2 id="roles-title">先试一试用体验，再选择你的工作台</h2>
             </div>
             <p class="section-desc">
-              从今天要学什么，到每一次作业反馈，再到班级与学校的整体节奏。入口不同，目标一致：让教与学更从容。
-              <span class="desc-note">四个入口对应四套工作空间，点击即可进入体验。</span>
+              从今天要学什么，到每一次作业反馈，再到班级与学校的整体节奏。四种角色各自通向一套清晰的工作空间。
+              <span class="desc-note">点击任一角色，进入该端专属登录页；进入后可在右上角菜单切换账号，一步回到对应端的登录入口。</span>
             </p>
           </header>
           <div class="role-grid">
@@ -161,14 +178,14 @@ defineOptions({ name: 'common-view-SiteHomeView' })
         <div class="site-wrap">
           <header class="section-head">
             <div>
-              <p class="eyebrow"><span class="eyebrow-no num">02</span>平台能力</p>
+              <p class="eyebrow"><span class="eyebrow-no num">02</span>功能介绍</p>
               <h2 id="platform-title">把教与学，安放在清晰的节奏里</h2>
             </div>
             <p class="section-desc">围绕日常课堂与学习场景设计，每个功能都回答同一个问题：怎样让下一步更清楚？</p>
           </header>
 
           <div class="feature-grid">
-            <article class="feature-card feature-card--classroom">
+            <article id="feature-classroom" class="feature-card feature-card--classroom">
               <div class="feature-copy">
                 <span class="feature-icon"><Icon name="book-open" :size="24" /></span>
                 <h3>课堂学习，连贯而扎实</h3>
@@ -192,7 +209,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               </div>
             </article>
 
-            <article class="feature-card feature-card--homework">
+            <article id="feature-homework" class="feature-card feature-card--homework">
               <span class="feature-icon"><Icon name="clipboard" :size="24" /></span>
               <h3>作业与反馈，有始有终</h3>
               <p>从拍照上传、确认范围到收到批改结果，每一步都有回执。知道哪里做对了，更知道下一步怎么改。</p>
@@ -203,14 +220,14 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               </div>
             </article>
 
-            <article class="feature-card feature-card--ai">
+            <article id="feature-ai" class="feature-card feature-card--ai">
               <span class="feature-icon"><Icon name="sparkles" :size="24" /></span>
               <h3>AI 学伴，陪你想明白</h3>
               <p>遇到不会的题，先问思路、再练同类题。用耐心的分步讲解，陪你走到“懂了”的那一步。</p>
               <div class="ai-demo" aria-hidden="true">“先别急着看答案，我们把这一步拆开看看。”</div>
             </article>
 
-            <article class="feature-card feature-card--growth">
+            <article id="feature-growth" class="feature-card feature-card--growth">
               <span class="feature-icon"><Icon name="chart" :size="24" /></span>
               <h3>成长看得见，关心有方向</h3>
               <p>学习报告与成长档案记录每一次认真；家校沟通让老师与家长看见同一份进步。</p>
@@ -220,7 +237,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               </div>
             </article>
 
-            <article class="feature-card feature-card--school">
+            <article id="feature-school" class="feature-card feature-card--school">
               <span class="feature-icon"><Icon name="layers" :size="24" /></span>
               <h3>校园管理，井井有条</h3>
               <p>课程、班级、教师与运营数据统一呈现，让管理决策有依据、日常协作更顺畅。</p>
@@ -269,8 +286,8 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               <p class="cta-desc">从学生、教师、家长与管理后台任意一个入口出发，看看它对应的工作空间。</p>
             </div>
             <div class="cta-actions">
-              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">开始体验<Icon name="arrow-r" :size="18" /></router-link>
-              <router-link class="text-link" to="/overview">查看原型总览<Icon name="arrow-r" :size="16" /></router-link>
+              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
+              <button type="button" class="text-link cta-link-btn" @click="scrollTo('roles')">试用角色<Icon name="arrow-r" :size="16" /></button>
             </div>
           </div>
         </div>
@@ -290,22 +307,22 @@ defineOptions({ name: 'common-view-SiteHomeView' })
         <nav class="footer-cols" aria-label="页脚导航">
           <div class="footer-col">
             <h4>页面导航</h4>
-            <button type="button" @click="scrollTo('roles')">适用角色</button>
-            <button type="button" @click="scrollTo('platform')">平台能力</button>
+            <button type="button" @click="scrollTo('site-top')">首页</button>
+            <button type="button" @click="scrollTo('platform')">功能介绍</button>
             <button type="button" @click="scrollTo('principles')">教育理念</button>
           </div>
           <div class="footer-col">
-            <h4>身份入口</h4>
-            <router-link to="/login?role=student">学生端</router-link>
-            <router-link to="/login?role=teacher">教师端</router-link>
-            <router-link to="/login?role=parent">家长端</router-link>
-            <router-link to="/login?role=admin">管理后台</router-link>
+            <h4>登录入口</h4>
+            <router-link to="/login?role=student">学生端登录</router-link>
+            <router-link to="/login?role=teacher">教师端登录</router-link>
+            <router-link to="/login?role=parent">家长端登录</router-link>
+            <router-link to="/login?role=admin">管理员登录</router-link>
           </div>
           <div class="footer-col">
-            <h4>开始体验</h4>
-            <router-link to="/login">开始体验</router-link>
-            <router-link to="/overview">原型总览</router-link>
-            <button type="button" @click="scrollTo('roles')">查看身份说明</button>
+            <h4>快速开始</h4>
+            <router-link to="/login">登录</router-link>
+            <button type="button" @click="scrollTo('roles')">试用角色</button>
+            <button type="button" @click="scrollTo('platform')">查看功能介绍</button>
           </div>
         </nav>
       </div>
@@ -665,5 +682,64 @@ defineOptions({ name: 'common-view-SiteHomeView' })
   .site-btn, .role-card, .role-enter .ico, .site-nav button, .head-ghost, .hero-index button, .footer-col a, .footer-col button { transition: none; }
   .site-btn--primary:hover, .site-btn--ghost:hover, .role-card:hover { transform: none; }
   .role-card:hover .role-enter .ico { transform: none; }
+}
+
+/* ---------- 2026-12-19 官网增强：学习闭环条 ---------- */
+.hero-grid { padding-bottom: 40px; }
+.feature-card { scroll-margin-top: 88px; }
+.site-nav { gap: 0; }
+.site-nav button { padding-left: 12px; padding-right: 12px; }
+.hero-loop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 0 auto 48px;
+  padding: 24px 32px;
+  border: 1px solid var(--color-line);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: 0 24px 48px -40px color-mix(in srgb, var(--color-primary-900) 32%, transparent);
+}
+.loop-intro { flex: 0 0 232px; display: flex; align-items: center; gap: 16px; }
+.loop-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  color: var(--color-primary-700);
+  background: var(--color-primary-50);
+}
+.loop-intro b { display: block; font-size: 14px; font-weight: 700; line-height: 1.5; color: var(--color-ink); }
+.loop-intro small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--color-muted); }
+.loop-steps { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.loop-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+  color: var(--color-primary-700);
+}
+.loop-steps li > div { min-width: 0; }
+.loop-steps b { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--color-ink); white-space: nowrap; }
+.loop-steps small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--color-muted); white-space: nowrap; }
+.cta-link-btn { padding: 8px 0; font: inherit; font-size: 14px; font-weight: 600; }
+@media (max-width: 1080px) {
+  .hero-loop { flex-direction: column; align-items: stretch; gap: 16px; padding: 24px; }
+  .loop-intro { flex: 0 0 auto; }
+}
+@media (max-width: 768px) {
+  .hero-loop { margin-bottom: 32px; padding: 16px; }
+  .loop-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loop-steps li:last-child { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-loop { box-shadow: none; }
 }
 </style>

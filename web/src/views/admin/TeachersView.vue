@@ -188,7 +188,6 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
   <div>
     <PageHeader title="教师管理" subtitle="管理教师资质认证、授课排班与教学绩效考核">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
         <button class="btn" type="button" :disabled="exporting" @click="exportTeachers">
           <Icon name="download" :size="16" />{{ exporting ? '正在创建…' : '导出' }}
         </button>
@@ -392,7 +391,7 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
           <p v-if="addErrors.phone" class="field-error">{{ addErrors.phone }}</p>
         </div>
       </div>
-      <p class="hint">提交后进入资质认证流程，认证通过前仅可查看演示数据。</p>
+      <p class="hint">提交后进入资质认证流程，认证通过前仅可查看部分信息。</p>
       <template #foot>
         <button class="btn" type="button" @click="addOpen = false">取消</button>
         <button class="btn btn-primary" type="button" :disabled="addSubmitting" @click="submitAdd">
@@ -410,7 +409,6 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             <div class="row row-wrap" style="gap: 8px; align-items: center">
               <b style="font-size: 20px">{{ detail.name }}</b>
               <span class="tag" :class="statusTone(detail.status)">{{ detail.status }}</span>
-              <span class="tag tag-outline" style="margin-left: auto">示例数据</span>
             </div>
             <div class="row row-wrap" style="gap: 8px; margin-top: 8px">
               <span

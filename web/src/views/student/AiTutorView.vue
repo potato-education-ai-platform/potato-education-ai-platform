@@ -153,7 +153,7 @@ defineOptions({ name: 'student-ai-tutor-AiTutorView' })
             <EmptyState
               v-if="!showingCurrent && chatIdle"
               :title="activeHistory ? '「' + activeHistory.title + '」暂无对话内容' : '暂无对话内容'"
-              desc="演示数据只保留了这条历史会话的标题与时间，可回到最近的会话继续提问。"
+              desc="当前仅保留这条历史会话的标题与时间，可回到最近的会话继续提问。"
             >
               <template #action>
                 <button class="btn btn-primary btn-sm" type="button" @click="backToCurrent">回到最近会话</button>
@@ -175,10 +175,10 @@ defineOptions({ name: 'student-ai-tutor-AiTutorView' })
           </div>
 
           <form v-if="showingCurrent" class="chat-input" @submit.prevent="send">
-            <button class="btn-ico" type="button" aria-label="发送图片" @click="ui.toast('拍照上传为演示功能')">
+            <button class="btn-ico" type="button" aria-label="发送图片" @click="ui.toast('拍照上传暂未开放')">
               <Icon name="image" :size="18" />
             </button>
-            <button class="btn-ico" type="button" aria-label="语音输入" @click="ui.toast('语音输入为演示功能')">
+            <button class="btn-ico" type="button" aria-label="语音输入" @click="ui.toast('语音输入暂未开放')">
               <Icon name="mic" :size="18" />
             </button>
             <input v-model="input" class="input" type="text" placeholder="问问小薯 AI 学伴吧…" aria-label="输入问题" />

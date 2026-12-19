@@ -12,7 +12,7 @@ const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/student/practice')
 
 function start(name: string) {
-  ui.toast('已开始：' + name + '（演示）')
+  ui.toast('已开始：' + name + '')
 }
 // 展示序号：训练方式 / 薄弱点排序（仅视觉引导）
 function stepNo(i: number) { return String(i + 1).padStart(2, '0') }

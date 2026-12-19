@@ -120,7 +120,7 @@ function todo(label: string) {
   ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
 }
 function downloadInvoice() {
-  ui.toast('发票下载中（演示）')
+  ui.toast('发票下载中')
 }
 
 // ---- 订单详情弹窗：展示该订单已有字段及匹配到的电子发票 ----
@@ -171,7 +171,6 @@ defineOptions({ name: 'parent-fees-FeesView' })
         <Icon name="wallet" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 

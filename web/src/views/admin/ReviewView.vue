@@ -142,7 +142,6 @@ defineOptions({ name: 'admin-review-ReviewView' })
         <Icon name="sparkles" :size="24" class="text-primary" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
       </template>
     </PageHeader>
 
@@ -275,7 +274,6 @@ defineOptions({ name: 'admin-review-ReviewView' })
           <span class="tag tag-info">{{ detail.typeLabel }}</span>
           <span class="tag" :class="'tag-' + detail.risk.tone">{{ detail.risk.text }}</span>
           <span v-for="t in detail.tags" :key="t" class="tag tag-bad">{{ t }}</span>
-          <span class="tag tag-outline" style="margin-left: auto">示例数据</span>
         </div>
         <div class="section-label" style="margin-top: 16px">正文内容</div>
         <p class="detail-content">{{ detail.content }}</p>

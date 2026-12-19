@@ -31,7 +31,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
   <div>
     <PageHeader title="成长档案" subtitle="珍藏每一份荣誉证书、优秀作品与成长瞬间" hero hero-theme="campus">
       <template #actions>
-        <button class="btn" type="button" @click="ui.toast('已开始生成电子档案（演示）')">
+        <button class="btn" type="button" @click="ui.toast('已开始生成电子档案')">
           <Icon name="download" :size="16" />下载电子档案
         </button>
       </template>

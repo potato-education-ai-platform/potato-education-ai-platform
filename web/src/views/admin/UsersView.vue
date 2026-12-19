@@ -256,7 +256,6 @@ defineOptions({ name: 'admin-users-UsersView' })
   <div>
     <PageHeader title="用户管理" subtitle="统一管理全校学生、家长账号与角色权限">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
         <button class="btn btn-primary" type="button" @click="openAdd">
           <Icon name="plus" :size="16" />新增用户
         </button>
@@ -498,7 +497,6 @@ defineOptions({ name: 'admin-users-UsersView' })
             <div class="row row-wrap" style="gap: 8px; align-items: center">
               <b style="font-size: 20px">{{ detail.name }}</b>
               <span class="tag" :class="detail.roleTone ? 'tag-' + detail.roleTone : ''">{{ detail.roleLabel }}</span>
-              <span class="tag tag-outline" style="margin-left: auto">示例数据</span>
             </div>
             <div class="row" style="gap: 8px; margin-top: 8px">
               <span class="dot" :class="detail.status === 'disabled' ? 'dot-bad' : ''" />

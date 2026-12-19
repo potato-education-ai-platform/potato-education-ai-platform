@@ -115,7 +115,7 @@ function aiGenerate() {
     ui.toast('智能讲解暂不可用', 'warn')
     return
   }
-  ui.toast('AI 正在根据教学进度生成课件（演示）')
+  ui.toast('AI 正在根据教学进度生成课件')
 }
 
 // 新建教案
@@ -223,7 +223,6 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
   <div>
     <PageHeader title="课程与备课" subtitle="一站式管理课程大纲、PPT 课件与 AI 智能备课" hero hero-theme="campus">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="openCreate">
           <Icon name="plus" :size="16" />新建教案
         </button>

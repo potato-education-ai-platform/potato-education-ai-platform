@@ -43,13 +43,13 @@ function togglePlay() {
 }
 function toggleMute() { muted.value = !muted.value; ui.toast(muted.value ? '已静音' : '声音已开启') }
 function toggleSub() { subtitle.value = !subtitle.value; ui.toast(subtitle.value ? '字幕：开' : '字幕：关') }
-function fullscreen() { ui.toast('全屏（演示）') }
+function fullscreen() { ui.toast('全屏') }
 function seek(e: MouseEvent) {
   const el = e.currentTarget as HTMLElement
   const r = el.getBoundingClientRect()
   progress.value = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))
 }
-function saveNote() { ui.toast('笔记已保存（演示，不会真正提交）') }
+function saveNote() { ui.toast('笔记已保存（仅保存在当前页面会话）') }
 function send() { if (chat.send(input.value)) input.value = '' }
 
 const timeText = computed(function () {
@@ -145,7 +145,7 @@ defineOptions({ name: 'student-classroom-ClassroomView' })
                   :key="i"
                   class="list-item"
                   style="border: 1px solid var(--color-line); border-radius: 8px; padding: 8px 12px"
-                  @click="ui.toast('已开始下载：' + f.name + '（演示）')"
+                  @click="ui.toast('已开始下载：' + f.name + '')"
                 >
                   <Icon name="download" :size="16" style="color: var(--color-primary)" />
                   <span style="font-size: 14px">{{ f.name }}</span>

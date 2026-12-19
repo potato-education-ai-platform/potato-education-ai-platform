@@ -7,7 +7,7 @@ import { parentLoaders } from './loaders.parent'
 import { adminLoaders } from './loaders.admin'
 
 // 组件按屏懒加载。官网首页「/」是独立官网入口，不属于 SCREENS 清单（不计入屏数）。
-// 登录页是纯前端演示身份选择，不做鉴权、不拦截任何 hash 直达。
+// 登录页为单文件前端的本地登录体验（账号校验仅在本机浏览器）；不拦截任何 hash 直达，真实鉴权待后端接入。
 const loaders: Record<string, () => Promise<unknown>> = Object.assign(
   {}, commonLoaders, studentLoaders, teacherLoaders, parentLoaders, adminLoaders
 )
@@ -20,6 +20,16 @@ const routes: RouteRecordRaw[] = [
     meta: { role: 'public', title: '马铃薯教育 · 让每一次学习都有清晰的下一步' }
   }
 ]
+
+const accountSetupRoutes: RouteRecordRaw[] = [
+  {
+    path: '/account-setup',
+    name: 'account-setup',
+    component: () => import('@/views/common/AccountSetupView.vue'),
+    meta: { role: 'public', title: '账号初始设置' }
+  }
+]
+routes.push(...accountSetupRoutes)
 
 SCREENS.forEach(function (s) {
   routes.push({

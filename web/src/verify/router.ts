@@ -14,7 +14,7 @@ const routes: RouteRecordRaw[] = SCREENS.map(function (s) {
     meta: { role: s.role, title: s.title, screen: s }
   }
 })
-routes.push({ path: '/', redirect: '/overview' })
-routes.push({ path: '/:pathMatch(.*)*', redirect: '/overview' })
+routes.push({ path: '/', redirect: '/login' })
+routes.push({ path: '/:pathMatch(.*)*', redirect: '/login' })
 
 export default createRouter({ history: createWebHashHistory(), routes: routes })

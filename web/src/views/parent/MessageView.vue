@@ -207,7 +207,6 @@ defineOptions({ name: 'parent-message-MessageView' })
             <h2>{{ activeConv.name }}</h2>
             <div class="sub">{{ activeConv.sub }}</div>
           </div>
-          <span class="tag tag-outline">演示数据</span>
         </div>
 
         <div ref="logRef" class="chat-log">

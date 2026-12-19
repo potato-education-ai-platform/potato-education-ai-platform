@@ -75,7 +75,7 @@ function goJump() {
   setPage(p)
 }
 function watchVideo() {
-  ui.toast('正在打开视频（演示）')
+  ui.toast('正在打开视频')
 }
 function articleDetail() {
   ui.toast('「文章详情」正在准备中，请先体验其他功能。', 'warn')
@@ -91,7 +91,6 @@ defineOptions({ name: 'parent-education-EducationView' })
         <Icon name="book-open" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
       </template>
     </PageHeader>
 

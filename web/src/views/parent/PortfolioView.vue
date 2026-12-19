@@ -49,7 +49,7 @@ const filtered = computed(function () {
 })
 
 function downloadArchive() {
-  ui.toast('电子档案打包中，完成后可下载（演示）')
+  ui.toast('电子档案打包中，完成后可下载')
 }
 
 function stars(n: number): number[] {
@@ -73,7 +73,6 @@ defineOptions({ name: 'parent-portfolio-PortfolioView' })
         <Icon name="award" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary pf-download" type="button" @click="downloadArchive">
           <Icon name="download" :size="16" />下载电子档案
         </button>

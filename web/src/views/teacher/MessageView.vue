@@ -186,7 +186,6 @@ onUnmounted(function () {
         <div class="split-side">
           <div class="row row-between" style="padding: 12px 12px 8px">
             <span class="section-label">家校沟通</span>
-            <span class="tag tag-outline">演示数据</span>
           </div>
           <div style="padding: 0 12px 8px">
             <button class="btn btn-primary btn-block" type="button" @click="openBroadcast">

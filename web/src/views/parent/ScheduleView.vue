@@ -137,7 +137,6 @@ defineOptions({ name: 'parent-schedule-ScheduleView' })
         <Icon name="calendar" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button ref="leaveBtn" class="btn btn-primary" type="button" @click="openLeave">
           <Icon name="plus" :size="16" />在线请假
         </button>

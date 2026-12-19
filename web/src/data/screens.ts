@@ -15,7 +15,6 @@ export interface ScreenDef {
 }
 
 export const SCREENS: ScreenDef[] = [
-  { id: 'overview', path: '/overview', role: 'public', title: '原型总览', subtitle: '四端页面 + 登录 · 演示数据（屏数按清单实时计算）', layout: 'A', ready: true },
   { id: 'login', path: '/login', role: 'public', title: '登录', layout: 'F', ready: true },
 
   { id: 'student-home', path: '/student/home', role: 'student', title: '学习首页', subtitle: '今天也要加油学习哦～', hero: true, heroTheme: 'campus', layout: 'A', ready: true },

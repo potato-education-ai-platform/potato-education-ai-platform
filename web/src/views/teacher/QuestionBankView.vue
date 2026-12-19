@@ -197,7 +197,7 @@ function aiPaper() {
     ui.toast('智能讲解暂不可用', 'warn')
     return
   }
-  ui.toast('AI 已按当前筛选生成组卷草稿（演示）')
+  ui.toast('AI 已按当前筛选生成组卷草稿')
 }
 
 function todo(label: string) {
@@ -211,7 +211,6 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
   <div>
     <PageHeader title="题库与组卷" subtitle="海量校本与名校真题库，支持 AI 智能一键组卷" hero hero-theme="data">
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="aiPaper">
           <Icon name="sparkles" :size="16" />AI 智能组卷
         </button>

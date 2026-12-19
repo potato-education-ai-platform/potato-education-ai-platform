@@ -156,7 +156,6 @@ defineOptions({ name: 'admin-finance-FinanceView' })
   <div>
     <PageHeader title="订单与财务" subtitle="全平台课程订单流水、退费审批与财务对账中心">
       <template #actions>
-        <span class="tag tag-outline">示例数据</span>
         <button class="btn btn-primary" type="button" :disabled="exporting" @click="exportStatement">
           <Icon name="external" :size="16" />{{ exporting ? '正在创建…' : '导出对账单' }}
         </button>
@@ -323,7 +322,6 @@ defineOptions({ name: 'admin-finance-FinanceView' })
         <div class="row row-wrap" style="gap: 8px; align-items: center">
           <span class="tag" :class="statusTone(detail.status)">{{ statusLabel(detail.status) }}</span>
           <span class="tag">{{ detail.service }}</span>
-          <span class="tag tag-outline" style="margin-left: auto">示例数据</span>
         </div>
         <div class="detail-amount">
           <span class="hint">实付金额</span>

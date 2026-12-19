@@ -26,7 +26,7 @@ watch(function () { return session.childId }, function (id) {
 const showSkeleton = computed(function () { return loading.value && !data.value })
 const isEmpty = computed(function () { return ui.state === 'empty' })
 
-// 监护人列表：解绑后本地移除（演示）
+// 监护人列表：解绑后本地移除
 const guardians = ref<any[]>([])
 
 // 学习时间与权限：滑块与开关即时生效
@@ -111,7 +111,7 @@ watch(bindOpen, function (open) {
 function sendSms() {
   if (smsLeft.value > 0) return
   smsLeft.value = 60
-  ui.toast('验证码已发送（演示），5 分钟内有效')
+  ui.toast('验证码发送功能待接入短信服务')
   const timer = setInterval(function () {
     smsLeft.value -= 1
     if (smsLeft.value <= 0) clearInterval(timer)
@@ -140,7 +140,7 @@ async function submitBind() {
       school: '马铃薯中学',
       avatar: '新'
     })
-    ui.toast('已绑定学号 ' + no + '，等待学校确认（演示）')
+    ui.toast('绑定学号 ' + no + '，等待学校确认')
     bindOpen.value = false
     reload()
   } catch (err: any) {
@@ -160,7 +160,6 @@ defineOptions({ name: 'parent-child-ChildView' })
         <Icon name="sprout" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-outline">演示数据</span>
         <button class="btn btn-primary" type="button" @click="openBind">
           <Icon name="plus" :size="16" />绑定新孩子
         </button>
