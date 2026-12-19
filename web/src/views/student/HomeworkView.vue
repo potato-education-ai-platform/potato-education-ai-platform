@@ -1,0 +1,524 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAsync } from '@/composables/useAsync'
+import { useUi } from '@/stores/ui'
+import type { StatItem } from '@/types'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatCard from '@/components/common/StatCard.vue'
+import Chips from '@/components/common/Chips.vue'
+import Tabs from '@/components/common/Tabs.vue'
+import AlertBar from '@/components/common/AlertBar.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import FilterEmpty from '@/components/common/FilterEmpty.vue'
+import Icon from '@/components/common/Icon.vue'
+
+const router = useRouter()
+const ui = useUi()
+const { data, loading, error, reload } = useAsync<any>('/v1/student/homework')
+
+const subject = ref('all')
+const sort = ref('default')
+const tab = ref('todo')
+const page = ref(1)
+const pageSize = 4
+const jump = ref<number | string>(1)
+
+/* ---------- 加载失败：接口错误与演示控制台「错误」共用同一套提示 ---------- */
+const showError = computed(function () { return !!error.value || ui.state === 'error' })
+function retryLoad() {
+  if (ui.state === 'error') ui.setState('default')
+  reload()
+}
+
+/* ---------- 待完成数据：统计卡 / Tab 计数 / 列表 / 总数 / 分页同源 ---------- */
+// 演示控制台「空」按数据场景模拟接口返回待完成为空（todo: []），而不是用空态卡盖住列表；
+// 空态的唯一判据仍是 todoCount === 0，统计卡、Tab、筛选与分页随之同源变化。
+const todoSource = computed<any[]>(function () {
+  if (!data.value) return []
+  if (ui.state === 'empty') return []
+  return Array.isArray(data.value.todo) ? data.value.todo : []
+})
+const todoCount = computed(function () { return todoSource.value.length })
+const urgentCount = computed(function () {
+  return todoSource.value.filter(function (h: any) { return h.urgent === true }).length
+})
+const stats = computed<StatItem[]>(function () {
+  const list: StatItem[] = (data.value && data.value.stats) || []
+  return list.map(function (s: StatItem) {
+    if (s.label === '待完成') return { ...s, value: String(todoCount.value) }
+    if (s.label === '即将截止') return { ...s, value: String(urgentCount.value) }
+    return s
+  })
+})
+const tabs = computed(function () {
+  return [
+    { key: 'todo', label: '待完成', count: todoCount.value },
+    { key: 'submitted', label: '已提交' },
+    { key: 'graded', label: '已批改' },
+    { key: 'exam', label: '在线考试' }
+  ]
+})
+
+/* ---------- 排序：综合排序保持原序；最近发布按发布日期降序；截止时间优先 ---------- */
+function parseMonthDay(text: string): number {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(text || '').trim())
+  return m ? Number(m[1]) * 100 + Number(m[2]) : NaN
+}
+// 排序键：[分组, 组内升序值]。限时作业（urgent / countdown>0）最先，其次今天、明天、后天、具体日期；
+// 解析失败的排在最后并保持原顺序（同一截止时间也保持原顺序）。
+function deadlineOrder(h: any): [number, number] {
+  const sec = Number(h.countdown)
+  if (h.urgent === true || (Number.isFinite(sec) && sec > 0)) {
+    return [0, Number.isFinite(sec) ? Math.max(0, sec) : 0]
+  }
+  const raw = String(h.deadline || '').trim()
+  let m = /^(今天|明天|后天)\s*(\d{1,2})[:：](\d{2})$/.exec(raw)
+  if (m) {
+    const day = m[1] === '今天' ? 0 : m[1] === '明天' ? 1 : 2
+    return [1 + day, Number(m[2]) * 60 + Number(m[3])]
+  }
+  m = /^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2})[:：](\d{2}))?$/.exec(raw)
+  if (m) {
+    const minutes = m[3] !== undefined ? Number(m[3]) * 60 + Number(m[4]) : 23 * 60 + 59
+    return [4, (Number(m[1]) * 31 + Number(m[2])) * 1440 + minutes]
+  }
+  return [5, 0]
+}
+const sortedTodo = computed<any[]>(function () {
+  const list = todoSource.value.filter(function (h: any) {
+    return subject.value === 'all' || h.subjectKey === subject.value
+  })
+  const indexed = list.map(function (h: any, i: number) { return { h: h, i: i } })
+  if (sort.value === 'newest') {
+    indexed.sort(function (a, b) {
+      const ka = parseMonthDay(a.h.publish)
+      const kb = parseMonthDay(b.h.publish)
+      const va = Number.isNaN(ka) ? -Infinity : ka
+      const vb = Number.isNaN(kb) ? -Infinity : kb
+      if (va !== vb) return vb - va
+      return a.i - b.i
+    })
+  } else if (sort.value === 'deadline') {
+    indexed.sort(function (a, b) {
+      const ka = deadlineOrder(a.h)
+      const kb = deadlineOrder(b.h)
+      return ka[0] - kb[0] || ka[1] - kb[1] || a.i - b.i
+    })
+  }
+  return indexed.map(function (x) { return x.h })
+})
+const total = computed(function () { return sortedTodo.value.length })
+const pages = computed(function () { return Math.max(1, Math.ceil(total.value / pageSize)) })
+const pagedTodo = computed<any[]>(function () {
+  const start = (page.value - 1) * pageSize
+  return sortedTodo.value.slice(start, start + pageSize)
+})
+
+/* ---------- 分页：换筛选 / 排序 / Tab 回第 1 页；越界自动收回；跳页 clamp 到 1..pages ---------- */
+function resetPaging() { page.value = 1; jump.value = 1 }
+watch([subject, sort, tab], resetPaging)
+watch(pages, function (n) {
+  if (page.value > n) { page.value = n; jump.value = n }
+  if (page.value < 1) { page.value = 1; jump.value = 1 }
+})
+watch(page, function (p) { jump.value = p })
+function goPage(n: number) {
+  const raw = Math.trunc(Number(n))
+  const p = Number.isFinite(raw) ? Math.min(pages.value, Math.max(1, raw)) : 1
+  page.value = p
+  jump.value = p
+}
+function applyJump() {
+  const text = String(jump.value === null || jump.value === undefined ? '' : jump.value).trim()
+  const num = Number(text)
+  if (text === '' || !Number.isFinite(num)) { jump.value = page.value; return }
+  goPage(Math.trunc(num))
+}
+
+/* ---------- 每条限时作业按自己的截止时间 / 剩余秒数独立计时 ---------- */
+// 只对限时作业（urgent 或 countdown > 0）计时：截止文案带时刻（如「今天 18:00」）时以该时刻为准，
+// 这样倒计时与「今天 18:00」始终一致；无时刻时用本条 countdown 首次落盘的绝对到期时间。
+// 绝对到期时间写入 localStorage，刷新 / 重开不重置；已截止的只是到期的那一条。
+const now = ref<number>(Date.now())
+let clock: number | undefined
+onMounted(function () {
+  clock = window.setInterval(function () { now.value = Date.now() }, 1000)
+})
+onUnmounted(function () {
+  if (clock !== undefined) window.clearInterval(clock)
+})
+const DUE_KEY_PREFIX = 'mpe-hw-due-'
+const DUE_STALE_MS = 24 * 60 * 60 * 1000
+const DEMO_EXPIRED_KEY = 'mpe-hw-demo-expired'
+const expiryCache = new Map<string, number>()
+
+function isTimed(h: any): boolean {
+  const sec = Number(h.countdown)
+  return h.urgent === true || (Number.isFinite(sec) && sec > 0)
+}
+const hasTimed = computed(function () { return todoSource.value.some(isTimed) })
+
+function parseTimedDeadline(text: string, base: Date): number | null {
+  const raw = String(text || '').trim()
+  let m = /^(今天|明天|后天)\s*(\d{1,2})[:：](\d{2})$/.exec(raw)
+  if (m) {
+    const offset = m[1] === '今天' ? 0 : m[1] === '明天' ? 1 : 2
+    const hh = Number(m[2])
+    const mm = Number(m[3])
+    if (hh > 23 || mm > 59) return null
+    return new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, hh, mm, 0, 0).getTime()
+  }
+  m = /^(\d{1,2})-(\d{1,2})\s+(\d{1,2})[:：](\d{2})$/.exec(raw)
+  if (m) {
+    const hh = Number(m[3])
+    const mm = Number(m[4])
+    if (hh > 23 || mm > 59) return null
+    const ts = new Date(base.getFullYear(), Number(m[1]) - 1, Number(m[2]), hh, mm, 0, 0).getTime()
+    return ts
+  }
+  return null
+}
+function expiryOf(h: any): number {
+  const id = String(h.id)
+  const hit = expiryCache.get(id)
+  if (hit !== undefined) return hit
+  let ts = NaN
+  try {
+    const raw = Number(localStorage.getItem(DUE_KEY_PREFIX + id))
+    if (Number.isFinite(raw) && raw > 0 && raw > Date.now() - DUE_STALE_MS) ts = raw
+  } catch (e) { /* 隐私模式忽略 */ }
+  if (!Number.isFinite(ts)) {
+    const parsed = parseTimedDeadline(String(h.deadline || ''), new Date())
+    if (parsed !== null) {
+      ts = parsed
+    } else {
+      const sec = Number(h.countdown)
+      ts = Date.now() + (Number.isFinite(sec) && sec > 0 ? sec : 0) * 1000
+    }
+    try { localStorage.setItem(DUE_KEY_PREFIX + id, String(ts)) } catch (e) { /* 忽略 */ }
+  }
+  expiryCache.set(id, ts)
+  return ts
+}
+function remainingSeconds(h: any): number {
+  const ms = expiryOf(h) - now.value
+  return ms > 0 ? Math.ceil(ms / 1000) : 0
+}
+function fmtLeft(sec: number): string {
+  const v = Math.max(0, sec)
+  const h = Math.floor(v / 3600)
+  const m = Math.floor((v % 3600) / 60)
+  const s = v % 60
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return h > 0 ? p(h) + ':' + p(m) + ':' + p(s) : p(m) + ':' + p(s)
+}
+
+// 演示入口：把限时作业立即置为已截止 / 恢复计时（只影响限时作业本身，其他作业仍可正常去完成）。
+function readDemoExpired(): boolean {
+  try { return localStorage.getItem(DEMO_EXPIRED_KEY) === '1' } catch (e) { return false }
+}
+const demoExpired = ref<boolean>(readDemoExpired())
+function toggleDemoExpired() {
+  demoExpired.value = !demoExpired.value
+  try {
+    if (demoExpired.value) localStorage.setItem(DEMO_EXPIRED_KEY, '1')
+    else localStorage.removeItem(DEMO_EXPIRED_KEY)
+  } catch (e) { /* 忽略 */ }
+}
+function isExpired(h: any): boolean {
+  if (!isTimed(h)) return false
+  return demoExpired.value || remainingSeconds(h) <= 0
+}
+function leftText(h: any): string { return fmtLeft(remainingSeconds(h)) }
+
+/* ---------- 学科色标 / 跳转目标 ---------- */
+function subjectTone(key: string): string {
+  return key === 'math' ? 'tag-warn' : key === 'chinese' ? 'tag-bad' : 'tag-info'
+}
+// 跳转目标（规格书 Q-13）：待完成 → 提交向导第 1 步；已提交 → 回执；已批改 → 批改结果
+function go(id: string) {
+  router.push({ path: '/student/homework/submit', query: { id: id, step: 'upload' } })
+}
+function openReceipt(id: string) {
+  router.push({ path: '/student/homework/submit', query: { id: id, step: 'receipt' } })
+}
+function openResult(id: string) {
+  router.push({ path: '/student/homework/submit', query: { id: id, step: 'result' } })
+}
+
+defineOptions({ name: 'student-homework-HomeworkView' })
+</script>
+
+<style scoped>
+.hw-page { /* 根容器：仅用于本视图的移动端底部避让 */ }
+.hw-toolbar { margin-top: 16px; gap: 12px; align-items: center; min-height: 38px; }
+.hw-tabs { margin-top: 16px; }
+.hw-grid { margin-top: 16px; }
+/* 让骨架卡片网格占满真实 4 卡网格的高度，加载完成时不推动分页 */
+.hw-skeleton .hw-grid { min-height: 225px; grid-auto-rows: 1fr; }
+.hw-pager { min-height: 56px; }
+.hw-pager-skeleton { flex-wrap: nowrap; overflow: hidden; }
+.hw-demo-btn { color: var(--color-muted); }
+.li-chev { color: var(--color-faint); }
+
+/* 列表项由 <a> 改为原生 <button>：补按钮重置与键盘焦点样式 */
+/* Tailwind 会为模板里的 list-item 类名生成 display:list-item 工具类，优先于共享 .list-item 的 flex；
+   这里在本视图内把行布局显式声明完整，保证 button 行与卡片列表同形。 */
+.list-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.list-item-btn:last-child { border-bottom: 0; }
+.list-item-btn:hover { background: var(--color-surface-2); }
+.list-item-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  background: var(--color-surface-2);
+}
+
+/* 加载骨架：复用真实组件的网格与尺寸类，加载完不跳动 */
+.sk-ico { width: 22px; height: 22px; border-radius: 6px; }
+.sk-label { width: 52px; height: 20px; border-radius: 6px; }
+.sk-value { width: 72px; height: 32px; margin-top: 1px; border-radius: 8px; }
+.sk-chip { height: 32px; border-radius: 999px; }
+.sk-select { width: 128px; height: 36px; border-radius: 10px; }
+.sk-demo { width: 108px; height: 32px; border-radius: 999px; }
+.sk-tag { display: block; width: 44px; height: 24px; border-radius: 8px; }
+.sk-title { width: 78%; height: 22px; margin-top: 8px; border-radius: 6px; }
+.sk-line { height: 12px; margin-top: 8px; border-radius: 6px; }
+.sk-count { display: block; width: 104px; height: 24px; margin-top: 8px; border-radius: 8px; }
+.sk-btn { width: 84px; height: 32px; border-radius: 999px; }
+.sk-pg { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; }
+.sk-jump { width: 132px; height: 32px; border-radius: 8px; flex-shrink: 0; }
+.hw-skeleton .tab { pointer-events: none; }
+.hw-skeleton .tab::after { display: none; }
+
+/* 手机端（底部导航显示时）：视图容器自己留出底部滚动避让与留白，避免可点元素被固定导航压住 */
+@media (max-width: 768px) {
+  .hw-toolbar { min-height: 82px; }
+  .hw-skeleton .hw-grid { min-height: 463px; }
+  .sk-value { width: 56px; height: 25px; margin-top: 1px; }
+  .hw-page { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .hw-page button,
+  .hw-page a,
+  .hw-page input,
+  .hw-page select { scroll-margin-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+</style>
+
+<template>
+  <div class="hw-page">
+    <PageHeader title="作业与考试" subtitle="按时完成作业，巩固每日所学知识" hero hero-theme="campus" />
+
+    <!-- 加载：与统计卡 / 工具条 / Tabs / 4 卡网格 / 分页同构的骨架 -->
+    <div v-if="loading" class="hw-skeleton" role="status" aria-live="polite" aria-label="作业列表加载中">
+      <section class="stats" aria-hidden="true">
+        <div v-for="i in 4" :key="i" class="stat">
+          <span class="stat-ico"><span class="skeleton sk-ico" /></span>
+          <div style="min-width: 0; flex: 1">
+            <div class="skeleton sk-label" />
+            <div class="skeleton sk-value" />
+          </div>
+        </div>
+      </section>
+      <section class="row row-between row-wrap hw-toolbar" aria-hidden="true">
+        <div class="row row-wrap" style="gap: 8px">
+          <span v-for="i in 5" :key="i" class="skeleton sk-chip" :style="{ width: (i === 1 ? 58 : 56) + 'px' }" />
+        </div>
+        <div class="row" style="gap: 8px">
+          <span class="skeleton sk-demo" />
+          <span class="skeleton sk-select" />
+        </div>
+      </section>
+      <div class="tabs hw-tabs" aria-hidden="true">
+        <span v-for="(w, i) in [56, 44, 44, 60]" :key="i" class="tab"><span class="skeleton" :style="{ width: w + 'px', height: '22px' }" /></span>
+      </div>
+      <div class="grid grid-4 hw-grid" aria-hidden="true">
+        <article v-for="i in 4" :key="i" class="card">
+          <div class="card-body">
+            <span class="skeleton sk-tag" />
+            <div class="skeleton sk-title" />
+            <div class="skeleton sk-line" style="width: 62%" />
+            <div class="skeleton sk-line" style="width: 74%" />
+            <span class="skeleton sk-count" />
+            <div class="row row-end" style="margin-top: 16px">
+              <span class="skeleton sk-btn" />
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="pager hw-pager-skeleton" aria-hidden="true">
+        <span class="skeleton" style="width: 112px; height: 22px" />
+        <div class="pager-pages">
+          <span class="skeleton sk-pg" />
+          <span class="skeleton sk-pg" />
+          <span class="skeleton sk-pg" />
+        </div>
+        <span class="skeleton sk-jump" />
+      </div>
+    </div>
+
+    <!-- 加载失败（接口错误 / 故障注入 / 演示控制台「错误」） -->
+    <AlertBar v-else-if="showError" tone="bad" title="作业列表加载失败">
+      {{ error || '列表暂时没能加载出来，请稍后重新加载。' }}
+      <template #ops><button class="btn btn-sm" type="button" @click="retryLoad">重新加载</button></template>
+    </AlertBar>
+
+    <template v-else-if="data">
+      <section class="stats">
+        <StatCard v-for="s in stats" :key="s.label" :item="s" />
+      </section>
+
+      <!-- 工具条：仅待完成 Tab 且存在待办时出现；空态隐藏筛选与分页 -->
+      <section v-if="tab === 'todo' && todoCount > 0" class="row row-between row-wrap hw-toolbar">
+        <Chips v-model="subject" :options="data.subjects" />
+        <div class="row row-wrap" style="gap: 8px; align-items: center">
+          <button
+            v-if="hasTimed"
+            class="btn btn-sm hw-demo-btn"
+            type="button"
+            :aria-pressed="demoExpired"
+            title="演示用：把限时作业立即置为已截止，再次点击恢复计时"
+            @click="toggleDemoExpired"
+          >{{ demoExpired ? '演示：恢复计时' : '演示：立即到期' }}</button>
+          <select v-model="sort" class="select" style="width: auto" aria-label="排序方式">
+            <option v-for="s in data.sorts" :key="s.key" :value="s.key">{{ s.label }}</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="hw-tabs">
+        <Tabs v-model="tab" :tabs="tabs" />
+      </div>
+
+      <!-- 待完成 -->
+      <template v-if="tab === 'todo'">
+        <!-- 空态：唯一判据 todoCount === 0（全量待办为空），筛选、分页、空态卡出现条件互斥 -->
+        <div v-if="todoCount === 0" class="card" style="margin-top: 16px">
+          <EmptyState scene="celebrate" title="太棒了，作业都完成啦！" desc="继续保持，去做组练习巩固一下吧～">
+            <template #action>
+              <button class="btn btn-primary btn-sm" type="button" @click="router.push('/student/practice')">去练习中心</button>
+            </template>
+          </EmptyState>
+        </div>
+
+        <!-- 筛选无结果：有待办但没有命中当前学科 -->
+        <div v-else-if="total === 0" class="card" style="margin-top: 16px">
+          <FilterEmpty :text="subject === 'all' ? '暂无待完成作业' : '该学科下暂无待完成作业'" />
+        </div>
+
+        <template v-else>
+          <div class="grid grid-4 hw-grid">
+            <article v-for="h in pagedTodo" :key="h.id" class="card">
+              <div class="card-body">
+                <span class="tag" :class="subjectTone(h.subjectKey)">{{ h.subject }}</span>
+                <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ h.title }}</div>
+                <div class="hint num" style="margin-top: 8px">发布：{{ h.publish }}</div>
+                <div class="hint num" style="margin-top: 2px">截止：{{ h.deadline }}</div>
+                <div v-if="isTimed(h)" style="margin-top: 8px">
+                  <span class="tag num" :class="isExpired(h) ? 'tag-bad' : 'tag-warn'">
+                    <Icon name="clock" :size="12" />
+                    {{ isExpired(h) ? '已截止' : '倒计时 ' + leftText(h) }}
+                  </span>
+                </div>
+                <div class="row row-end" style="margin-top: 16px">
+                  <button class="btn btn-primary btn-sm hw-go" type="button" :disabled="isExpired(h)" @click="go(h.id)">
+                    {{ isExpired(h) ? '已截止' : '去完成' }}
+                    <Icon v-if="!isExpired(h)" name="chev-r" :size="14" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <nav class="pager hw-pager" aria-label="作业分页">
+            <span class="num">共 {{ total }} 份待完成</span>
+            <template v-if="pages > 1">
+              <div class="pager-pages">
+                <button class="pg" type="button" :disabled="page <= 1" :class="{ 'is-disabled': page <= 1 }" aria-label="上一页" @click="goPage(page - 1)">
+                  <Icon name="chev-l" :size="16" />
+                </button>
+                <button
+                  v-for="n in pages"
+                  :key="n"
+                  class="pg num"
+                  type="button"
+                  :class="{ 'is-active': page === n }"
+                  :aria-current="page === n ? 'page' : undefined"
+                  @click="goPage(n)"
+                >{{ n }}</button>
+                <button class="pg" type="button" :disabled="page >= pages" :class="{ 'is-disabled': page >= pages }" aria-label="下一页" @click="goPage(page + 1)">
+                  <Icon name="chev-r" :size="16" />
+                </button>
+              </div>
+              <label class="pager-jump hint">
+                跳转
+                <input v-model="jump" class="num" type="number" inputmode="numeric" min="1" :max="pages" aria-label="页码" @change="applyJump" @keydown.enter.prevent="applyJump" />
+                页
+              </label>
+            </template>
+          </nav>
+        </template>
+      </template>
+
+      <!-- 已提交 -->
+      <div v-else-if="tab === 'submitted'" class="card" style="margin-top: 16px">
+        <div class="card-body card-body-flush">
+          <button v-for="r in data.submitted" :key="r.id" class="list-item list-item-btn" type="button" @click="openReceipt(r.id)">
+            <span class="li-main">
+              <span class="li-title" style="display: block; font-size: 14px">{{ r.title }}</span>
+              <span class="li-sub num" style="display: block">{{ r.sub }}</span>
+            </span>
+            <span class="tag" :class="'tag-' + r.tag.tone">{{ r.tag.text }}</span>
+            <Icon name="chev-r" :size="14" class="li-chev" />
+          </button>
+        </div>
+      </div>
+
+      <!-- 已批改 -->
+      <div v-else-if="tab === 'graded'" class="card" style="margin-top: 16px">
+        <div class="card-body card-body-flush">
+          <button v-for="r in data.graded" :key="r.id" class="list-item list-item-btn" type="button" @click="openResult(r.id)">
+            <span class="li-main">
+              <span class="li-title" style="display: block; font-size: 14px">{{ r.title }}</span>
+              <span class="li-sub num" style="display: block">{{ r.sub }}</span>
+            </span>
+            <span class="tag tag-ok num">{{ r.tag.text }}</span>
+            <Icon name="chev-r" :size="14" class="li-chev" />
+          </button>
+        </div>
+      </div>
+
+      <!-- 在线考试 -->
+      <div v-else class="card" style="margin-top: 16px">
+        <div class="card-body">
+          <div class="row row-between row-start" style="gap: 16px">
+            <div class="grow">
+              <div class="row row-wrap" style="gap: 8px">
+                <span v-for="t in data.exam.tags" :key="t" class="tag tag-info">{{ t }}</span>
+              </div>
+              <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ data.exam.title }}</div>
+              <div class="hint num" style="margin-top: 4px">
+                开始时间：{{ data.exam.start }} · 时长 {{ data.exam.duration }} 分钟 · 满分 {{ data.exam.total }} 分
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="button" @click="router.push('/student/practice')">
+              进入考试<Icon name="chev-r" :size="14" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
