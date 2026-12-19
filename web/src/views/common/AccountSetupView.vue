@@ -15,7 +15,10 @@ const session = useSession()
 const isFirst = computed(function () { return route.query.first === '1' })
 const fromAccount = computed(function () { return route.query.from === 'account' })
 const pageTitle = computed(function () { return isFirst.value ? '首次登录设置密码' : fromAccount.value ? '账号与安全设置' : current.value.title + '初始设置' })
-const backTo = computed(function () { return fromAccount.value ? homeForRole(session.role) : '/login' })
+const canFirstSetup = computed(function () { return isFirst.value && session.pendingSetupRole === role.value })
+const canManageAccount = computed(function () { return fromAccount.value && session.authedRole === role.value })
+const allowed = computed(function () { return canFirstSetup.value || canManageAccount.value })
+const backTo = computed(function () { return canManageAccount.value ? homeForRole(session.role) : '/login' })
 
 const roleOptions: { key: AuthRole; label: string; title: string; icon: string; placeholder: string }[] = [
   { key: 'student', label: '学生端', title: '学生账号', icon: 'graduation', placeholder: '学号或学生账号，如 20260702' },
@@ -50,6 +53,7 @@ function pickRole(next: AuthRole) {
 
 async function submit() {
   errorMsg.value = ''
+  if (!allowed.value) { errorMsg.value = '当前链接无效，请从登录页验证身份后进入。'; return }
   const acc = account.value.trim()
   const display = name.value.trim()
   if (acc.length < 3) { errorMsg.value = '账号至少需要 3 个字符。'; return }
@@ -60,14 +64,9 @@ async function submit() {
   try {
     await saveLocalAccount(role.value, acc, display, password.value)
     session.setDisplayName(role.value, display)
-    if (isFirst.value || (fromAccount.value && session.role === role.value)) {
-      ui.toast(isFirst.value ? '新密码已保存，正在进入' + current.value.label + '工作台' : '账号设置已保存')
-      session.setRole(role.value)
-      router.replace(homeForRole(role.value))
-      return
-    }
-    ui.toast('账号初始设置成功，请登录')
-    router.replace({ path: '/login', query: { role: role.value, account: acc, setup: '1' } })
+    ui.toast(canFirstSetup.value ? '新密码已保存，正在进入' + current.value.label + '工作台' : '账号设置已保存')
+    session.signIn(role.value)
+    router.replace(homeForRole(role.value))
   } catch (e) {
     errorMsg.value = '保存失败，请确认浏览器允许本地存储后重试。'
   } finally {
@@ -99,7 +98,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         </ol>
       </section>
 
-      <section class="setup-card" aria-label="账号初始设置表单">
+      <section v-if="allowed" class="setup-card" aria-label="账号初始设置表单">
         <div v-if="!fromAccount" class="setup-roles" role="group" aria-label="选择要设置的端">
           <button
             v-for="item in roleOptions"
@@ -149,6 +148,13 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 
         <p class="setup-note"><Icon name="info" :size="16" /><span>当前为单文件前端体验：账号与密码摘要只保存在当前浏览器本地，不会发送到服务器；正式账号认证、权限与跨设备登录需接入后端统一认证。</span></p>
         <p class="setup-foot">已有账号？<router-link :to="{ path: '/login', query: { role: role } }">去{{ current.label }}登录</router-link></p>
+      </section>
+      <section v-else class="setup-card setup-blocked" aria-label="需要身份验证">
+        <span class="setup-head-icon"><Icon name="shield-check" :size="24" /></span>
+        <h2>需要先验证身份</h2>
+        <p>此页面仅对已通过登录验证的用户开放。本版本不提供通过账号或姓名自助重置密码，也不会在未验证身份的情况下修改本地密码。</p>
+        <p>如忘记登录密码，请联系学校管理员或班主任，按学校统一身份核验流程协助处理。</p>
+        <router-link class="btn btn-primary setup-blocked-btn" to="/login">返回登录</router-link>
       </section>
     </main>
   </div>
@@ -205,4 +211,8 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 @media (max-width: 960px) { .setup-main { grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; } .setup-lead { max-width: 560px; } .setup-steps { display: none; } }
 @media (max-width: 640px) { .setup-top { padding: 16px; } .setup-main { padding: 16px 16px 40px; gap: 24px; } .setup-card { padding: 24px 16px; border-radius: 20px; } .setup-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .setup-role { font-size: 12px; } .setup-two { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .setup-role, .setup-back { transition: none; } }
+.setup-blocked { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; max-width: 560px; margin: 0 auto; }
+.setup-blocked h2 { margin: 0; font-size: 24px; line-height: 1.4; font-weight: 800; }
+.setup-blocked p { margin: 0; font-size: 14px; line-height: 1.8; color: var(--color-muted); }
+.setup-blocked-btn { text-decoration: none; padding: 0 24px; }
 </style>

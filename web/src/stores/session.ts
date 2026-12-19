@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ChildProfile, Role, UserProfile } from '@/types'
-import { isAuthRole } from '@/data/accounts'
+import { isAuthRole, type AuthRole } from '@/data/accounts'
 
 // 演示会话：role 只是当前体验的工作台身份，仅存在内存里，不代表登录态。
 // 不读取、不写入任何身份凭据；真实身份认证待接入后端 / 学校认证服务。
 export const useSession = defineStore('session', function () {
   const role = ref<Role>('student')
+  // 只有通过登录页校验（或首次登录验证后的新密码设置）才设置为已登录角色；内存 + sessionStorage（同一标签页刷新保留）。
+  const authedRole = ref<AuthRole | ''>((function () { try { const v = sessionStorage.getItem('mpe-authed-role'); return isAuthRole(v) ? v : '' } catch (e) { return '' } })())
+  const pendingSetupRole = ref<AuthRole | ''>('')
   const collapsed = ref<boolean>(localStorage.getItem('mpe-side') === 'c')
   const font = ref<string>(localStorage.getItem('mpe-font') || 'base')
   const motionOff = ref<boolean>(
@@ -43,17 +46,36 @@ export const useSession = defineStore('session', function () {
     users.value[forRole] = { ...users.value[forRole], name: value, avatar: value.slice(0, 1) || users.value[forRole].avatar }
   }
 
-  // 演示身份切换：只改内存里的角色，不写存储、不产生任何认证凭据。
+  // 普通路由预览/冷开时使用的工作台角色（不产生已登录态）。
   function setRole(next: Role) {
     if (isAuthRole(next)) role.value = next
+  }
+
+  // 登录成功：设置工作台角色并记录已登录态（仅当前标签页 sessionStorage）。
+  function signIn(next: Role) {
+    if (!isAuthRole(next)) return
+    role.value = next
+    authedRole.value = next
+    pendingSetupRole.value = ''
+    try { sessionStorage.setItem('mpe-authed-role', next) } catch (e) { /* 忽略 */ }
+  }
+
+  // 初始密码验证通过后、尚未设置新密码前：仅允许该角色进入首次登录设置页。
+  function beginFirstPasswordSetup(next: AuthRole) {
+    pendingSetupRole.value = next
+    authedRole.value = ''
+    try { sessionStorage.removeItem('mpe-authed-role') } catch (e) { /* 忽略 */ }
   }
 
   // 退出演示：回到学生默认身份，并清掉旧版遗留的本地键；不写入任何内容。
   function logout() {
     role.value = 'student'
+    authedRole.value = ''
+    pendingSetupRole.value = ''
     try {
       localStorage.removeItem('mpe-auth')
       sessionStorage.removeItem('mpe-auth')
+      sessionStorage.removeItem('mpe-authed-role')
     } catch (e) { /* 隐私模式或存储不可用时忽略 */ }
   }
   function toggleCollapsed() {
@@ -93,9 +115,9 @@ export const useSession = defineStore('session', function () {
   }
 
   return {
-    role, user, users, collapsed, font, motionOff,
+    role, user, users, collapsed, font, motionOff, authedRole, pendingSetupRole,
     children, childId, child, classes, klass,
-    setRole, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff, setChild, addChild, setKlass,
+    setRole, signIn, beginFirstPasswordSetup, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff, setChild, addChild, setKlass,
     applyFont, applyMotion
   }
 })

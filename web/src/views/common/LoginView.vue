@@ -84,30 +84,8 @@ watch(activeRole, function (next) {
 })
 
 const helpMode = ref<'' | 'recovery' | 'service'>('')
-const recoveryQuery = ref('')
-const recoveryMsg = ref('')
-const recoveryResults = ref<{ role: AuthRole; label: string; account: string; name: string }[]>([])
-
 function toggleHelp(mode: 'recovery' | 'service') {
   helpMode.value = helpMode.value === mode ? '' : mode
-  if (mode === 'recovery') { recoveryMsg.value = ''; recoveryResults.value = [] }
-}
-async function findAccount() {
-  const q = recoveryQuery.value.trim().toLowerCase()
-  recoveryResults.value = []
-  if (!q) { recoveryMsg.value = '请输入账号或姓名后再查找。'; return }
-  const found: { role: AuthRole; label: string; account: string; name: string }[] = []
-  for (const item of roleOptions) {
-    const acc = await readLocalAccount(item.key)
-    if (acc && (acc.account.toLowerCase().includes(q) || acc.name.toLowerCase().includes(q))) {
-      found.push({ role: item.key, label: item.label, account: acc.account, name: acc.name })
-    }
-  }
-  recoveryResults.value = found
-  recoveryMsg.value = found.length ? '已在本机找到匹配账号，可点击重设该端登录密码。' : '没有找到匹配账号，请检查输入，或点击「联系客服」寻求帮助。'
-}
-function goReset(item: { role: AuthRole }) {
-  router.push({ path: '/account-setup', query: { role: item.role, reset: '1' } })
 }
 
 function choose(role: AuthRole) {
@@ -143,10 +121,11 @@ async function enter() {
   if (savedAcc) session.setDisplayName(activeRole.value, savedAcc.name)
   // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
   if (!hasCustomLocalAccount(activeRole.value)) {
+    session.beginFirstPasswordSetup(activeRole.value)
     router.replace({ path: '/account-setup', query: { role: activeRole.value, first: '1' } })
     return
   }
-  session.setRole(activeRole.value)
+  session.signIn(activeRole.value)
   router.replace(homeForRole(activeRole.value))
 }
 
@@ -258,7 +237,7 @@ defineOptions({ name: 'common-view-LoginView' })
 
           <div class="login-assist">
             <span>内置账号 <b>{{ DEFAULT_ACCOUNTS[activeRole].account }}</b> · 初始密码 <b>{{ DEFAULT_ACCOUNTS[activeRole].password }}</b></span>
-            <router-link :to="{ path: '/account-setup', query: { role: activeRole } }">首次登录？设置账号与密码</router-link>
+            <span>首次用内置账号登录后，需先设置新的登录密码；忘记密码请联系学校管理员或班主任。</span>
           </div>
 
           <div class="login-recovery">
@@ -269,24 +248,14 @@ defineOptions({ name: 'common-view-LoginView' })
 
           <div v-if="helpMode === 'recovery'" id="login-recovery-panel" class="recovery-panel">
             <h3>账号找回</h3>
-            <p>输入本机账号或姓名，找到对应的端后可重设登录密码。</p>
-            <div class="recovery-search">
-              <input v-model="recoveryQuery" type="text" placeholder="输入账号或姓名，如 STU12345 / 马小薯" maxlength="40" @keydown.enter.prevent="findAccount" />
-              <button class="btn btn-sm" type="button" @click="findAccount">查找</button>
-            </div>
-            <p v-if="recoveryMsg" class="recovery-msg" role="status">{{ recoveryMsg }}</p>
-            <ul v-if="recoveryResults.length" class="recovery-results">
-              <li v-for="r in recoveryResults" :key="r.role">
-                <span>{{ r.label }} · {{ r.name }} <b>{{ r.account }}</b></span>
-                <button class="btn btn-sm" type="button" @click="goReset(r)">重设密码</button>
-              </li>
-            </ul>
+            <p>为保护账号安全，本版本不提供通过账号或姓名自助找回密码，也不会在未验证身份的情况下重置本地密码。</p>
+            <p>如忘记登录密码，请联系学校管理员或班主任，按学校统一身份核验流程协助处理。</p>
           </div>
 
           <div v-if="helpMode === 'service'" id="login-service-panel" class="recovery-panel">
             <h3>联系客服</h3>
-            <p>账号或密码无法找回时，请联系学校管理员或班主任协助核对账号信息并重置。管理员也可在本端右上角「账号设置」中维护账号与密码。</p>
-            <p class="recovery-small">在线客服 / 工单系统待接入；当前为单文件前端体验，账号只保存在本机浏览器中。</p>
+            <p>如账号或密码无法找回，请联系学校管理员或班主任协助；由学校按身份核验流程处理。</p>
+            <p class="recovery-small">在线客服 / 工单系统待接入；当前为单文件前端体验版。</p>
           </div>
 
           <p class="login-card-note">
