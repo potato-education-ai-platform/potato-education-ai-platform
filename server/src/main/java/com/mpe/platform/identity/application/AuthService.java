@@ -58,7 +58,8 @@ public class AuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public IssuedAuth login(LoginRequest request) {
         Instant now = Instant.now(clock);
-        Account account = accountRepository.findByLoginName(request.loginName().trim()).orElse(null);
+        // 锁定读：同一账号的并发登录尝试串行执行，失败计数和锁定时间不会丢失更新。
+        Account account = accountRepository.findByLoginNameForUpdate(request.loginName().trim()).orElse(null);
         if (account == null) {
             passwordEncoder.matches(request.password(), dummyHash);
             throw invalidCredentials();
@@ -132,8 +133,9 @@ public class AuthService {
         if (!roles.contains(session.activeRole())) {
             return Optional.empty();
         }
+        // 只有本次会话选中的角色生效。多角色账号不能以 STUDENT 登录后调用 TEACHER/ADMIN 接口。
         return Optional.of(new AuthPrincipal(session.id(), account.id(), account.loginName(),
-                account.displayName(), account.schoolId(), session.activeRole(), Set.copyOf(roles)));
+                account.displayName(), account.schoolId(), session.activeRole(), Set.of(session.activeRole())));
     }
 
     public AccountView me(AuthPrincipal principal) {

@@ -1,7 +1,9 @@
 package com.mpe.platform.identity;
 
+import com.mpe.platform.identity.infrastructure.AccountRepository;
 import com.mpe.platform.support.IntegrationTestSupport;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 
 import static org.hamcrest.Matchers.contains;
@@ -11,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class IdentityScopeIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private AccountRepository accountRepository;
 
     @Test
     void teacherOnlySeesAssignedClassAndParentOnlySeesBoundChild() throws Exception {
@@ -47,6 +51,24 @@ class IdentityScopeIntegrationTest extends IntegrationTestSupport {
                         org.hamcrest.Matchers.hasItem("PAR12345"))));
 
         mockMvc.perform(get("/v1/teacher/classes").header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void multiRoleAccountCanOnlyUseTheRoleSelectedAtLogin() throws Exception {
+        long studentAccountId = accountRepository.findByLoginName("STU12345").orElseThrow().id();
+        accountRepository.assignRole(studentAccountId, accountRepository.roleId("ADMIN"));
+
+        LoginSession asStudent = login("STU12345", "123456", "STUDENT");
+        mockMvc.perform(get("/v1/student/homework").header(HttpHeaders.AUTHORIZATION, asStudent.bearer()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/admin/users").header(HttpHeaders.AUTHORIZATION, asStudent.bearer()))
+                .andExpect(status().isForbidden());
+
+        LoginSession asAdmin = login("STU12345", "123456", "ADMIN");
+        mockMvc.perform(get("/v1/admin/users").header(HttpHeaders.AUTHORIZATION, asAdmin.bearer()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/student/homework").header(HttpHeaders.AUTHORIZATION, asAdmin.bearer()))
                 .andExpect(status().isForbidden());
     }
 }

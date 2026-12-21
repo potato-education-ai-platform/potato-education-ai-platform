@@ -42,7 +42,8 @@ mpe:
     cookie-same-site: ${MPE_COOKIE_SAME_SITE:Lax}
     cors-allowed-origins: ${MPE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   seed:
-    enabled: ${MPE_SEED_ENABLED:true}
+    # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
+    enabled: ${MPE_SEED_ENABLED:false}
   outbox:
     enabled: ${MPE_OUTBOX_ENABLED:true}
     poll-interval-ms: ${MPE_OUTBOX_POLL_MS:2000}
@@ -58,4 +59,3 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
   level:
     com.mpe.platform: INFO
-

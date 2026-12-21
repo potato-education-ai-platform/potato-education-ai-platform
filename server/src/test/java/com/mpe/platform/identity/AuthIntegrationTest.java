@@ -1,15 +1,27 @@
 package com.mpe.platform.identity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mpe.platform.common.error.BusinessException;
+import com.mpe.platform.identity.api.dto.LoginRequest;
 import com.mpe.platform.identity.api.AuthController;
+import com.mpe.platform.identity.application.AuthService;
 import com.mpe.platform.support.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class AuthIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private AuthService authService;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void loginMeRefreshRotationAndLogoutWork() throws Exception {
@@ -97,5 +113,43 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MPE-02-002"));
     }
-}
 
+    @Test
+    void concurrentBadPasswordsCannotBypassTheFiveAttemptLock() throws Exception {
+        int workers = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < workers; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    try {
+                        authService.login(new LoginRequest("STU67890", "concurrent-wrong", "STUDENT"));
+                    } catch (BusinessException expected) {
+                        // 竞争失败尝试均应被拒绝。
+                    }
+                    return null;
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(15, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        Map<String, Object> state = jdbc.queryForMap(
+                "SELECT failed_login_count, locked_until FROM mpe_account WHERE login_name = 'STU67890'");
+        assertThat(((Number) state.get("failed_login_count")).intValue()).isEqualTo(5);
+        assertThat(state.get("locked_until")).isNotNull();
+        mockMvc.perform(post("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "loginName", "STU67890", "password", "123456", "role", "STUDENT"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("账号暂时被锁定，请稍后再试"));
+    }
+}

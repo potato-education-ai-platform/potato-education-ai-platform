@@ -28,6 +28,17 @@ public class AccountRepository {
                 """, new MapSqlParameterSource("login", loginName), AccountRepository::map);
     }
 
+    /**
+     * 登录时先锁定账号行，保证失败计数与锁定状态在并发请求下不会丢失更新。
+     */
+    public Optional<Account> findByLoginNameForUpdate(String loginName) {
+        return db.queryOne("""
+                SELECT id, school_id, login_name, password_hash, display_name, status,
+                       failed_login_count, locked_until
+                FROM mpe_account WHERE login_name = :login LIMIT 1 FOR UPDATE
+                """, new MapSqlParameterSource("login", loginName), AccountRepository::map);
+    }
+
     public Optional<Account> findById(long id) {
         return db.queryOne("""
                 SELECT id, school_id, login_name, password_hash, display_name, status,
@@ -110,4 +121,3 @@ public class AccountRepository {
         return ts == null ? null : ts.toInstant();
     }
 }
-

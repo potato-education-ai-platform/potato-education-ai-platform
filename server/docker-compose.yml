@@ -35,11 +35,10 @@ services:
       MPE_DB_URL: jdbc:mysql://mysql:3306/mpe_platform?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
       MPE_DB_USERNAME: mpe_app
       MPE_DB_PASSWORD: mpe_dev_password
-      MPE_SEED_ENABLED: "true"
+      MPE_SEED_ENABLED: "${MPE_SEED_ENABLED:-false}"
       MPE_OUTBOX_ENABLED: "true"
     ports:
       - "8080:8080"
 
 volumes:
   mpe_mysql_data:
-
