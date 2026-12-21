@@ -223,7 +223,9 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         // 复核后的报告由 Outbox 异步投影生成；未处理前没有报告，处理后数据与正式成绩一致。
         mockMvc.perform(get("/v1/student/report").header(HttpHeaders.AUTHORIZATION, student.bearer()))
                 .andExpect(status().isNotFound());
-        assertThat(outboxProcessor.processPendingEvents()).isEqualTo(1);
+        // 先是提交事件（生成 submittedCount=1、reviewedCount=0 的初版投影），
+        // 再是复核事件（更新为正式分与掌握度），重复处理不再拾取。
+        assertThat(outboxProcessor.processPendingEvents()).isEqualTo(2);
         JsonNode report = getData("/v1/student/report", student);
         assertThat(report.path("studentId").asLong()).isEqualTo(1L);
         assertThat(report.path("submittedCount").asInt()).isEqualTo(1);
@@ -231,7 +233,7 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         assertThat(report.path("earnedTotal").decimalValue()).isEqualByComparingTo("14.00");
         assertThat(report.path("possibleTotal").decimalValue()).isEqualByComparingTo("20.00");
         assertThat(report.path("masteryRate").decimalValue()).isEqualByComparingTo("70.00");
-        assertThat(report.path("version").asInt()).isZero();
+        assertThat(report.path("version").asInt()).isEqualTo(1);
         assertThat(report.path("generatedAt").asText()).isNotBlank();
         assertThat(outboxProcessor.processPendingEvents()).isZero();
 
@@ -245,6 +247,30 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(get("/v1/parent/report").param("childId", String.valueOf(unboundChildId))
                         .header(HttpHeaders.AUTHORIZATION, parent.bearer()))
                 .andExpect(status().isForbidden());
+
+        // 已有报告后再次提交新作业（尚未复核），submittedCount 也应及时更新，不能等下一次复核。
+        MvcResult secondHomework = mockMvc.perform(post("/v1/teacher/homework/create")
+                        .header(HttpHeaders.AUTHORIZATION, teacher.bearer())
+                        .header("Idem-Key", "hw-second-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(homeworkBody(classId, "第二次作业", q1, q2))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long secondHomeworkIdForSubmit = data(secondHomework).path("id").asLong();
+        mockMvc.perform(post("/v1/homework/submit")
+                        .header(HttpHeaders.AUTHORIZATION, student.bearer())
+                        .header("Idem-Key", "submit-second-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(submissionBody(secondHomeworkIdForSubmit, q1, q2))))
+                .andExpect(status().isOk());
+        assertThat(outboxProcessor.processPendingEvents()).isEqualTo(1);
+        JsonNode updatedReport = getData("/v1/student/report", student);
+        assertThat(updatedReport.path("submittedCount").asInt()).isEqualTo(2);
+        assertThat(updatedReport.path("reviewedCount").asInt()).isEqualTo(1);
+        assertThat(updatedReport.path("earnedTotal").decimalValue()).isEqualByComparingTo("14.00");
+        assertThat(updatedReport.path("possibleTotal").decimalValue()).isEqualByComparingTo("20.00");
+        assertThat(updatedReport.path("masteryRate").decimalValue()).isEqualByComparingTo("70.00");
+        assertThat(updatedReport.path("version").asInt()).isEqualTo(2);
 
         // 幂等记录过期后允许同 key 开启新的业务动作；且 key 区分大小写。
         jdbcTemplate.update("""

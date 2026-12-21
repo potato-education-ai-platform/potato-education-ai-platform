@@ -149,6 +149,12 @@ public class AssessmentCommandService {
             submissionRepository.insertAnswer(submissionId, question.questionId(),
                     answerByQuestion.getOrDefault(question.questionId(), ""));
         }
+        Map<String, Object> eventPayload = new LinkedHashMap<>();
+        eventPayload.put("submissionId", submissionId);
+        eventPayload.put("homeworkId", homework.id());
+        eventPayload.put("studentId", student.id());
+        eventPayload.put("schoolId", homework.schoolId());
+        outboxService.append("SUBMISSION", String.valueOf(submissionId), "SUBMISSION_CREATED", eventPayload);
         auditService.record(student.schoolId(), principal.accountId(), "SUBMISSION_CREATED", "SUBMISSION",
                 String.valueOf(submissionId), Map.of("homeworkId", homework.id()));
         return new SubmitResult(submissionId, homework.id(), "SUBMITTED", "PENDING", now);
