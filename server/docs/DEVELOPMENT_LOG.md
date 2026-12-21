@@ -250,3 +250,32 @@
 - 子线程复核 e5177b7 **通过：P0=0/P1=0/P2=0**，确认 3 个 P2 关闭且无新问题。全套 `mvn test` **22 项通过**（`maven-governance-all.log`）。
 - 主线程重新打包并重启后端，开发库 `mpe_platform` 成功从 V4 依次迁移到 V5/V6（`Successfully applied 2 migrations … now at version v6`），健康检查 UP。真实 HTTP 冒烟：学生提交 POST 返回 content=1/task=1/PENDING_REVIEW，发布流不泄漏待审内容；管理员 PENDING 队列查到任务后 APPROVE 返回 APPROVED，学生发布流看到内容；教师提交 COMMENT 经 REJECT 后任务 REJECTED、作者详情内容 REJECTED，COMMENT 发布流无泄漏；`/v1/admin/overview` 返回 pendingContentReviewCount=0、publishedContentCount=1、courseCount=1（含课程模块冒烟数据）；`/v1/admin/audit-logs?action=CONTENT_APPROVED` 找到该内容 resourceId；结果 `GOVERNANCE_SMOKE_OK`。
 - 治理模块提交 `e783fb8`、`e5177b7`、`3846695` 已经 VPN 代理 `127.0.0.1:7890` 正常推送（非强推）至远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `3846695443306624c10f971a39580960cc782905` 一致。临时 OAuth 在验证后撤销、临时 terminal 关闭；下一模块按既定顺序为通知/消息/社区。
+
+## 9. 通知与社区互动模块（2026-12-21 17:05 起）
+
+### 17:05—17:11 设计与首版实现
+
+- 时间线恢复 `communication-plan`：治理模块已推送、无阻塞。设计边界：先落地**站内通知、已发布帖子流、先审后发评论、幂等点赞**；无限制私信/家长-教师消息因未成年人安全政策尚未定义，本轮不开放，留作后续独立安全评审。
+- 新增 `V7__communication.sql`：
+  - `mpe_content_item` 增加可空 `parent_content_id` 自外键与 `(parent_content_id,status,published_at)` 索引，支持评论属于顶帖；
+  - `mpe_content_like`（content_id+account_id 唯一，账号/时间索引，FK 内容/账号）；
+  - `mpe_notification`（学校、收件账号、type/title/body/resource_type/resource_id、read_at、created_at；收件人未读查询索引、学校索引、FK 学校/账号）。（此段 V1—V6 均已推送不可变，按要求只新增 V7。）
+- 新增 `communication` 模块：
+  - `NotificationService`/Repository/Controller：审核结果写入收件人通知；列表仅本人、可 unreadOnly、limit 夹取1–100；未读数；单条已读（校验收件人，他人 404）与全部已读；两写接口经 Idem-Key，重放同结果。通知与审核业务同事务，审核失败不会留下孤立通知。
+  - `CommunityService`/Controller：本校 `PUBLISHED` 顶帖列表含赞数/已发布评论数/当前查看者是否已赞；指定顶帖的已发布评论列表按时间正序；评论提交经 `/v1/community/posts/{postId}/comments` 要求本校已发布 POST，然后复用 `GovernanceService.submitContent` 生成 COMMENT PENDING_REVIEW + 审核任务，不绕过先审后发；点赞校验同校 PUBLISHED，`INSERT IGNORE`/DELETE 自然幂等，返回当前 `liked` 与总赞数。
+  - `GovernanceService`：请求支持可选 parentContentId；POST 禁止父级；COMMENT 指定父级必须本校 PUBLISHED POST。审核通过/拒绝后在同事务写 CONTENT_APPROVED/CONTENT_REJECTED 通知作者，标题/正文限长；内容视图/审核任务视图/已发布视图增加父级、赞数、评论数、likedByMe。
+  - `CurriculumCommandService`：课程审核通过/拒绝后同事务通知课程创建教师，type=COURSE_APPROVED/COURSE_REJECTED；既有课程状态/审计行为不变。
+- 测试：
+  - 新增 `CommunicationIntegrationTest`：已发布帖子流、待审帖子不能评论；帖子通过后作者通知/未读数/他人不能标已读；评论提交必填幂等键、待审不出现在列表、管理员通过后可见、作者收到通知、顶帖 commentCount=1；重复赞仍计数1、同用户 likedByMe=true/他人 false、取消归零及缺失 liked 校验；单条已读/同 Key 重放/未读过滤与另一用户 read-all updated=1。
+  - 原 Curriculum/Governance 测试补充审核结果通知断言，确认课程通过通知教师、内容拒绝通知作者且正文带审核意见。
+- 首版提交 `32d51d2 feat(backend): add notifications and moderated community comments and likes`：全套 `mvn test` **23 项通过**（`maven-communication-all.log`），通信测试 1/1（`maven-communication-test.log`）。已发独立审查子线程，尚未推送本模块。
+- 独立审查子线程报告 32d51d2：**P0=0、P1=1、P2=1**。
+  - P1：通用 `/v1/content/submissions` 只对带 parent 的 COMMENT 校验父级，因此 COMMENT+null 可进入待审并由管理员批准为孤儿评论；通用 DTO 允许10000字/标题，绕开社区2000字评论上限；旧治理测试固化了无父 COMMENT 的创建。
+  - P2：通知收件箱原索引 `(recipient,read_at,created_at,id)` 不匹配全量列表 `ORDER BY id DESC` 与未读列表 `read_at IS NULL ORDER BY id DESC`。
+- 主线程修复并提交 `a4a5c80 fix(backend): enforce comment parent integrity and optimize notification inbox indexes`：
+  - 所有 COMMENT（通用入口和社区入口最终同一服务）必须 `parentContentId != null`、同校、父类型 POST、父状态 PUBLISHED；body 限2000字符（POST 仍≤10000）；POST 禁止 parent；所有校验共享同一路径。
+  - 新增 `V8__comment_integrity.sql`：CHECK 约束 COMMENT 必有 parent、有 parent 只能是 COMMENT；新增 `V9__notification_inbox_indexes.sql`：移除旧通知收件索引，建立 `(recipient_account_id,id)` 与 `(recipient_account_id,read_at,id)` 匹配列表/未读排序。
+  - 旧治理测试改为教师 COMMENT 带合法已发布 POST 父级；通信测试增无父 COMMENT→400、POST带父→400、2001字→400、待审 POST 作父→404、COMMENT 作父→404。重新运行全套 **23 项通过**（9版 Flyway 更新成功，`maven-communication-all.log`）。
+- 子线程复核 a4a5c80 **通过：P0=0/P1=0/P2=0**；确认两入口 COMMENT 校验一致、V8 CHECK 等价约束正确、V9 索引匹配 list/unread 查询，原 P1/P2 均关闭，无新问题。
+- **开发库 V8 迁移事故与修复**：重启加载 V7→V9 时，V7 应用成功，V8 在开发库发现 1 条修复前遗留的 COMMENT（id=2，`parent_content_id NULL`、已 REJECTED），是此前治理 HTTP 冒烟由旧代码创建的无父评论。V8 CHECK 正确拒绝该数据，Flyway MySQL 留下 version=8/success=0 记录；查询确认没有半添加 CHECK。核对后只删除本次开发冒烟创建的该评论(id=2)及其审核任务(id=2)，保留其他内容和审计历史，并清除该失败迁移记录，随后重启成功应用 V8/V9（`Successfully applied 2 migrations … now at version v9`），健康检查 UP。教训：新增数据完整性约束前需检查旧版本允许的非法历史数据；本分支 V7 从未推送，仅本次开发冒烟产生这一条，无其他环境需数据迁移。后续正式发布不允许再改已应用迁移。
+- 真实 HTTP 冒烟 `COMMUNICATION_SMOKE_OK`：学生提交新帖→管理员通过→学生未读列表收到 CONTENT_APPROVED 且 resourceId 匹配；教师在该帖发表评论→PENDING_REVIEW/parent=帖子 id，审核前评论列表不可见→管理员通过后其他学生评论列表可见、教师收到 COMMENT 对应 CONTENT_APPROVED 通知；另一学生点赞 liked=true/count=1，评论列表 likedByMe=true，取消 liked=false/count=0；学生单条通知已读返回 readAt；通用入口无父 COMMENT 被 400 拒绝。

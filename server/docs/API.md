@@ -179,7 +179,24 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 审核任务视图包含内容正文、作者显示名、状态、审核人显示名/意见/时间，供管理员审核；普通成员不能读审核队列。`/v1/admin/overview` 与审计查询均为本校范围，依赖当前 `activeRole=ADMIN`，不会返回外校数据。当前内容流为只读发布流，评论互动、通知、第三方机审尚未实现。
 
-## 7. 错误码
+## 7. 通知与社区互动（communication）
+
+站内通知只返回/修改当前登录用户本人的记录；课程审核与内容审核（含评论）在同一数据库事务中向作者写入通知。社区读取仅限账号关联学校且内容已 `PUBLISHED`。
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/v1/notifications?unreadOnly=false&limit=50` | 已登录用户 | 仅本人通知，按 id 倒序；`limit` 夹取1–100；可只看未读 |
+| GET | `/v1/notifications/unread-count` | 已登录用户 | 本人未读通知数 |
+| POST | `/v1/notifications/{notificationId}/read` | 通知收件人 | 必填 `Idem-Key`；本人通知幂等标记已读并返回 `readAt`；他人通知 404 |
+| POST | `/v1/notifications/read-all` | 已登录用户 | 必填 `Idem-Key`；本人全部未读标已读，返回 `updated` 数量；同 Key 重放同结果 |
+| GET | `/v1/community/posts?limit=20` | 已登录且关联学校 | 本校 PUBLISHED 顶帖，含 `likeCount/commentCount/likedByMe`；`limit` 夹取1–100 |
+| GET | `/v1/community/posts/{postId}/comments?limit=50` | 已登录且关联学校 | 仅指定本校 PUBLISHED 顶帖的 PUBLISHED 子评论，按发布时间正序；`limit` 夹取1–100 |
+| POST | `/v1/community/posts/{postId}/comments` | 已登录且关联学校 | 必填 `Idem-Key`，正文非空≤2000；父级必须是本校 PUBLISHED POST；生成 COMMENT `PENDING_REVIEW` 和审核任务，**不会直接公开** |
+| POST | `/v1/community/contents/{contentId}/likes` | 已登录且关联学校 | 必填 `Idem-Key`，请求 `{"liked": true|false}`；只能操作本校 PUBLISHED 内容；重复赞/取消自然幂等，返回 `liked` 与总 `likeCount` |
+
+通用内容提交 `/v1/content/submissions` 的请求含可选 `parentContentId`：POST 禁止指定父级；**COMMENT 必须指定**同校 PUBLISHED POST 的 `parentContentId`，且评论正文统一限制2000字符（另 POST 正文≤10000）；V8 数据库 CHECK 同时保证 COMMENT 必有父级、有父级的只能是 COMMENT。评论通过 `/v1/admin/review/tasks/{id}/decision` 审核通过后才进入列表；拒绝的评论不会公开。审核结果通知 `type` 为 `COURSE_APPROVED/COURSE_REJECTED/CONTENT_APPROVED/CONTENT_REJECTED`。当前未实现无限私信、关注和实时推送。
+
+## 8. 错误码
 
 | 业务码 | HTTP | 含义 |
 | --- | ---: | --- |
@@ -197,6 +214,6 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | `MPE-04-001` | 502 | 外部依赖错误（预留） |
 | `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
 
-## 8. 健康检查
+## 9. 健康检查
 
 `GET /actuator/health` 公开返回 UP/DOWN；`GET /actuator/info` 公开。其余 Actuator 端点未暴露。
