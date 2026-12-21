@@ -2,9 +2,11 @@ package com.mpe.platform.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mpe.platform.ai.api.dto.AiDtos.TutorRequest;
+import com.mpe.platform.ai.api.dto.AiDtos.TutorAnswerView;
 import com.mpe.platform.ai.application.AiService;
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.common.idempotency.IdempotencyService;
 import com.mpe.platform.identity.application.AuthService;
 import com.mpe.platform.identity.security.AuthPrincipal;
 import com.mpe.platform.support.IntegrationTestSupport;
@@ -16,6 +18,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +41,8 @@ class AiIntegrationTest extends IntegrationTestSupport {
     private AuthService authService;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     @Test
     void localAdapterIsHonestAuditedRateLimitedAndAiDraftNeedsHumanReview() throws Exception {
@@ -161,6 +173,53 @@ class AiIntegrationTest extends IntegrationTestSupport {
         assertThatThrownBy(() -> aiService.answer(studentPrincipal, new TutorRequest("第 11 次调用", "MATH")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.errorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
+    }
+
+    @Test
+    void concurrentTutorRequestsCannotBypassPerAccountQuota() throws Exception {
+        LoginSession student = login("STU12345", "123456", "STUDENT");
+        AuthPrincipal principal = authService.authenticateAccessToken(student.accessToken()).orElseThrow();
+        int requestCount = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(requestCount);
+        CountDownLatch ready = new CountDownLatch(requestCount);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<TutorAnswerView>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < requestCount; i++) {
+                final int index = i;
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await(10, TimeUnit.SECONDS);
+                    TutorRequest request = new TutorRequest("并发限流问题 " + index, "MATH");
+                    return idempotencyService.execute(principal.accountId(), "ai:tutor",
+                            "ai-race-key-" + index, request, TutorAnswerView.class,
+                            () -> aiService.answer(principal, request));
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            int success = 0;
+            int limited = 0;
+            for (Future<TutorAnswerView> future : futures) {
+                try {
+                    assertThat(future.get(30, TimeUnit.SECONDS).status()).isEqualTo("SUCCEEDED");
+                    success++;
+                } catch (ExecutionException exception) {
+                    assertThat(exception.getCause()).isInstanceOf(BusinessException.class);
+                    assertThat(((BusinessException) exception.getCause()).errorCode())
+                            .isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+                    limited++;
+                }
+            }
+            assertThat(success).isEqualTo(10);
+            assertThat(limited).isEqualTo(2);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mpe_ai_invocation
+                WHERE requester_account_id = ? AND status = 'SUCCEEDED'
+                """, Integer.class, principal.accountId())).isEqualTo(10);
     }
 
     private org.springframework.test.web.servlet.ResultActions perform(LoginSession session, String path,

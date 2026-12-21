@@ -62,6 +62,9 @@ mpe:
   ai:
     # 仅本地确定性适配器用于契约验证；接入真实模型后仍需保留限流、审计与人工复核。
     max-requests-per-minute: ${MPE_AI_MAX_REQUESTS_PER_MINUTE:10}
+  privacy:
+    # 生产环境必须覆盖为独立强密钥；用于请求幂等哈希与 AI 问题摘要，避免裸 SHA-256 被猜测。
+    hmac-secret: ${MPE_PRIVACY_HMAC_SECRET:edupotato-local-dev-only-change-me}
 
 logging:
   pattern:

@@ -5,19 +5,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
 import com.mpe.platform.common.persistence.Db;
+import com.mpe.platform.common.security.PrivacyHasher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.function.Supplier;
 
 /**
@@ -32,12 +29,15 @@ public class IdempotencyService {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final PrivacyHasher privacyHasher;
 
-    public IdempotencyService(Db db, ObjectMapper objectMapper, TransactionTemplate transactions, Clock clock) {
+    public IdempotencyService(Db db, ObjectMapper objectMapper, TransactionTemplate transactions, Clock clock,
+                              PrivacyHasher privacyHasher) {
         this.db = db;
         this.objectMapper = objectMapper;
         this.transactions = transactions;
         this.clock = clock;
+        this.privacyHasher = privacyHasher;
     }
 
     public <T> T execute(long accountId, String scope, String idemKey, Object request,
@@ -115,13 +115,7 @@ public class IdempotencyService {
     }
 
     private String hashJson(Object request) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(writeJson(request).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return privacyHasher.hmacSha256(writeJson(request));
     }
 
     private String writeJson(Object value) {

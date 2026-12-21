@@ -64,6 +64,16 @@ public class AiRepository {
                 .addValue("since", Timestamp.from(since)));
     }
 
+    public void lockRequester(long requesterAccountId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("requesterAccountId", requesterAccountId);
+        // 单条 upsert 直接取得配额锚点行的排他锁；不要先用 INSERT IGNORE 再升级锁，
+        // 否则并发事务各持共享锁升级时仍可能死锁。
+        db.update("""
+                INSERT INTO mpe_ai_quota_anchor (account_id) VALUES (:requesterAccountId)
+                ON DUPLICATE KEY UPDATE account_id = account_id
+                """, params);
+    }
+
     public int claimSubmission(long invocationId, long requesterAccountId, long contentId, Instant now) {
         return db.update("""
                 UPDATE mpe_ai_invocation
