@@ -66,18 +66,24 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MPE-02-001"));
 
-        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + newAccess))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/v1/auth/logout")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + newAccess)
-                        .cookie(new Cookie(AuthController.REFRESH_COOKIE, newCookie.getValue())))
-                .andExpect(status().isOk());
-
+        // 检测到旧刷新令牌重放后，后继会话也立即被撤销。
         mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + newAccess))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/v1/auth/refresh")
                         .cookie(new Cookie(AuthController.REFRESH_COOKIE, newCookie.getValue())))
+                .andExpect(status().isUnauthorized());
+
+        // 单独验证正常退出会撤销当前访问令牌和刷新令牌。
+        LoginSession second = login("STU12345", "123456", "STUDENT");
+        mockMvc.perform(post("/v1/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, second.bearer())
+                        .cookie(second.refreshCookie()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, second.bearer()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/v1/auth/refresh")
+                        .cookie(second.refreshCookie()))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -98,7 +104,7 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", "STU67890", "password", "123456", "role", "STUDENT"))))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("账号暂时被锁定，请稍后再试"));
+                .andExpect(jsonPath("$.message").value("账号或密码错误"));
     }
 
     @Test
@@ -112,6 +118,16 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(get("/v1/teacher/classes").header(HttpHeaders.AUTHORIZATION, student.bearer()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MPE-02-002"));
+
+        mockMvc.perform(get("/v1/no-such-endpoint").header(HttpHeaders.AUTHORIZATION, student.bearer()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MPE-03-404"));
+        mockMvc.perform(post("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, student.bearer()))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("MPE-01-405"));
+        mockMvc.perform(post("/v1/auth/login").contentType(MediaType.TEXT_PLAIN).content("not-json"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("MPE-01-415"));
     }
 
     @Test
@@ -150,6 +166,6 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", "STU67890", "password", "123456", "role", "STUDENT"))))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("账号暂时被锁定，请稍后再试"));
+                .andExpect(jsonPath("$.message").value("账号或密码错误"));
     }
 }

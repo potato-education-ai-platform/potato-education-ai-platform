@@ -6,10 +6,14 @@ server:
 spring:
   application:
     name: mpe-backend
+  autoconfigure:
+    # 认证完全由自定义无状态令牌过滤器承担，不生成 Spring Boot 默认内存用户/随机口令。
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
-    url: ${MPE_DB_URL:jdbc:mysql://127.0.0.1:3308/mpe_platform?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
-    username: ${MPE_DB_USERNAME:mpe_app}
-    password: ${MPE_DB_PASSWORD:mpe_dev_password}
+    # 不在基础配置中提供生产可用的默认口令；开发/测试通过 scripts/dev-env.ps1 或 test profile 显式注入。
+    url: ${MPE_DB_URL}
+    username: ${MPE_DB_USERNAME}
+    password: ${MPE_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${MPE_DB_POOL_MAX:10}
@@ -38,9 +42,9 @@ mpe:
     bcrypt-strength: ${MPE_BCRYPT_STRENGTH:12}
     access-token-ttl-minutes: ${MPE_ACCESS_TOKEN_TTL_MINUTES:30}
     refresh-token-ttl-days: ${MPE_REFRESH_TOKEN_TTL_DAYS:7}
-    cookie-secure: ${MPE_COOKIE_SECURE:false}
+    cookie-secure: ${MPE_COOKIE_SECURE:true}
     cookie-same-site: ${MPE_COOKIE_SAME_SITE:Lax}
-    cors-allowed-origins: ${MPE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+    cors-allowed-origins: ${MPE_CORS_ORIGINS:}
   seed:
     # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
     enabled: ${MPE_SEED_ENABLED:false}

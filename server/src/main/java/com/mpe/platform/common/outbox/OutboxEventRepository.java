@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public class OutboxEventRepository {
@@ -28,6 +29,14 @@ public class OutboxEventRepository {
                 LIMIT :limit
                 """, new MapSqlParameterSource().addValue("now", Timestamp.from(now)).addValue("limit", limit),
                 OutboxEventRepository::map);
+    }
+
+    public Optional<OutboxEvent> findByIdForUpdate(long id) {
+        return db.queryOne("""
+                SELECT id, event_id, aggregate_type, aggregate_id, event_type, payload_json,
+                       status, retry_count, next_attempt_at, occurred_at, processed_at, last_error
+                FROM mpe_outbox_event WHERE id = :id FOR UPDATE
+                """, new MapSqlParameterSource("id", id), OutboxEventRepository::map);
     }
 
     public int claim(long id, Instant now) {
@@ -68,4 +77,3 @@ public class OutboxEventRepository {
                 rs.getString("last_error"));
     }
 }
-

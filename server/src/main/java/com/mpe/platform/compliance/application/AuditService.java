@@ -6,6 +6,8 @@ import com.mpe.platform.common.persistence.Db;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -23,6 +25,7 @@ public class AuditService {
         this.clock = clock;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     public void record(Long schoolId, Long actorAccountId, String action, String resourceType,
                        String resourceId, Object detail) {
         String json = null;

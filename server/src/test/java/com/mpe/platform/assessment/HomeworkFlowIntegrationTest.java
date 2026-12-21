@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -82,6 +83,15 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
                         .content(objectMapper.writeValueAsString(homeworkBody(classId, "缺少幂等键", q1, q2))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MPE-01-002"));
+        Map<String, Object> nullQuestionBody = homeworkBody(classId, "空题目元素", q1, q2);
+        nullQuestionBody.put("questions", java.util.Arrays.asList((Object) null));
+        mockMvc.perform(post("/v1/teacher/homework/create")
+                        .header(HttpHeaders.AUTHORIZATION, teacher.bearer())
+                        .header("Idem-Key", "hw-null-element")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(nullQuestionBody)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MPE-01-001"));
 
         JsonNode studentHomeworks = getData("/v1/student/homework", student);
         assertThat(studentHomeworks).hasSize(1);
@@ -235,6 +245,30 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(get("/v1/parent/report").param("childId", String.valueOf(unboundChildId))
                         .header(HttpHeaders.AUTHORIZATION, parent.bearer()))
                 .andExpect(status().isForbidden());
+
+        // 幂等记录过期后允许同 key 开启新的业务动作；且 key 区分大小写。
+        jdbcTemplate.update("""
+                UPDATE mpe_idempotency_record SET expires_at = ?
+                WHERE account_id = ? AND scope = 'teacher:homework:create' AND idem_key = 'hw-create-001'
+                """, Timestamp.from(Instant.now().minusSeconds(1)), teacher.accountId());
+        MvcResult afterExpiry = mockMvc.perform(post("/v1/teacher/homework/create")
+                        .header(HttpHeaders.AUTHORIZATION, teacher.bearer())
+                        .header("Idem-Key", "hw-create-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(changedBody)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long secondHomeworkId = data(afterExpiry).path("id").asLong();
+        assertThat(secondHomeworkId).isNotEqualTo(homeworkId);
+        Map<String, Object> upperCaseKeyBody = homeworkBody(classId, "幂等键大小写区分", q1, q2);
+        MvcResult upperCaseKey = mockMvc.perform(post("/v1/teacher/homework/create")
+                        .header(HttpHeaders.AUTHORIZATION, teacher.bearer())
+                        .header("Idem-Key", "HW-CREATE-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(upperCaseKeyBody)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(data(upperCaseKey).path("id").asLong()).isNotIn(homeworkId, secondHomeworkId);
     }
 
     private org.springframework.jdbc.core.JdbcTemplate jdbc() {

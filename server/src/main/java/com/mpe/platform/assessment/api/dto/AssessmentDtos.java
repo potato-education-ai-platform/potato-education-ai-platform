@@ -29,7 +29,7 @@ public final class AssessmentDtos {
             @NotBlank @Size(max = 160) String title,
             @Size(max = 1000) String description,
             @NotNull @Future Instant dueAt,
-            @NotEmpty @Size(max = 100) List<@Valid HomeworkQuestionRequest> questions
+            @NotEmpty @Size(max = 100) List<@NotNull @Valid HomeworkQuestionRequest> questions
     ) {
     }
 
@@ -97,7 +97,7 @@ public final class AssessmentDtos {
             @NotNull Long homeworkId,
             @Size(max = 10000) String contentText,
             @Size(max = 512) String attachmentKey,
-            @NotEmpty @Size(max = 200) List<@Valid SubmissionAnswerRequest> answers
+            @NotEmpty @Size(max = 200) List<@NotNull @Valid SubmissionAnswerRequest> answers
     ) {
     }
 
@@ -119,7 +119,7 @@ public final class AssessmentDtos {
 
     public record ReviewSubmissionRequest(
             @NotNull Long submissionId,
-            @NotEmpty @Size(max = 200) List<@Valid ReviewAnswerRequest> answers,
+            @NotEmpty @Size(max = 200) List<@NotNull @Valid ReviewAnswerRequest> answers,
             @Size(max = 1000) String overallComment
     ) {
     }

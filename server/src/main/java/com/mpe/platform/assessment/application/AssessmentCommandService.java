@@ -70,9 +70,7 @@ public class AssessmentCommandService {
     public HomeworkView createHomework(AuthPrincipal principal, CreateHomeworkRequest request) {
         Teacher teacher = access.requireTeacherAssignedToClass(principal, request.classId());
         String subjectCode = request.subjectCode().trim().toUpperCase(Locale.ROOT);
-        if (!access.isTeacherAssignedToClassSubject(teacher.id(), request.classId(), subjectCode)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "只能为自己在该班级任教的学科发布作业");
-        }
+        access.requireTeacherAssignedToClassSubject(principal, request.classId(), subjectCode);
         Instant now = Instant.now(clock);
         if (!request.dueAt().isAfter(now)) {
             throw new BusinessException(ErrorCode.BUSINESS_RULE, "截止时间必须晚于当前时间");
@@ -162,7 +160,8 @@ public class AssessmentCommandService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "提交记录不存在"));
         Homework homework = homeworkRepository.findById(submission.homeworkId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "作业不存在"));
-        Teacher teacher = access.requireTeacherAssignedToClass(principal, homework.classId());
+        Teacher teacher = access.requireTeacherAssignedToClassSubject(principal, homework.classId(),
+                homework.subjectCode());
         if ("REVIEWED".equals(submission.reviewStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该提交已复核，不能重复复核");
         }

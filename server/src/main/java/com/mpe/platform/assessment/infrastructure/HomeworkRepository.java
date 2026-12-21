@@ -82,6 +82,7 @@ public class HomeworkRepository {
                        h.published_at, h.version
                 FROM mpe_homework h
                 JOIN mpe_teacher_assignment ta ON ta.class_id = h.class_id
+                    AND ta.subject_code = h.subject_code
                     AND ta.teacher_id = :teacherId
                     AND ta.active_from <= :now AND (ta.active_to IS NULL OR ta.active_to > :now)
                 WHERE 1 = 1
@@ -119,4 +120,3 @@ public class HomeworkRepository {
                 publishedAt == null ? null : publishedAt.toInstant(), rs.getInt("version"));
     }
 }
-

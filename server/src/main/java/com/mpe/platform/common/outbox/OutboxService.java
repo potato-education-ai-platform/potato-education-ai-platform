@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mpe.platform.common.persistence.Db;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -26,6 +28,7 @@ public class OutboxService {
     /**
      * 调用方必须处于业务事务中；事件与业务变更一起提交或一起回滚。
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public String append(String aggregateType, String aggregateId, String eventType, Object payload) {
         Instant now = Instant.now(clock);
         String eventId = UUID.randomUUID().toString();
@@ -51,4 +54,3 @@ public class OutboxService {
         return eventId;
     }
 }
-

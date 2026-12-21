@@ -46,7 +46,7 @@ public class SessionRepository {
     private Optional<Session> find(String column, String hash) {
         return db.queryOne("""
                 SELECT id, account_id, active_role, access_token_hash, refresh_token_hash,
-                       access_expires_at, refresh_expires_at, revoked_at
+                       access_expires_at, refresh_expires_at, revoked_at, replaced_by_session_id
                 FROM mpe_auth_session WHERE %s = :hash LIMIT 1
                 """.formatted(column), new MapSqlParameterSource("hash", hash), SessionRepository::map);
     }
@@ -64,6 +64,12 @@ public class SessionRepository {
                 """, new MapSqlParameterSource().addValue("oldId", oldSessionId).addValue("newId", newSessionId));
     }
 
+    public long findReplacedById(long sessionId) {
+        return db.query("SELECT replaced_by_session_id FROM mpe_auth_session WHERE id = :id",
+                new MapSqlParameterSource("id", sessionId),
+                (rs, rowNum) -> rs.getLong("replaced_by_session_id")).stream().findFirst().orElse(0L);
+    }
+
     private static Session map(ResultSet rs, int rowNum) throws SQLException {
         return new Session(
                 rs.getLong("id"),
@@ -73,8 +79,8 @@ public class SessionRepository {
                 rs.getString("refresh_token_hash"),
                 rs.getTimestamp("access_expires_at").toInstant(),
                 rs.getTimestamp("refresh_expires_at").toInstant(),
-                rs.getTimestamp("revoked_at") == null ? null : rs.getTimestamp("revoked_at").toInstant()
+                rs.getTimestamp("revoked_at") == null ? null : rs.getTimestamp("revoked_at").toInstant(),
+                rs.getObject("replaced_by_session_id") == null ? null : rs.getLong("replaced_by_session_id")
         );
     }
 }
-

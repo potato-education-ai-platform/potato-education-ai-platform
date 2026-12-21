@@ -27,7 +27,8 @@ public final class IdentityModels {
             String refreshTokenHash,
             Instant accessExpiresAt,
             Instant refreshExpiresAt,
-            Instant revokedAt
+            Instant revokedAt,
+            Long replacedBySessionId
     ) {
     }
 
@@ -70,4 +71,3 @@ public final class IdentityModels {
     ) {
     }
 }
-

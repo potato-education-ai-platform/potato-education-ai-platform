@@ -9,6 +9,7 @@ spring:
 mpe:
   security:
     bcrypt-strength: 4
+    cookie-secure: false
   seed:
     enabled: true
   outbox:
@@ -17,4 +18,3 @@ mpe:
       - 50
       - 100
       - 200
-

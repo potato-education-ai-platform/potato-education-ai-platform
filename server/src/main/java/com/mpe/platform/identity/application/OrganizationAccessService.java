@@ -49,6 +49,14 @@ public class OrganizationAccessService {
         return teacher;
     }
 
+    public Teacher requireTeacherAssignedToClassSubject(AuthPrincipal principal, long classId, String subjectCode) {
+        Teacher teacher = requireTeacher(principal);
+        if (!organizationRepository.isTeacherAssignedToClassSubject(teacher.id(), classId, subjectCode, now())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能访问自己在该班级任教学科的作业");
+        }
+        return teacher;
+    }
+
     public Student requireStudentInClass(AuthPrincipal principal, long classId) {
         Student student = requireStudent(principal);
         if (!organizationRepository.isStudentInClass(student.id(), classId)) {

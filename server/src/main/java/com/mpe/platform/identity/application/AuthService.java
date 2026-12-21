@@ -65,10 +65,12 @@ public class AuthService {
             throw invalidCredentials();
         }
         if (!"ACTIVE".equals(account.status())) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED, "账号不可用，请联系学校管理员");
+            passwordEncoder.matches(request.password(), account.passwordHash());
+            throw invalidCredentials();
         }
         if (account.lockedUntil() != null && account.lockedUntil().isAfter(now)) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED, "账号暂时被锁定，请稍后再试");
+            passwordEncoder.matches(request.password(), account.passwordHash());
+            throw invalidCredentials();
         }
         if (!passwordEncoder.matches(request.password(), account.passwordHash())) {
             int previous = account.lockedUntil() != null && !account.lockedUntil().isAfter(now)
@@ -85,7 +87,10 @@ public class AuthService {
         return issueSession(account, activeRole, roles, now, null);
     }
 
-    @Transactional
+    /**
+     * 刷新令牌重放时需要先撤销后续会话链再返回 401；该安全处置不能随业务异常回滚。
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
     public IssuedAuth refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "缺少刷新令牌");
@@ -93,7 +98,12 @@ public class AuthService {
         Instant now = Instant.now(clock);
         Session existing = sessionRepository.findByRefreshHash(hash(refreshToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
-        if (existing.revokedAt() != null || !existing.refreshExpiresAt().isAfter(now)) {
+        if (existing.revokedAt() != null) {
+            // 已轮换的刷新令牌被重放：撤销其后整条轮换链，要求重新登录。
+            revokeSessionChain(existing.id(), now);
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED, "刷新令牌已失效，请重新登录");
+        }
+        if (!existing.refreshExpiresAt().isAfter(now)) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "刷新令牌已失效，请重新登录");
         }
         Account account = accountRepository.findById(existing.accountId())
@@ -106,6 +116,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "账号角色已变化，请重新登录");
         }
         if (sessionRepository.revoke(existing.id(), now) != 1) {
+            revokeSessionChain(existing.id(), now);
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "刷新令牌已被使用");
         }
         return issueSession(account, existing.activeRole(), roles, now, existing.id());
@@ -154,6 +165,15 @@ public class AuthService {
         }
         sessionRepository.findByRefreshHash(hash(refreshToken))
                 .ifPresent(session -> sessionRepository.revoke(session.id(), Instant.now(clock)));
+    }
+
+    private void revokeSessionChain(long sessionId, Instant now) {
+        long current = sessionId;
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        while (current > 0 && visited.add(current)) {
+            sessionRepository.revoke(current, now);
+            current = sessionRepository.findReplacedById(current);
+        }
     }
 
     private IssuedAuth issueSession(Account account, String activeRole, List<String> roles,

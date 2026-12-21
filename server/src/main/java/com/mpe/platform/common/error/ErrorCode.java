@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
     VALIDATION("MPE-01-001", HttpStatus.BAD_REQUEST, "请求参数不合法"),
     IDEMPOTENCY_KEY_REQUIRED("MPE-01-002", HttpStatus.BAD_REQUEST, "写操作必须携带 Idem-Key 请求头"),
+    METHOD_NOT_ALLOWED("MPE-01-405", HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
+    UNSUPPORTED_MEDIA_TYPE("MPE-01-415", HttpStatus.UNSUPPORTED_MEDIA_TYPE, "请求媒体类型不支持"),
     UNAUTHENTICATED("MPE-02-001", HttpStatus.UNAUTHORIZED, "未登录或登录已失效"),
     FORBIDDEN("MPE-02-002", HttpStatus.FORBIDDEN, "无权访问该资源"),
     TOO_MANY_REQUESTS("MPE-02-003", HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁，请稍后再试"),
@@ -38,4 +40,3 @@ public enum ErrorCode {
         return defaultMessage;
     }
 }
-

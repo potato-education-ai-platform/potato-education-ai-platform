@@ -68,7 +68,8 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(SecurityProperties properties) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(properties.corsAllowedOrigins());
+        configuration.setAllowedOrigins(properties.corsAllowedOrigins() == null
+                ? List.of() : properties.corsAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idem-Key", "X-Trace-Id"));
         configuration.setExposedHeaders(List.of("X-Trace-Id"));

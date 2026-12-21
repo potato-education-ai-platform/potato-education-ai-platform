@@ -90,7 +90,7 @@ public class AssessmentQueryService {
     public List<SubmissionView> teacherSubmissions(AuthPrincipal principal, long homeworkId) {
         Homework homework = homeworkRepository.findById(homeworkId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "作业不存在"));
-        access.requireTeacherAssignedToClass(principal, homework.classId());
+        access.requireTeacherAssignedToClassSubject(principal, homework.classId(), homework.subjectCode());
         return submissionRepository.findByHomeworkWithStudent(homeworkId).stream()
                 .map(row -> toSubmissionView(row.submission(), row.studentName(), row.studentNo()))
                 .toList();
@@ -139,4 +139,3 @@ public class AssessmentQueryService {
                 answer.correct(), answer.teacherComment());
     }
 }
-

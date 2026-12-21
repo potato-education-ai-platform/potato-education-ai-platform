@@ -36,6 +36,8 @@ services:
       MPE_DB_USERNAME: mpe_app
       MPE_DB_PASSWORD: mpe_dev_password
       MPE_SEED_ENABLED: "${MPE_SEED_ENABLED:-false}"
+      MPE_COOKIE_SECURE: "false"
+      MPE_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       MPE_OUTBOX_ENABLED: "true"
     ports:
       - "8080:8080"

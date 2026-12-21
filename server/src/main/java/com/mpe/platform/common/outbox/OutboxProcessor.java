@@ -1,13 +1,10 @@
 package com.mpe.platform.common.outbox;
 
 import com.mpe.platform.common.config.OutboxProperties;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -15,20 +12,21 @@ import java.util.Map;
 
 @Service
 public class OutboxProcessor {
-    private static final Logger log = LoggerFactory.getLogger(OutboxProcessor.class);
-
     private final OutboxEventRepository repository;
     private final TransactionTemplate transactions;
     private final OutboxProperties properties;
     private final Clock clock;
+    private final OutboxFailureRecorder failureRecorder;
     private final Map<String, OutboxEventHandler> handlers;
 
     public OutboxProcessor(OutboxEventRepository repository, TransactionTemplate transactions,
-                           OutboxProperties properties, Clock clock, List<OutboxEventHandler> handlers) {
+                           OutboxProperties properties, Clock clock, OutboxFailureRecorder failureRecorder,
+                           List<OutboxEventHandler> handlers) {
         this.repository = repository;
         this.transactions = transactions;
         this.properties = properties;
         this.clock = clock;
+        this.failureRecorder = failureRecorder;
         this.handlers = new HashMap<>();
         for (OutboxEventHandler handler : handlers) {
             if (this.handlers.put(handler.eventType(), handler) != null) {
@@ -66,31 +64,9 @@ public class OutboxProcessor {
                     processed++;
                 }
             } catch (RuntimeException ex) {
-                markFailure(event, ex);
+                failureRecorder.recordFailure(event.id(), ex);
             }
         }
         return processed;
     }
-
-    private void markFailure(OutboxEvent event, RuntimeException error) {
-        int retries = event.retryCount() + 1;
-        boolean dead = retries >= properties.maxRetries();
-        long delayMs = 0;
-        if (!dead && !properties.retryDelaysMs().isEmpty()) {
-            int index = Math.min(retries - 1, properties.retryDelaysMs().size() - 1);
-            delayMs = properties.retryDelaysMs().get(index);
-        }
-        Instant nextAttemptAt = Instant.now(clock).plus(Duration.ofMillis(delayMs));
-        String message = error.getClass().getSimpleName() + ": "
-                + (error.getMessage() == null ? "no message" : error.getMessage());
-        if (message.length() > 1000) {
-            message = message.substring(0, 1000);
-        }
-        final String errorMessage = message;
-        transactions.executeWithoutResult(status ->
-                repository.markFailure(event.id(), retries, dead, nextAttemptAt, errorMessage));
-        log.warn("Outbox event {} {} failed, retryCount={}, dead={}", event.eventId(), event.eventType(),
-                retries, dead, error);
-    }
 }
-

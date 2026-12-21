@@ -64,26 +64,40 @@ public class IdempotencyService {
                 .addValue("requestHash", requestHash)
                 .addValue("now", Timestamp.from(now))
                 .addValue("expiresAt", Timestamp.from(now.plus(RETENTION)));
-        try {
-            db.update("""
-                    INSERT INTO mpe_idempotency_record
-                        (account_id, scope, idem_key, request_hash, status, created_at, updated_at, expires_at)
-                    VALUES (:accountId, :scope, :idemKey, :requestHash, 'IN_PROGRESS', :now, :now, :expiresAt)
-                    """, params);
-        } catch (DuplicateKeyException duplicate) {
-            Existing result = db.queryOne("""
-                    SELECT request_hash, status, response_json
-                    FROM mpe_idempotency_record
-                    WHERE account_id = :accountId AND scope = :scope AND idem_key = :idemKey
-                    """, params, (rs, rowNum) -> new Existing(rs.getString("request_hash"),
-                    rs.getString("status"), rs.getString("response_json"))).orElseThrow();
-            if (!result.requestHash().equals(requestHash)) {
-                throw new BusinessException(ErrorCode.IDEMPOTENCY_CONFLICT);
+        boolean inserted = false;
+        for (int attempt = 0; attempt < 2 && !inserted; attempt++) {
+            try {
+                db.update("""
+                        INSERT INTO mpe_idempotency_record
+                            (account_id, scope, idem_key, request_hash, status, created_at, updated_at, expires_at)
+                        VALUES (:accountId, :scope, :idemKey, :requestHash, 'IN_PROGRESS', :now, :now, :expiresAt)
+                        """, params);
+                inserted = true;
+            } catch (DuplicateKeyException duplicate) {
+                Existing result = db.queryOne("""
+                        SELECT id, request_hash, status, response_json, expires_at
+                        FROM mpe_idempotency_record
+                        WHERE account_id = :accountId AND scope = :scope AND idem_key = :idemKey
+                        """, params, (rs, rowNum) -> new Existing(rs.getLong("id"),
+                        rs.getString("request_hash"), rs.getString("status"),
+                        rs.getString("response_json"), rs.getTimestamp("expires_at").toInstant())).orElseThrow();
+                if (!result.expiresAt().isAfter(now)) {
+                    db.update("DELETE FROM mpe_idempotency_record WHERE id = :recordId AND expires_at <= :now",
+                            new MapSqlParameterSource().addValue("recordId", result.id())
+                                    .addValue("now", Timestamp.from(now)));
+                    continue;
+                }
+                if (!result.requestHash().equals(requestHash)) {
+                    throw new BusinessException(ErrorCode.IDEMPOTENCY_CONFLICT);
+                }
+                if (!"COMPLETED".equals(result.status())) {
+                    throw new BusinessException(ErrorCode.CONFLICT, "相同幂等请求正在处理中，请稍后重试");
+                }
+                return readJson(result.responseJson(), resultType);
             }
-            if (!"COMPLETED".equals(result.status())) {
-                throw new BusinessException(ErrorCode.CONFLICT, "相同幂等请求正在处理中，请稍后重试");
-            }
-            return readJson(result.responseJson(), resultType);
+        }
+        if (!inserted) {
+            throw new BusinessException(ErrorCode.CONFLICT, "幂等请求竞争失败，请稍后重试");
         }
 
         T result = action.get();
@@ -126,7 +140,7 @@ public class IdempotencyService {
         }
     }
 
-    private record Existing(String requestHash, String status, String responseJson) {
+    private record Existing(long id, String requestHash, String status, String responseJson,
+                            Instant expiresAt) {
     }
 }
-
