@@ -59,6 +59,9 @@ mpe:
       - 60000
       - 300000
       - 900000
+  ai:
+    # 仅本地确定性适配器用于契约验证；接入真实模型后仍需保留限流、审计与人工复核。
+    max-requests-per-minute: ${MPE_AI_MAX_REQUESTS_PER_MINUTE:10}
 
 logging:
   pattern:
