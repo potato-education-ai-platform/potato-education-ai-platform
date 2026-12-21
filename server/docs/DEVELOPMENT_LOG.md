@@ -180,3 +180,10 @@
 4. 当前 MySQL 专用实例和 8080 后端均为本机后台进程，系统重启后需运行 `scripts/run-dev.ps1`；数据库数据目录/日志在 `%USERPROFILE%\.edupotato-runtime`，未纳入 Git。
 5. 生产前仍需：真实 HTTPS/安全 Cookie、CORS 指定域名、密钥管理、真实数据库强口令、数据库备份恢复、监控告警、数据保留清理、等保/未成年人合规、压力测试。Docker Compose/Dockerfile 本机未运行验证。
 6. 审查子线程因账户额度曾中断，恢复后已给出完整报告并最终复核通过 5dda1b7；最终文档与日志提交不会改变业务代码。
+
+## 6. 交付与远端同步记录（16:10—16:18）
+
+- 本地最终分支：`feat/backend-mvp`，位于组织仓库克隆目录 `C:\edupotato\EduPotato`；最后一次业务代码提交 `5dda1b7`，文档/脚本/本日志提交 `ff5de66`；工作区干净。远端 `origin/main` 仍为开始实现时的 `3e5a967`，未包含本次后端提交。
+- 为把分支推送到组织仓库，重新下载 GitHub CLI 2.108.0（第一次 curl 连接超时，重试成功）并尝试设备码 OAuth 登录。两次登录在轮询 `https://github.com/login/oauth/access_token` 时发生网络读超时；Edge 设备授权页面先 `ERR_CONNECTION_RESET`、随后 `login/device`/`select_account` 页面空白，无法完成授权输入，因此**未能将后端分支推送到 GitHub 远端**，也没有改动远端或打开 PR。
+- 为便于恢复网络后同步，已在工作区根生成离线 Git bundle：`C:\edupotato\EduPotato-backend-mvp.bundle`（只含 `origin/main..feat/backend-mvp` 的提交）。本地仓库可直接在有权限的环境 `git push -u origin feat/backend-mvp`；恢复推送后可按团队流程开 PR/合并，不应使用强制推送。
+- 当前服务状态：项目专用 MySQL `127.0.0.1:3308` 和 Spring Boot 后端 `127.0.0.1:8080` 仍在后台运行；部署/启动脚本与恢复方式见 `server/README.md`。本次授权失败的临时 terminal 已关闭。
