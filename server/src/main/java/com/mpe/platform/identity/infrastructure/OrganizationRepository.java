@@ -58,6 +58,18 @@ public class OrganizationRepository {
                 .addValue("now", Timestamp.from(now))) > 0;
     }
 
+    public boolean isTeacherAssignedToClassSubject(long teacherId, long classId, String subjectCode, Instant now) {
+        return db.queryLong("""
+                SELECT COUNT(*) FROM mpe_teacher_assignment
+                WHERE teacher_id = :teacherId AND class_id = :classId AND subject_code = :subjectCode
+                  AND active_from <= :now AND (active_to IS NULL OR active_to > :now)
+                """, new MapSqlParameterSource()
+                .addValue("teacherId", teacherId)
+                .addValue("classId", classId)
+                .addValue("subjectCode", subjectCode)
+                .addValue("now", Timestamp.from(now))) > 0;
+    }
+
     public Optional<Long> findCurrentClassId(long studentId) {
         return db.query("""
                 SELECT cs.class_id
@@ -128,4 +140,3 @@ public class OrganizationRepository {
                 (rs, rowNum) -> rs.getLong("id")).stream().findFirst();
     }
 }
-

@@ -57,6 +57,10 @@ public class OrganizationAccessService {
         return student;
     }
 
+    public boolean isTeacherAssignedToClassSubject(long teacherId, long classId, String subjectCode) {
+        return organizationRepository.isTeacherAssignedToClassSubject(teacherId, classId, subjectCode, now());
+    }
+
     public BoundChild requireBoundChild(AuthPrincipal principal, long childId) {
         Guardian guardian = requireGuardian(principal);
         if (!organizationRepository.isGuardianBound(guardian.id(), childId, now())) {
@@ -85,4 +89,3 @@ public class OrganizationAccessService {
         return Instant.now(clock);
     }
 }
-
