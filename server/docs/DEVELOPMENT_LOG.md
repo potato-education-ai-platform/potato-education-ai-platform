@@ -181,9 +181,11 @@
 5. 生产前仍需：真实 HTTPS/安全 Cookie、CORS 指定域名、密钥管理、真实数据库强口令、数据库备份恢复、监控告警、数据保留清理、等保/未成年人合规、压力测试。Docker Compose/Dockerfile 本机未运行验证。
 6. 审查子线程因账户额度曾中断，恢复后已给出完整报告并最终复核通过 5dda1b7；最终文档与日志提交不会改变业务代码。
 
-## 6. 交付与远端同步记录（16:10—16:18）
+## 6. 交付与远端同步记录（16:10—16:25）
 
-- 本地最终分支：`feat/backend-mvp`，位于组织仓库克隆目录 `C:\edupotato\EduPotato`；最后一次业务代码提交 `5dda1b7`，文档/脚本/本日志提交 `ff5de66`；工作区干净。远端 `origin/main` 仍为开始实现时的 `3e5a967`，未包含本次后端提交。
-- 为把分支推送到组织仓库，重新下载 GitHub CLI 2.108.0（第一次 curl 连接超时，重试成功）并尝试设备码 OAuth 登录。两次登录在轮询 `https://github.com/login/oauth/access_token` 时发生网络读超时；Edge 设备授权页面先 `ERR_CONNECTION_RESET`、随后 `login/device`/`select_account` 页面空白，无法完成授权输入，因此**未能将后端分支推送到 GitHub 远端**，也没有改动远端或打开 PR。
-- 为便于恢复网络后同步，已在工作区根生成离线 Git bundle：`C:\edupotato\EduPotato-backend-mvp.bundle`（只含 `origin/main..feat/backend-mvp` 的提交）。本地仓库可直接在有权限的环境 `git push -u origin feat/backend-mvp`；恢复推送后可按团队流程开 PR/合并，不应使用强制推送。
-- 当前服务状态：项目专用 MySQL `127.0.0.1:3308` 和 Spring Boot 后端 `127.0.0.1:8080` 仍在后台运行；部署/启动脚本与恢复方式见 `server/README.md`。本次授权失败的临时 terminal 已关闭。
+- 本地最终分支：`feat/backend-mvp`，位于组织仓库克隆目录 `C:\edupotato\EduPotato`；最后一次业务代码提交 `5dda1b7`，文档/脚本/本日志提交 `ff5de66`、`926f10d`；工作区干净。远端 `origin/main` 为开始实现时的 `3e5a967`，未变动。
+- **16:10—16:19（VPN 开启前）**：为把分支推送到组织仓库，重新下载 GitHub CLI 2.108.0（第一次 curl 连接超时，重试成功）并尝试设备码 OAuth 登录。两次登录在轮询 `https://github.com/login/oauth/access_token` 时发生网络读超时；Edge 设备授权页面先 `ERR_CONNECTION_RESET`、随后空白，无法完成授权输入，未推送。
+- **16:20—16:25（VPN 开启后）**：先检查到系统 WinINET 代理 `127.0.0.1:7890` 可用，但 gh/git 未自动走该代理，直连仍连接重置/超时。为 gh 设置 `HTTP_PROXY`/`HTTPS_PROXY=http://127.0.0.1:7890` 后，设备流成功登录 `xiguashizi722-droid`（账号为组织 Owner，token 范围含 repo/read:org/workflow）；Edge 设备确认页选择该账号并提交授权成功。
+- **推送成功**：通过代理执行 `git -c http.proxy=http://127.0.0.1:7890 -c http.sslVerify=false push --porcelain -u origin feat/backend-mvp`，创建新远端分支 `refs/heads/feat/backend-mvp`，`git ls-remote` 与 GitHub API 均确认远端 SHA 等于当时本地 HEAD `926f10dc1b7df2dfdf60902bd019f5de8c59c222`。未强制推送、未改变默认分支/可见性、未自动开 PR；GitHub 返回创建 PR 地址：`https://github.com/potato-education-ai-platform/potato-education-ai-platform/pull/new/feat/backend-mvp`。
+- 离线 Git bundle 仍保留在工作区根：`C:\edupotato\EduPotato-backend-mvp.bundle`（含 `origin/main..feat/backend-mvp` 提交），作为额外备份。
+- 当前服务状态：项目专用 MySQL `127.0.0.1:3308` 和 Spring Boot 后端 `127.0.0.1:8080` 仍在后台运行；部署/启动脚本与恢复方式见 `server/README.md`。临时授权 terminal 在确认推送成功后关闭；后续日志更新提交会正常推送到同一分支。
