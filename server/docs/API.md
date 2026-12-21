@@ -196,7 +196,22 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 通用内容提交 `/v1/content/submissions` 的请求含可选 `parentContentId`：POST 禁止指定父级；**COMMENT 必须指定**同校 PUBLISHED POST 的 `parentContentId`，且评论正文统一限制2000字符（另 POST 正文≤10000）；V8 数据库 CHECK 同时保证 COMMENT 必有父级、有父级的只能是 COMMENT。评论通过 `/v1/admin/review/tasks/{id}/decision` 审核通过后才进入列表；拒绝的评论不会公开。审核结果通知 `type` 为 `COURSE_APPROVED/COURSE_REJECTED/CONTENT_APPROVED/CONTENT_REJECTED`。当前未实现无限私信、关注和实时推送。
 
-## 8. 错误码
+## 8. AI 学习助手、人工复核与评测（ai）
+
+当前仅提供**本地确定性规则演示适配器**：`provider=local-rule`、`model=deterministic-template-v1`、`promptVersion=tutor-prompt-v1`，不联网、不调用真实大模型，不给出可靠学科答案，并在输出/安全标记中明确 `LOCAL_RULE_DEMO`、`NOT_A_REAL_LLM`。真实模型尚未配置；后续新 Provider 仍必须保持以下治理边界。
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/v1/ai/info` | 已登录用户 | 返回当前 provider/model/promptVersion、`realLlm=false`、`requiresHumanReview=true` |
+| POST | `/v1/ai/tutor` | 已登录且关联学校 | 必填 `Idem-Key`；`question` 非空≤1000、`subjectCode?`≤32。同账号最近60秒默认最多10次（`MPE_AI_MAX_REQUESTS_PER_MINUTE`，超限429 `MPE-02-003`）；同账号并发由 V11 配额锚点行锁串行计数，无法用不同 `Idem-Key` 绕过。仅保存问题+学科的服务端 keyed HMAC-SHA256 摘要（`MPE_PRIVACY_HMAC_SECRET`，生产必须改独立强密钥），不保存原文；成功返回 `invocationId/status/provider/model/promptVersion/answerText/steps/confidence/requiresHumanReview/safetyFlags/latencyMs`。provider异常记 `FAILED`/`PROVIDER_ERROR`；返回 null/空白/超长/步骤/置信度/安全标记不合约记 `FAILED`/`INVALID_PROVIDER_OUTPUT`，不泄漏异常细节 |
+| GET | `/v1/ai/invocations/{invocationId}` | 调用者本人 / 本校 ADMIN | 仅本人或本校管理员可读结构化结果、耗时与 `submittedContentId`；其他账号403 |
+| POST | `/v1/ai/invocations/{invocationId}/submit-review` | 调用者本人 | 必填 `Idem-Key`；仅成功且尚未提交的本人 AI 草稿；生成普通 `POST` 内容（标题“AI 学习助手草稿（待人工复核）”）进入 `PENDING_REVIEW`，同事务关联 `submittedContentId`；同 Key 重放返回首次内容，不同 Key 再次提交409。**AI 输出绝不会自动发布**，仍需本校管理员按内容审核接口人工通过 |
+| POST | `/v1/admin/ai/evaluations` | ADMIN | 必填 `Idem-Key`；用内置3个固定用例验证当前适配器契约（非空回答、步骤、置信度、非真实模型/人工复核标记）。返回并保存运行与逐用例结果；`scorePercent` 只是本地契约通过率，不代表模型质量，不调用真实模型 |
+| GET | `/v1/admin/ai/evaluations/{runId}` | ADMIN | 仅本校评测记录及逐用例结果；不存在/外校404 |
+
+AI 调用强制 `requiresHumanReview=true`、`confidence` 为 LOW/MEDIUM/HIGH；当前本地适配器固定 LOW。审计 `AI_TUTOR_ANSWERED/AI_TUTOR_FAILED/AI_DRAFT_SUBMITTED_FOR_REVIEW/AI_EVALUATION_RUN` 仅记技术 ID/耗时/状态/内部错误码，不记问题原文或回答正文。幂等记录 `request_hash` 也使用 keyed HMAC-SHA256；密钥轮换会影响未过期幂等键重放匹配，上线后需按运维窗口谨慎轮换。评测直接调用当前 Provider，不占用户限流额度；目前未实现流式输出、会话上下文、真实模型 HTTP 客户端或自动评分。
+
+## 9. 错误码
 
 | 业务码 | HTTP | 含义 |
 | --- | ---: | --- |
@@ -214,6 +229,6 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | `MPE-04-001` | 502 | 外部依赖错误（预留） |
 | `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
 
-## 9. 健康检查
+## 10. 健康检查
 
 `GET /actuator/health` 公开返回 UP/DOWN；`GET /actuator/info` 公开。其余 Actuator 端点未暴露。

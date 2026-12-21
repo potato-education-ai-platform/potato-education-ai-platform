@@ -261,7 +261,7 @@ public class AiService {
         }
         int flagsJsonLength = 2;
         for (String flag : answer.safetyFlags()) {
-            if (flag == null || flag.isBlank() || flag.length() > 64) {
+            if (flag == null || flag.isBlank() || flag.length() > 64 || !flag.matches("[A-Z0-9_]+")) {
                 return "invalid_safety_flag_item";
             }
             flagsJsonLength += flag.length() + 4;

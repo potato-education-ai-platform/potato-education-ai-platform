@@ -1,11 +1,13 @@
 package com.mpe.platform.common.security;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HexFormat;
 
 /**
@@ -14,11 +16,19 @@ import java.util.HexFormat;
  */
 @Component
 public class PrivacyHasher {
+    private static final String DEVELOPMENT_DEFAULT = "edupotato-local-dev-only-change-me";
     private final byte[] secret;
 
-    public PrivacyHasher(@Value("${mpe.privacy.hmac-secret:edupotato-local-dev-only-change-me}") String secret) {
+    public PrivacyHasher(@Value("${mpe.privacy.hmac-secret:" + DEVELOPMENT_DEFAULT + "}") String secret,
+                         Environment environment) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("mpe.privacy.hmac-secret must not be blank");
+        }
+        boolean localProfile = Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profile -> profile.equals("dev") || profile.equals("test"));
+        if (DEVELOPMENT_DEFAULT.equals(secret) && !localProfile) {
+            throw new IllegalStateException(
+                    "MPE_PRIVACY_HMAC_SECRET must be set to a non-default strong secret outside dev/test profiles");
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }

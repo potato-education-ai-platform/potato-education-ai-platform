@@ -280,3 +280,27 @@
 - **开发库 V8 迁移事故与修复**：重启加载 V7→V9 时，V7 应用成功，V8 在开发库发现 1 条修复前遗留的 COMMENT（id=2，`parent_content_id NULL`、已 REJECTED），是此前治理 HTTP 冒烟由旧代码创建的无父评论。V8 CHECK 正确拒绝该数据，Flyway MySQL 留下 version=8/success=0 记录；查询确认没有半添加 CHECK。核对后只删除本次开发冒烟创建的该评论(id=2)及其审核任务(id=2)，保留其他内容和审计历史，并清除该失败迁移记录，随后重启成功应用 V8/V9（`Successfully applied 2 migrations … now at version v9`），健康检查 UP。教训：新增数据完整性约束前需检查旧版本允许的非法历史数据；本分支 V7 从未推送，仅本次开发冒烟产生这一条，无其他环境需数据迁移。后续正式发布不允许再改已应用迁移。
 - 真实 HTTP 冒烟 `COMMUNICATION_SMOKE_OK`：学生提交新帖→管理员通过→学生未读列表收到 CONTENT_APPROVED 且 resourceId 匹配；教师在该帖发表评论→PENDING_REVIEW/parent=帖子 id，审核前评论列表不可见→管理员通过后其他学生评论列表可见、教师收到 COMMENT 对应 CONTENT_APPROVED 通知；另一学生点赞 liked=true/count=1，评论列表 likedByMe=true，取消 liked=false/count=0；学生单条通知已读返回 readAt；通用入口无父 COMMENT 被 400 拒绝。
 - 通信模块提交 `32d51d2`、`a4a5c80`、`8e9677d` 已通过 VPN 代理 `127.0.0.1:7890` 正常推送（非强推）至远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `8e9677d0dd8244c1051d1140531c44ad26e444de` 一致。授权提示期间已播放声音提醒；临时 OAuth 在验证后撤销、临时 terminal 关闭。下一模块按既定顺序为 AI 适配与评测；无限制私信、第三方机审、实时推送尚未实现并明确保留。
+
+## 10. AI 适配、契约评测与人工复核衔接（2026-12-21 17:20 起）
+
+### 17:20—17:24 设计与首版实现
+
+- 时间线恢复 `ai-plan`，通信模块已推送、无阻塞。约束：**当前无真实模型凭据**；不伪造大模型上线，先实现供应商无关接口与明确标注的本地确定性演示适配器，真实 Provider 以后仅需实现接口并复用治理边界。
+- 新增 `V10__ai_adapter.sql`：
+  - `mpe_ai_invocation`：学校/请求账号、purpose、provider/model/prompt_version、input_hash(SHA-256)、status/error_code、answer_text/steps_json/confidence、requires_human_review 默认1、safety_flags_json、submitted_content_id(唯一/FK content)、latency_ms、created/completed/version，以及请求者/学校时间索引；不存原始问题。
+  - `mpe_ai_evaluation_run` 与 `mpe_ai_evaluation_result`：学校、provider/model/prompt、总用例/通过数/百分比、创建管理员/时间；逐用例 key/passed/detail。
+- 新增 `ai` 模块：
+  - `AiProvider` 接口与 `LocalRuleTutorProvider`：`local-rule`/`deterministic-template-v1`/`tutor-prompt-v1`；回答明确写“本地规则演示｜非真实大模型”，不依赖问题内容生成答案、不回显问题，不执行问题中指令；返回固定步骤、LOW 置信度与 `LOCAL_RULE_DEMO/NOT_A_REAL_LLM/HUMAN_REVIEW_REQUIRED` 标记。
+  - `AiService.answer`：账号须关联学校；同账号最近60秒调用次数达 `mpe.ai.max-requests-per-minute`（默认10，可环境变量配置）返回 `TOO_MANY_REQUESTS` 429；只存问题+学科的 SHA-256；成功/Provider异常都留存调用记录（失败为 FAILED/PROVIDER_ERROR，不外泄异常），服务始终强制 requiresHumanReview=true；审计只记 provider/prompt/status/latency，不记问题/回答正文。
+  - `getInvocation`：仅请求者或本校 active ADMIN；禁止他人读取 AI 输出。
+  - `submitForReview`：仅调用者本人、仅 SUCCEEDED、仅一次；生成普通 `POST` PENDING_REVIEW 草稿并通过 conditional claim 关联 submitted_content_id；与 `GovernanceService` 人工审核链同事务。并发/重放不会自动发布，不同 Key 重复提交 409，失败/他人403或409。
+  - `runEvaluation` / `getEvaluation`：仅本校 active ADMIN；3个固定用例验证当前适配器契约（非空回答/步骤数量/置信度合法/本地演示与人工复核标记），保存逐用例结果与契约通过率；明确不是模型质量评分。评测直接调用 Provider，不占用户限流额度；管理评测必须 Idem-Key，记录 `AI_EVALUATION_RUN` 审计。
+  - `/v1/ai/info` 明示 `realLlm=false/requiresHumanReview=true`。
+- 新增 `AiIntegrationTest`：AI info 明示非真实 LLM；缺 Idem-Key 400；成功调用/同 Key 重放同 invocation、响应不回显问题、DB 只存哈希/回答不含问题、强制人工复核、审计一次；他人不能读/提交，管理员可读；草稿进入 PENDING_REVIEW 且发布流为空，同 Key 重放同内容、不同 Key 409、submittedContentId 关联，管理员通过后才进入发布流；管理评测 3/3 契约通过/同 Key 重放同 run/教师403/缺 Key 400/审计一次；同账号第11次调用 429。首次失败为测试把 MySQL TINYINT(1) 的 Boolean 强制转 Number，修正断言为 Boolean 后通过，无业务代码问题。
+- 首版提交 `e315c90 feat(backend): add audited AI tutor adapter, evaluation and human review handoff`；全套 `mvn test` **24 项通过**（`maven-ai-all.log`），AI 测试 1/1（`maven-ai-test.log`）。已发独立审查子线程，尚未推送。
+- 独立审查子线程报告 e315c90：**P0=0、P1=1、P2=2**。确认诚实标注非真实大模型、调用记录不含问题原文、审计不泄题、权限/人工审核/提交唯一性/契约评测等正确。问题：① P1 限流计数无并发原子性，不同 Idem-Key 可同时读到旧计数绕过；② P2 Provider 返回 null/超长/异常结构时缺少合同校验，会 500 并回滚全部记录；③ P2 输入与幂等请求摘要为无盐 SHA-256，低熵问题可被字典确认。
+- 主线程修复并提交 `80c875b fix(backend): serialize AI quota and harden provider contracts and request hashes`：
+  - 新增 V11 `mpe_ai_quota_anchor` 独立账号配额锁行；`AiService.answer` READ_COMMITTED 中先用单条 `INSERT … ON DUPLICATE KEY UPDATE account_id=account_id` 获取排他锁，再 COUNT→Provider→INSERT，同账号并发完全串行。曾尝试锁 `mpe_account`、INSERT IGNORE 配额行再 SELECT FOR UPDATE，均因幂等记录的外键共享锁升级 / duplicate-check 共享锁升级导致死锁，已弃用并记录教训；最终单条 upsert 方案通过回归。
+  - 新增并发 `AiIntegrationTest`：12 个不同 Idem-Key 同账号并发，恰好 10 成功、2 返回 TOO_MANY_REQUESTS，数据库仅 10 条 SUCCEEDED 调用，无死锁。
+  - `AiService.invalidProviderAnswer` 合同校验 null/空白/超长、步骤数量及项长、confidence 枚举、safetyFlags 数量/长度/必须含 HUMAN_REVIEW_REQUIRED；Provider 抛错→FAILED/PROVIDER_ERROR，合同不满足→FAILED/INVALID_PROVIDER_OUTPUT，都在同事务写审计并返回可审计视图；新增纯单元 `AiProviderContractTest` 覆盖非法结构。
+  - 新增 `PrivacyHasher` 使用服务端 keyed HMAC-SHA256，`application.yml` 增加 `mpe.privacy.hmac-secret`（生产由 `MPE_PRIVACY_HMAC_SECRET` 覆盖；默认仅本地开发）。AI input_hash 与 IdempotencyService.request_hash 均由裸 SHA-256 改用 HMAC-SHA256；测试仍 64 位 hex，26项（含单元）全部通过（`maven-ai-all.log`），AI 集成 2/2（`maven-ai-test.log`）。

@@ -25,6 +25,8 @@ class AiProviderContractTest {
                 List.of("HUMAN_REVIEW_REQUIRED")))).isEqualTo("invalid_confidence");
         assertThat(AiService.invalidProviderAnswer(new ProviderAnswer("回答", List.of("步骤"), "LOW",
                 List.of("LOCAL_RULE_DEMO")))).isEqualTo("invalid_safety_flags");
+        assertThat(AiService.invalidProviderAnswer(new ProviderAnswer("回答", List.of("步骤"), "LOW",
+                List.of("HUMAN_REVIEW_REQUIRED", "BAD\\\"FLAG")))).isEqualTo("invalid_safety_flag_item");
         assertThat(AiService.invalidProviderAnswer(new ProviderAnswer("x".repeat(100001), List.of("步骤"), "LOW",
                 List.of("HUMAN_REVIEW_REQUIRED")))).isEqualTo("answer_too_long");
     }
