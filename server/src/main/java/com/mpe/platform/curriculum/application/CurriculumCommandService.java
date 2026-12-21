@@ -22,6 +22,7 @@ import com.mpe.platform.identity.domain.IdentityModels.Student;
 import com.mpe.platform.identity.domain.IdentityModels.Teacher;
 import com.mpe.platform.identity.security.AuthPrincipal;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -59,9 +60,9 @@ public class CurriculumCommandService {
         return toCourseView(repository.findCourse(id).orElseThrow());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LessonView addLesson(AuthPrincipal principal, long courseId, CreateLessonRequest request) {
-        Course course = requireOwnedCourse(principal, courseId);
+        Course course = requireOwnedCourseForUpdate(principal, courseId);
         if (!"DRAFT".equals(course.status()) && !"REJECTED".equals(course.status())) {
             throw new BusinessException(ErrorCode.CONFLICT, "当前课程状态不允许编辑课时");
         }
@@ -70,14 +71,15 @@ public class CurriculumCommandService {
         String videoKey = trimToNull(request.videoKey());
         int duration = request.durationSeconds() == null ? 0 : request.durationSeconds();
         long id = repository.insertLesson(courseId, request.lessonNo(), title, content, videoKey, duration);
+        repository.touchCourse(courseId, Instant.now(clock));
         auditService.record(course.schoolId(), principal.accountId(), "LESSON_CREATED", "LESSON",
                 String.valueOf(id), Map.of("courseId", courseId, "lessonNo", request.lessonNo()));
         return new LessonView(id, courseId, request.lessonNo(), title, content, videoKey, duration);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CourseView submitForReview(AuthPrincipal principal, long courseId) {
-        Course course = requireOwnedCourse(principal, courseId);
+        Course course = requireOwnedCourseForUpdate(principal, courseId);
         if (!"DRAFT".equals(course.status()) && !"REJECTED".equals(course.status())) {
             throw new BusinessException(ErrorCode.CONFLICT, "只有草稿或被退回的课程可以提交审核");
         }
@@ -93,10 +95,10 @@ public class CurriculumCommandService {
         return toCourseView(repository.findCourse(courseId).orElseThrow());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CourseView reviewCourse(AuthPrincipal principal, long courseId, ReviewCourseRequest request) {
         access.requireAdmin(principal);
-        Course course = repository.findCourse(courseId)
+        Course course = repository.findCourseForUpdate(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "课程不存在"));
         if (course.schoolId() != principal.schoolId()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能审核本校课程");
@@ -118,22 +120,21 @@ public class CurriculumCommandService {
         return toCourseView(repository.findCourse(courseId).orElseThrow());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EnrollmentResult enroll(AuthPrincipal principal, long courseId) {
         Student student = access.requireStudent(principal);
         Course course = requirePublishedForStudent(student, courseId);
-        Enrollment existing = repository.findEnrollment(course.id(), student.id()).orElse(null);
-        if (existing != null) {
-            return toEnrollmentResult(existing);
-        }
         Instant now = Instant.now(clock);
-        Enrollment enrollment = repository.insertEnrollmentIfAbsent(course.id(), student.id(), now);
-        auditService.record(student.schoolId(), principal.accountId(), "COURSE_ENROLLED", "COURSE",
-                String.valueOf(courseId), Map.of("enrollmentId", enrollment.id()));
-        return toEnrollmentResult(enrollment);
+        CurriculumRepository.EnrollmentInsertOutcome outcome =
+                repository.insertEnrollmentIfAbsent(course.id(), student.id(), now);
+        if (outcome.created()) {
+            auditService.record(student.schoolId(), principal.accountId(), "COURSE_ENROLLED", "COURSE",
+                    String.valueOf(courseId), Map.of("enrollmentId", outcome.enrollment().id()));
+        }
+        return toEnrollmentResult(outcome.enrollment());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LessonProgressView updateProgress(AuthPrincipal principal, long lessonId, UpdateProgressRequest request) {
         Student student = access.requireStudent(principal);
         Lesson lesson = repository.findLesson(lessonId)
@@ -147,7 +148,7 @@ public class CurriculumCommandService {
         }
         int percent = request.progressPercent();
         Instant now = Instant.now(clock);
-        LessonProgress existing = repository.findProgress(enrollment.id(), lessonId).orElse(null);
+        LessonProgress existing = repository.findProgressForUpdate(enrollment.id(), lessonId).orElse(null);
         if (existing != null && percent < existing.progressPercent()) {
             throw new BusinessException(ErrorCode.BUSINESS_RULE, "学习进度不能回退");
         }
@@ -164,7 +165,7 @@ public class CurriculumCommandService {
             repository.updateProgress(existing.id(), percent, lastPosition, status, completedAt, now);
             progressId = existing.id();
         }
-        List<LessonProgress> allProgress = repository.listProgress(enrollment.id());
+        List<LessonProgress> allProgress = repository.listProgressForUpdate(enrollment.id());
         long completed = allProgress.stream().filter(p -> "COMPLETED".equals(p.status())).count();
         if (completed == repository.lessonCount(course.id())) {
             repository.markEnrollmentCompleted(enrollment.id(), now);
@@ -180,6 +181,16 @@ public class CurriculumCommandService {
     private Course requireOwnedCourse(AuthPrincipal principal, long courseId) {
         Teacher teacher = access.requireTeacher(principal);
         Course course = repository.findCourse(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "课程不存在"));
+        if (course.createdByAccountId() != teacher.accountId() || course.schoolId() != teacher.schoolId()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能管理自己创建的课程");
+        }
+        return course;
+    }
+
+    private Course requireOwnedCourseForUpdate(AuthPrincipal principal, long courseId) {
+        Teacher teacher = access.requireTeacher(principal);
+        Course course = repository.findCourseForUpdate(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "课程不存在"));
         if (course.createdByAccountId() != teacher.accountId() || course.schoolId() != teacher.schoolId()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能管理自己创建的课程");

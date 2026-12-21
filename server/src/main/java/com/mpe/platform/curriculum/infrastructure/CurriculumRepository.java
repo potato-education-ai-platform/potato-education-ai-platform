@@ -42,6 +42,11 @@ public class CurriculumRepository {
         return db.queryOne(courseSelect() + " WHERE id = :id", new MapSqlParameterSource("id", id), this::mapCourse);
     }
 
+    public Optional<Course> findCourseForUpdate(long id) {
+        return db.queryOne(courseSelect() + " WHERE id = :id FOR UPDATE",
+                new MapSqlParameterSource("id", id), this::mapCourse);
+    }
+
     public List<Course> listTeacherCourses(long creatorAccountId) {
         return db.query(courseSelect() + " WHERE created_by_account_id = :creatorAccountId ORDER BY updated_at DESC, id DESC",
                 new MapSqlParameterSource("creatorAccountId", creatorAccountId), this::mapCourse);
@@ -145,6 +150,12 @@ public class CurriculumRepository {
                 .addValue("durationSeconds", durationSeconds));
     }
 
+    public int touchCourse(long courseId, Instant now) {
+        return db.update("""
+                UPDATE mpe_course SET updated_at = :now, version = version + 1 WHERE id = :courseId
+                """, new MapSqlParameterSource().addValue("courseId", courseId).addValue("now", Timestamp.from(now)));
+    }
+
     public Optional<Enrollment> findEnrollment(long courseId, long studentId) {
         return db.queryOne("""
                 SELECT id, course_id, student_id, status, enrolled_at, completed_at
@@ -168,13 +179,15 @@ public class CurriculumRepository {
                 """, new MapSqlParameterSource("id", enrollmentId), this::mapEnrollment);
     }
 
-    public Enrollment insertEnrollmentIfAbsent(long courseId, long studentId, Instant now) {
-        db.update("""
+    public EnrollmentInsertOutcome insertEnrollmentIfAbsent(long courseId, long studentId, Instant now) {
+        int inserted = db.update("""
                 INSERT IGNORE INTO mpe_course_enrollment (course_id, student_id, status, enrolled_at)
                 VALUES (:courseId, :studentId, 'ACTIVE', :now)
                 """, new MapSqlParameterSource().addValue("courseId", courseId)
                 .addValue("studentId", studentId).addValue("now", Timestamp.from(now)));
-        return findEnrollment(courseId, studentId).orElseThrow();
+        // 锁等待后的当前读：并发事务先插入时仍能读到唯一记录，不会因 RR 旧快照误报不存在。
+        Enrollment enrollment = findEnrollmentForUpdate(courseId, studentId).orElseThrow();
+        return new EnrollmentInsertOutcome(enrollment, inserted == 1);
     }
 
     public void markEnrollmentCompleted(long enrollmentId, Instant now) {
@@ -191,12 +204,23 @@ public class CurriculumRepository {
                 this::mapProgress);
     }
 
+    public Optional<LessonProgress> findProgressForUpdate(long enrollmentId, long lessonId) {
+        return db.queryOne(progressSelect() + " WHERE enrollment_id = :enrollmentId AND lesson_id = :lessonId FOR UPDATE",
+                new MapSqlParameterSource().addValue("enrollmentId", enrollmentId).addValue("lessonId", lessonId),
+                this::mapProgress);
+    }
+
     public Optional<LessonProgress> findProgressById(long id) {
         return db.queryOne(progressSelect() + " WHERE id = :id", new MapSqlParameterSource("id", id), this::mapProgress);
     }
 
     public List<LessonProgress> listProgress(long enrollmentId) {
         return db.query(progressSelect() + " WHERE enrollment_id = :enrollmentId ORDER BY lesson_id",
+                new MapSqlParameterSource("enrollmentId", enrollmentId), this::mapProgress);
+    }
+
+    public List<LessonProgress> listProgressForUpdate(long enrollmentId) {
+        return db.query(progressSelect() + " WHERE enrollment_id = :enrollmentId ORDER BY lesson_id FOR UPDATE",
                 new MapSqlParameterSource("enrollmentId", enrollmentId), this::mapProgress);
     }
 
@@ -270,5 +294,8 @@ public class CurriculumRepository {
 
     private Instant instant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    public record EnrollmentInsertOutcome(Enrollment enrollment, boolean created) {
     }
 }
