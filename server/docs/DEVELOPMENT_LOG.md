@@ -249,3 +249,4 @@
   - 测试增补 limit=0→1/999→2 与 limit=1、非法 status/contentType 400、PARENT 发布流 403、无学校 ADMIN 查看他人内容 403，并将待审总数断言更新为 2。
 - 子线程复核 e5177b7 **通过：P0=0/P1=0/P2=0**，确认 3 个 P2 关闭且无新问题。全套 `mvn test` **22 项通过**（`maven-governance-all.log`）。
 - 主线程重新打包并重启后端，开发库 `mpe_platform` 成功从 V4 依次迁移到 V5/V6（`Successfully applied 2 migrations … now at version v6`），健康检查 UP。真实 HTTP 冒烟：学生提交 POST 返回 content=1/task=1/PENDING_REVIEW，发布流不泄漏待审内容；管理员 PENDING 队列查到任务后 APPROVE 返回 APPROVED，学生发布流看到内容；教师提交 COMMENT 经 REJECT 后任务 REJECTED、作者详情内容 REJECTED，COMMENT 发布流无泄漏；`/v1/admin/overview` 返回 pendingContentReviewCount=0、publishedContentCount=1、courseCount=1（含课程模块冒烟数据）；`/v1/admin/audit-logs?action=CONTENT_APPROVED` 找到该内容 resourceId；结果 `GOVERNANCE_SMOKE_OK`。
+- 治理模块提交 `e783fb8`、`e5177b7`、`3846695` 已经 VPN 代理 `127.0.0.1:7890` 正常推送（非强推）至远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `3846695443306624c10f971a39580960cc782905` 一致。临时 OAuth 在验证后撤销、临时 terminal 关闭；下一模块按既定顺序为通知/消息/社区。
