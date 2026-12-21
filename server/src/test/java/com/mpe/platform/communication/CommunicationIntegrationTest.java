@@ -29,6 +29,34 @@ class CommunicationIntegrationTest extends IntegrationTestSupport {
         long postId = data(created).path("id").asLong();
         long postTask = data(created).path("reviewTaskId").asLong();
         assertThat(getData("/v1/community/posts", classmate)).isEmpty();
+        mockMvc.perform(post("/v1/content/submissions")
+                        .header(HttpHeaders.AUTHORIZATION, classmate.bearer())
+                        .header("Idem-Key", "orphan-comment")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("contentType", "COMMENT", "body", "没有父帖的评论"))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/content/submissions")
+                        .header(HttpHeaders.AUTHORIZATION, classmate.bearer())
+                        .header("Idem-Key", "post-with-parent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("contentType", "POST",
+                                "body", "帖子不能有父级", "parentContentId", postId))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/content/submissions")
+                        .header(HttpHeaders.AUTHORIZATION, classmate.bearer())
+                        .header("Idem-Key", "comment-too-long")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("contentType", "COMMENT",
+                                "body", "评".repeat(2001), "parentContentId", postId))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/content/submissions")
+                        .header(HttpHeaders.AUTHORIZATION, classmate.bearer())
+                        .header("Idem-Key", "comment-on-unpublished-parent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("contentType", "COMMENT",
+                                "body", "不能评论尚未发布的帖子", "parentContentId", postId))))
+                .andExpect(status().isNotFound());
         mockMvc.perform(post("/v1/community/posts/" + postId + "/comments")
                         .header(HttpHeaders.AUTHORIZATION, classmate.bearer())
                         .header("Idem-Key", "comment-on-pending")
@@ -83,6 +111,13 @@ class CommunicationIntegrationTest extends IntegrationTestSupport {
         assertThat(comments.get(0).path("likeCount").asInt()).isZero();
         assertThat(comments.get(0).path("likedByMe").asBoolean()).isFalse();
         assertThat(getData("/v1/community/posts", student).get(0).path("commentCount").asInt()).isEqualTo(1);
+        mockMvc.perform(post("/v1/content/submissions")
+                        .header(HttpHeaders.AUTHORIZATION, student.bearer())
+                        .header("Idem-Key", "reply-to-a-comment")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("contentType", "COMMENT",
+                                "body", "评论只能挂在 POST 下", "parentContentId", commentId))))
+                .andExpect(status().isNotFound());
 
         // 点赞自然幂等：重复赞仍是一条，取消后计数归零；不同用户看到各自的 likedByMe。
         mockMvc.perform(post("/v1/community/contents/" + commentId + "/likes")

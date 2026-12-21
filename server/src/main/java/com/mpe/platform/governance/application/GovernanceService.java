@@ -62,7 +62,13 @@ public class GovernanceService {
         if ("POST".equals(contentType) && parentContentId != null) {
             throw new BusinessException(ErrorCode.VALIDATION, "POST 不能指定父内容");
         }
-        if ("COMMENT".equals(contentType) && parentContentId != null) {
+        if ("COMMENT".equals(contentType)) {
+            if (parentContentId == null) {
+                throw new BusinessException(ErrorCode.VALIDATION, "评论必须关联一个已发布的帖子");
+            }
+            if (body.length() > 2000) {
+                throw new BusinessException(ErrorCode.VALIDATION, "评论正文不能超过 2000 字符");
+            }
             repository.findContent(parentContentId)
                     .filter(parent -> parent.schoolId() == principal.schoolId()
                             && "POST".equals(parent.contentType()) && "PUBLISHED".equals(parent.status()))

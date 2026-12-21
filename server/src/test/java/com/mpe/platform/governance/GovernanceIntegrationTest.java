@@ -132,7 +132,8 @@ class GovernanceIntegrationTest extends IntegrationTestSupport {
         assertThat(getData("/v1/content/published?contentType=COMMENT", student)).isEmpty();
 
         // 教师提交 COMMENT，管理员拒绝后不进入已发布流；作者详情可见 REJECTED。
-        Map<String, Object> commentBody = Map.of("contentType", "COMMENT", "body", "需要复核的评论内容");
+        Map<String, Object> commentBody = Map.of("contentType", "COMMENT", "body", "需要复核的评论内容",
+                "parentContentId", contentId);
         MvcResult comment = perform(teacher, "/v1/content/submissions", "content-comment-001", commentBody)
                 .andExpect(status().isOk()).andReturn();
         long commentId = data(comment).path("id").asLong();
