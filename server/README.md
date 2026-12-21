@@ -92,7 +92,7 @@ mvn spring-boot:run
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ```
 
-最近一次验证：`mvn test` **26 个测试全部通过**（认证/锁定/多角色/并发刷新竞态、数据范围、作业主链路、幂等过期与清理、报告投影、Outbox 重试与并发死信、课程审核发布/选课/进度及并发回归、内容审核发布/拒绝与并发裁决、通知与社区评论/点赞、AI 本地适配/并发限流原子性/合同校验/评测/人工审核）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库。
+最近一次验证：`mvn test` **27 个测试全部通过**（认证/锁定/多角色/并发刷新竞态、数据范围、作业主链路、幂等过期与清理、报告投影、Outbox 重试与并发死信、课程审核发布/选课/进度及并发回归、内容审核发布/拒绝与并发裁决、通知与社区评论/点赞、AI 本地适配/并发限流原子性/合同校验/评测/人工审核）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库。
 
 ### 使用 Docker Compose（可选，尚未在本机实跑）
 
@@ -101,7 +101,7 @@ $env:MPE_SEED_ENABLED = 'true'   # 只有需要演示数据时才开启
 docker compose up --build
 ```
 
-Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 3308 冲突时先停止本机专用实例或只启动 `mysql` 服务并改端口。不要把 `mpe_dev_password` 用于任何真实环境。
+Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 3308 冲突时先停止本机专用实例或只启动 `mysql` 服务并改端口。不要把 `mpe_dev_password` 用于任何真实环境。该 Compose 是本地开发编排，已为 backend 显式设置 `SPRING_PROFILES_ACTIVE=dev` 并允许本地默认 `MPE_PRIVACY_HMAC_SECRET`（可通过宿主环境覆盖）；生产部署不得使用此开发 Compose 或默认 HMAC 密钥，非 dev/test profile 漏配或弱密钥会 fail-closed 拒绝启动。手工启动时 `scripts/dev-env.ps1` 也会在未设置时补 `SPRING_PROFILES_ACTIVE=dev`，因此上面的等价手工流程可用；生产必须显式提供至少32字符的独立强 `MPE_PRIVACY_HMAC_SECRET`。
 
 ## 4. 配置项
 
@@ -185,6 +185,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `a4a5c80` | 通信审查修复：两入口统一强制 COMMENT 父关系/2000字上限、V8 CHECK、V9 通知收件箱索引与负例回归（测试总数 23） |
 | `e315c90` | AI 适配与评测：本地规则演示适配器明确非真实 LLM、问题仅存哈希、限流/审计、AI 草稿只经人工审核且最多提交一次、管理契约评测（V10，测试总数 24） |
 | `80c875b` | AI 审查修复：V11 配额锚点使并发限流原子（10成功/2限流）、Provider 输出合同校验与 FAILED 记录、请求/AI 摘要改 keyed HMAC-SHA256（测试总数 26） |
+| `9959f1d` | AI 复核加固：安全标记仅允许大写标识符、生产非 dev/test 使用默认 HMAC 密钥时 fail-closed、本地 run-dev 显式 dev profile（测试总数 27） |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 

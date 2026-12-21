@@ -14,6 +14,13 @@ class PrivacyHasherTest {
         assertThatThrownBy(() -> new PrivacyHasher("edupotato-local-dev-only-change-me", production))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("MPE_PRIVACY_HMAC_SECRET");
+        MockEnvironment mixed = new MockEnvironment();
+        mixed.setActiveProfiles("prod", "dev");
+        assertThatThrownBy(() -> new PrivacyHasher("edupotato-local-dev-only-change-me", mixed))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new PrivacyHasher("short-secret", production))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("at least 32");
 
         MockEnvironment development = new MockEnvironment();
         development.setActiveProfiles("dev");

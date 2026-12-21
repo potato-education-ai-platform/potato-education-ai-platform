@@ -39,6 +39,8 @@ services:
       MPE_COOKIE_SECURE: "false"
       MPE_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       MPE_OUTBOX_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: dev
+      MPE_PRIVACY_HMAC_SECRET: "${MPE_PRIVACY_HMAC_SECRET:-edupotato-local-dev-only-change-me}"
     ports:
       - "8080:8080"
 

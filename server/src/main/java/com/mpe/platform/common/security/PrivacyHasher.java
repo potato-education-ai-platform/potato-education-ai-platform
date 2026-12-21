@@ -24,11 +24,16 @@ public class PrivacyHasher {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("mpe.privacy.hmac-secret must not be blank");
         }
-        boolean localProfile = Arrays.stream(environment.getActiveProfiles())
-                .anyMatch(profile -> profile.equals("dev") || profile.equals("test"));
+        String[] activeProfiles = environment.getActiveProfiles();
+        boolean localProfile = activeProfiles.length > 0
+                && Arrays.stream(activeProfiles).allMatch(profile -> profile.equals("dev") || profile.equals("test"));
         if (DEVELOPMENT_DEFAULT.equals(secret) && !localProfile) {
             throw new IllegalStateException(
                     "MPE_PRIVACY_HMAC_SECRET must be set to a non-default strong secret outside dev/test profiles");
+        }
+        if (!localProfile && secret.length() < 32) {
+            throw new IllegalStateException(
+                    "MPE_PRIVACY_HMAC_SECRET must be at least 32 characters outside dev/test profiles");
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }

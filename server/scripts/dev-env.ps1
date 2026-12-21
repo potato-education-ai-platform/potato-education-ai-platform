@@ -2,6 +2,7 @@
 #   . .\scripts\dev-env.ps1
 # It configures the portable tools installed on the current development machine and
 # the local-only database defaults. Production must inject its own environment variables.
+if (-not $env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE = 'dev' }
 $toolRoot = Join-Path $env:USERPROFILE '.edupotato-tools'
 if (Test-Path -LiteralPath (Join-Path $toolRoot 'jdk17')) {
     $env:JAVA_HOME = Join-Path $toolRoot 'jdk17'
