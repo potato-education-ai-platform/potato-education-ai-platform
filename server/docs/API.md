@@ -163,7 +163,23 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 整体 `progressPercent` = 所有课时进度百分比之和 / 课时的总数量（向下取整，未开始的课时按 0 计）。新增/重复课时号由数据库唯一约束拒绝（409）。课程与进度变更写审计；删除/内容审核供应商/视频上传与播放尚未实现，`contentText`/`videoKey` 仅保存文本/对象键。
 
-## 6. 错误码
+## 6. 通用内容审核与管理读模型（governance）
+
+内容先审后发：提交后内容为 `PENDING_REVIEW` 且生成唯一审核任务 `PENDING`；管理员通过→内容 `PUBLISHED`、任务 `APPROVED`；拒绝→两者 `REJECTED`。裁决使用条件更新，只能成功一次。提交/裁决写接口必须带 `Idem-Key`。
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/v1/content/submissions` | 已登录且账号关联学校 | 提交内容：`contentType=POST|COMMENT`、`title?`(≤160)、`body`(非空≤10000 字符)。返回内容详情和 `reviewTaskId`；未审核不出现在发布流 |
+| GET | `/v1/content/items/{contentId}` | 作者 / 本校 ADMIN | 查看内容与审核状态；其他用户 403，不存在 404 |
+| GET | `/v1/content/published?contentType=&limit=` | 已登录且账号关联学校 | 仅返回本校 `PUBLISHED` 内容，按发布时间倒序；`limit` 默认20、夹取1–200 |
+| GET | `/v1/admin/review/tasks?status=&limit=` | ADMIN | 仅本校审核任务，可按 `PENDING|APPROVED|REJECTED` 过滤；`limit` 默认100、夹取1–200 上限 |
+| POST | `/v1/admin/review/tasks/{taskId}/decision` | ADMIN | 仅本校 `PENDING` 任务；`decision=APPROVE|REJECT`、`comment?`(≤1000)。同事务更新任务与内容、写审计；重复裁决 409 |
+| GET | `/v1/admin/overview` | ADMIN | 本校用户/教师/学生/班级/课程总数、已发布/待审课程数、待审/已发布内容数 |
+| GET | `/v1/admin/audit-logs?action=&limit=` | ADMIN | 仅本校审计日志，按 id 倒序；可按动作精确过滤（如 `CONTENT_APPROVED`）；`limit` 默认50、夹取1–200 |
+
+审核任务视图包含内容正文、作者显示名、状态、审核人显示名/意见/时间，供管理员审核；普通成员不能读审核队列。`/v1/admin/overview` 与审计查询均为本校范围，依赖当前 `activeRole=ADMIN`，不会返回外校数据。当前内容流为只读发布流，评论互动、通知、第三方机审尚未实现。
+
+## 7. 错误码
 
 | 业务码 | HTTP | 含义 |
 | --- | ---: | --- |
@@ -181,6 +197,6 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | `MPE-04-001` | 502 | 外部依赖错误（预留） |
 | `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
 
-## 7. 健康检查
+## 8. 健康检查
 
 `GET /actuator/health` 公开返回 UP/DOWN；`GET /actuator/info` 公开。其余 Actuator 端点未暴露。

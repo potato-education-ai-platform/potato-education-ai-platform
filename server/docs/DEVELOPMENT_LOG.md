@@ -225,3 +225,27 @@
 - 过程记录：V4 在首次实现后因审查 P2 改为 MEDIUMTEXT/去索引。当时 93df21b/bd3eb2a 均未推送，开发库仍在 V3、V4 未应用，只有可重置测试库执行过旧 V4 并已 DROP/重建，因此无已部署环境校验和问题；正式推送后迁移不可再原地修改。
 - 文档提交 `4a09595 docs(backend): document curriculum module and review-driven fixes` 后，主线程重新打包并重启后端，开发库 `mpe_platform` 成功由 V3 迁移至 V4；真实 HTTP 冒烟（curl 等价 Invoke-RestMethod）验证：教师创建 DRAFT 课程 → 新增 2 课时(600s/900s) → 提审返回 PENDING_REVIEW lessonCount=2 totalDuration=1500 → 管理员 APPROVE 得 PUBLISHED → 学生选课 ACTIVE → 两课时进度分别更新到 COMPLETED → 学生课程列表 enrolled=true/progressPercent=100，`CURRICULUM_SMOKE_OK`。冒烟中一次 PowerShell 辅助函数名 `H` 与 Get-History 别名冲突导致请求前报错，改名为 AuthHeader 后完成，无业务数据半写。
 - 课程模块提交 `93df21b`、`bd3eb2a`、`393df52`、`4a09595`、`28bae90` 已通过 VPN 本地代理 `127.0.0.1:7890` 正常推送（非强推）到远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `28bae90c50aa3253520ff32b5a0b2624c258350e` 一致。后续仅追加本条日志的文档提交会再次正常推送到同一分支。当前课程模块及审查闭环完成，下一模块按计划为通用管理与内容审核。
+
+## 8. 通用管理与内容审核模块（2026-12-21 16:53 起）
+
+### 16:53—16:56 设计与首版实现
+
+- 时间线恢复任务 `governance-plan`：课程里程碑已推送、无阻塞依赖；按既定顺序进入通用管理与内容审核。设计复用既有身份/学校数据范围和追加式审计，新增通用“先审后发”内容对象与唯一审核任务，避免社区/AI 等后续模块绕过审核直接发布。
+- 新增 `V5__governance.sql`：`mpe_content_item`（学校、作者、POST/COMMENT 类型、标题/正文 MEDIUMTEXT、PENDING_REVIEW/PUBLISHED/REJECTED、发布/创建/更新时间、version）与 `mpe_content_review_task`（每内容唯一、PENDING/APPROVED/REJECTED、提交/审核人/意见/时间、version），带本校状态索引与 FK。V4 已推送，保持不可变，本轮只新增 V5。
+- 新增 `governance` 模块：模型、DTO、Repository、Service、Controller。
+  - 提交：已登录且 schoolId 非空用户提交 POST/COMMENT，正文非空/≤10000 字符、标题≤160；同事务写内容和 PENDING 审核任务、写 `CONTENT_SUBMITTED` 审计；来源学校与作者仅来自认证上下文。待审内容不进入发布流。
+  - 详情：仅作者或本校 ADMIN；其他角色（含未绑定学校的家长）403。发布流：本校登录用户仅读 PUBLISHED，可按类型过滤并限制条数。
+  - 管理：`/v1/admin/review/tasks` 仅 activeRole ADMIN 且仅本校；`decision` 按 PENDING 条件更新任务（APPROVED/REJECTED），再按 PENDING_REVIEW 条件更新内容（PUBLISHED/REJECTED），任一失败抛冲突/回滚同事务；写 `CONTENT_APPROVED`/`CONTENT_REJECTED` 审计。幂等包装保证同 Key 重放返回首次结果，不同 Key 重复裁决 409。
+  - 管理读模型：`/v1/admin/overview` 仅统计本校用户/教师/学生/班级/课程总数、已发布/待审课程、待审/已发布内容；`/v1/admin/audit-logs` 仅本校、可按 action 精确过滤、按 id 倒序并夹取 limit(1–200)。
+- 新增测试：
+  - `GovernanceIntegrationTest`：提交必填 Idem-Key、同 Key 重放同内容/同任务；待审仅作者/管理员可见；家长未关联学校不能提交；同校管理员可读、外校管理员不可列表/不可裁决；教师不可用管理接口；APPROVE 后内容 PUBLISHED/任务 APPROVED/发布流可见；重复裁决 409；教师 COMMENT 被 REJECT 后作者可见 REJECTED 但不进发布流；管理概览精确计数；动作过滤审计仅一条且外校管理员为空。
+  - `GovernanceConcurrencyIntegrationTest`：同一待审任务两线程用不同幂等 Key 并发 APPROVE/REJECT，恰一成功一冲突；最终任务/内容状态匹配且只写一条审核审计。
+- 首版提交 `e783fb8 feat(backend): add governed content submissions, review queue and admin read models`，全套 `mvn test` **22 项通过**（`maven-governance-all.log`），治理测试 2/2（`maven-governance-test.log`）。已发独立审查子线程只读审查，尚未推送本模块。
+- 独立审查子线程报告 e783fb8：**P0=0、P1=0、P2=3**。确认提交/审核同事务状态机、共享 READ_COMMITTED 幂等外层下并发 APPROVE/REJECT 恰一成功、学校/activeRole 授权边界、审计与业务同事务、审计 detail 不含正文/密钥、查询参数绑定均正确。3 个 P2：① 审核任务列表只 Java 截断，数据库仍全量读取；② `getContentItem` 在 active ADMIN 但 school_id NULL 时拆箱可能 NPE；③ 审计日志按学校查询缺前导 school_id 索引。
+- 主线程修复并提交 `e5177b7 fix(backend): harden governance review limits and audit lookup`：
+  - `listReviewTasks` 把夹取后的 limit 传入 Repository，status/无status 分支均 SQL `ORDER BY … LIMIT :limit`，移除 Java 截断；
+  - `getContentItem` 的 adminSameSchool 加 `principal.schoolId()!=null` 短路，避免空学校管理员拆箱 500；
+  - 新增独立 `V6__governance_audit_indexes.sql`（不改已提交 V5）：`idx_audit_school_id(school_id,id)`、`idx_audit_school_action_id(school_id,action,id)`；
+  - 测试增补 limit=0→1/999→2 与 limit=1、非法 status/contentType 400、PARENT 发布流 403、无学校 ADMIN 查看他人内容 403，并将待审总数断言更新为 2。
+- 子线程复核 e5177b7 **通过：P0=0/P1=0/P2=0**，确认 3 个 P2 关闭且无新问题。全套 `mvn test` **22 项通过**（`maven-governance-all.log`）。
+- 主线程重新打包并重启后端，开发库 `mpe_platform` 成功从 V4 依次迁移到 V5/V6（`Successfully applied 2 migrations … now at version v6`），健康检查 UP。真实 HTTP 冒烟：学生提交 POST 返回 content=1/task=1/PENDING_REVIEW，发布流不泄漏待审内容；管理员 PENDING 队列查到任务后 APPROVE 返回 APPROVED，学生发布流看到内容；教师提交 COMMENT 经 REJECT 后任务 REJECTED、作者详情内容 REJECTED，COMMENT 发布流无泄漏；`/v1/admin/overview` 返回 pendingContentReviewCount=0、publishedContentCount=1、courseCount=1（含课程模块冒烟数据）；`/v1/admin/audit-logs?action=CONTENT_APPROVED` 找到该内容 resourceId；结果 `GOVERNANCE_SMOKE_OK`。
