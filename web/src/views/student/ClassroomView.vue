@@ -148,7 +148,7 @@ defineOptions({ name: 'student-classroom-ClassroomView' })
                   @click="ui.toast('已开始下载：' + f.name + '')"
                 >
                   <Icon name="download" :size="16" style="color: var(--color-primary)" />
-                  <span style="font-size: 14px">{{ f.name }}</span>
+                  <span style="font-size: calc(14px * var(--font-scale, 1))">{{ f.name }}</span>
                   <span class="hint num">{{ f.size }}</span>
                 </a>
               </div>
@@ -174,7 +174,7 @@ defineOptions({ name: 'student-classroom-ClassroomView' })
               >
                 <div class="tl-row">
                   <div>
-                    <div class="tl-title" style="font-size: 14px">{{ c.title }}</div>
+                    <div class="tl-title" style="font-size: calc(14px * var(--font-scale, 1))">{{ c.title }}</div>
                     <div v-if="c.sub" class="tl-sub num">{{ c.sub }}</div>
                   </div>
                   <Icon v-if="c.state === 'done'" name="check-circle" :size="18" style="color: var(--color-success)" />

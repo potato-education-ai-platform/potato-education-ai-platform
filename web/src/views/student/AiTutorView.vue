@@ -80,7 +80,7 @@ defineOptions({ name: 'student-ai-tutor-AiTutorView' })
                 :aria-current="h.id === activeHistoryId ? 'true' : undefined"
                 @click.prevent="selectHistory(h.id)"
               >
-                <div class="li-main"><div class="li-title" style="font-size: 14px; font-weight: 500">{{ h.title }}</div></div>
+                <div class="li-main"><div class="li-title" style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 500">{{ h.title }}</div></div>
                 <span class="li-meta">{{ h.meta }}</span>
               </a>
             </template>

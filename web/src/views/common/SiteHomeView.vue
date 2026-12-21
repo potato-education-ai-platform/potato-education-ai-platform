@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
-import type { AuthRole } from '@/data/accounts'
+import { homeForRole, type AuthRole } from '@/data/accounts'
+import { useSession } from '@/stores/session'
 
 interface RoleCard {
   key: AuthRole
@@ -19,6 +21,35 @@ const roleCards: RoleCard[] = [
   { key: 'admin', title: '管理后台', sub: '让学校管理更有依据', desc: '统一了解课程、班级、教师与校园运营，把繁杂事务安排得井井有条。', icon: 'shield-check', tone: 'blue' }
 ]
 
+const session = useSession()
+// 只读登录态：已登录时官网入口指向自己的工作台，并如实提示“切换身份需先退出登录”。
+const authedRole = computed<AuthRole | ''>(function () { return session.authedRole })
+const authedCard = computed(function () {
+  return roleCards.find(function (role) { return role.key === authedRole.value }) || null
+})
+const switchHint = ref('')
+
+function roleCardTo(role: RoleCard) {
+  if (authedRole.value && role.key === authedRole.value) return homeForRole(role.key)
+  return { path: '/login', query: { role: role.key } }
+}
+function roleCardAria(role: RoleCard): string {
+  if (authedRole.value) {
+    if (role.key === authedRole.value) return '进入' + role.title + '工作台'
+    return '已登录' + (authedCard.value ? authedCard.value.title : '') + '，切换至' + role.title + '需先退出登录'
+  }
+  return '前往' + role.title + '登录页'
+}
+function roleEnterText(role: RoleCard): string {
+  if (!authedRole.value) return '前往登录'
+  return role.key === authedRole.value ? '进入工作台' : '切换需先退出登录'
+}
+function onRoleClick(event: MouseEvent, role: RoleCard) {
+  if (!authedRole.value) { switchHint.value = ''; return }
+  if (role.key === authedRole.value) { switchHint.value = ''; return }
+  event.preventDefault()
+  switchHint.value = '当前已登录' + (authedCard.value ? authedCard.value.title : '') + '。如需切换至' + role.title + '，请先进入工作台，在右上角账号菜单退出登录，再重新选择身份并输入账号和密码登录。'
+}
 // 锚点滚动：减少动效时直接跳转；不修改 hash，避免干扰 hash 路由。
 function scrollTo(id: string) {
   const el = document.getElementById(id)
@@ -53,9 +84,18 @@ defineOptions({ name: 'common-view-SiteHomeView' })
         </nav>
 
         <div class="head-actions">
-          <router-link class="site-btn site-btn--primary site-btn--sm" to="/login">登录<Icon name="arrow-r" :size="16" /></router-link>
+          <router-link v-if="authedRole" class="site-btn site-btn--primary site-btn--sm" :to="session.home">进入工作台<Icon name="arrow-r" :size="16" /></router-link>
+          <router-link v-else class="site-btn site-btn--primary site-btn--sm" to="/login">登录<Icon name="arrow-r" :size="16" /></router-link>
         </div>
       </div>
+      <nav class="site-mobile-nav" aria-label="移动端页面导航">
+        <div class="site-wrap mobile-nav-inner">
+          <button type="button" @click="scrollTo('site-top')">首页</button>
+          <button type="button" @click="scrollTo('roles')">角色入口</button>
+          <button type="button" @click="scrollTo('platform')">核心功能</button>
+          <button type="button" @click="scrollTo('principles')">教育理念</button>
+        </div>
+      </nav>
     </header>
 
     <main>
@@ -66,16 +106,21 @@ defineOptions({ name: 'common-view-SiteHomeView' })
             <h1 id="hero-title">让每一次学习，<br /><span class="hl">都有清晰的下一步。</span></h1>
             <p class="hero-lead">马铃薯教育连接学生、教师、家长与学校，把课程、作业、反馈与成长记录放进一个温暖而有序的学习空间。少一点手忙脚乱，多一点专注和笃定。</p>
             <div class="hero-actions">
-              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
+              <router-link v-if="authedRole" class="site-btn site-btn--primary site-btn--lg" :to="session.home">进入我的工作台<Icon name="arrow-r" :size="18" /></router-link>
+              <router-link v-else class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
               <button type="button" class="site-btn site-btn--ghost site-btn--lg" @click="scrollTo('platform')">看看平台能做什么<Icon name="chev-d" :size="16" /></button>
             </div>
+            <p v-if="authedCard" class="hero-session" role="status">
+              <Icon name="shield-check" :size="16" />
+              <span>当前已登录 <b>{{ authedCard.title }}</b>。需要切换身份时，请先在工作台右上角账号菜单退出登录，再重新输入对应端的账号和密码。</span>
+            </p>
             <ul class="hero-facts">
               <li><Icon name="check-circle" :size="16" />从课堂到家庭，学习与成长都有迹可循</li>
               <li><Icon name="check-circle" :size="16" />课程 · 作业 · 反馈 · 成长，一条主线连接</li>
             </ul>
             <nav class="hero-index" aria-label="页面章节">
+              <button type="button" @click="scrollTo('roles')">角色入口</button>
               <button type="button" @click="scrollTo('platform')">核心功能</button>
-              <button type="button" @click="scrollTo('roles')">试用角色</button>
               <button type="button" @click="scrollTo('principles')">教育理念</button>
             </nav>
           </div>
@@ -144,22 +189,31 @@ defineOptions({ name: 'common-view-SiteHomeView' })
         <div class="site-wrap">
           <header class="section-head">
             <div>
-              <p class="eyebrow"><span class="eyebrow-no num">01</span>试用角色</p>
-              <h2 id="roles-title">先试一试用体验，再选择你的工作台</h2>
+              <p class="eyebrow"><span class="eyebrow-no num">01</span>角色入口</p>
+              <h2 id="roles-title">选对身份入口，进入属于你的工作空间</h2>
             </div>
             <p class="section-desc">
-              从今天要学什么，到每一次作业反馈，再到班级与学校的整体节奏。四种角色各自通向一套清晰的工作空间。
-              <span class="desc-note">点击任一角色，进入该端专属登录页；进入后可在右上角菜单切换账号，一步回到对应端的登录入口。</span>
+              从今天要学什么，到每一次作业反馈，再到班级与学校的整体节奏。四种身份各自通向一套清晰的工作空间。
+              <span class="desc-note">点击任一角色，进入该端专属登录页；输入账号与密码并通过验证后，才会进入对应工作台。需要切换账号时，请先在右上角账号菜单退出登录，再重新选择角色并验证身份。</span>
             </p>
           </header>
+          <p v-if="authedCard" class="roles-session" role="status">
+            <Icon name="shield-check" :size="16" />
+            <span>当前已登录 <b>{{ authedCard.title }}</b>（{{ session.user.name }}）。切换其他身份需先在工作台右上角账号菜单退出登录，再重新输入账号和密码。</span>
+            <router-link :to="session.home">进入工作台<Icon name="arrow-r" :size="16" /></router-link>
+          </p>
+          <p v-if="switchHint" class="roles-hint" role="alert">
+            <Icon name="info" :size="16" /><span>{{ switchHint }}</span>
+          </p>
           <div class="role-grid">
             <router-link
               v-for="(role, index) in roleCards"
               :key="role.key"
               class="role-card"
               :class="'role-card--' + role.tone"
-              :to="{ path: '/login', query: { role: role.key } }"
-              :aria-label="'以' + role.title + '身份进入工作台'"
+              :to="roleCardTo(role)"
+              :aria-label="roleCardAria(role)"
+              @click="onRoleClick($event, role)"
             >
               <span class="role-top">
                 <span class="role-icon"><Icon :name="role.icon" :size="24" /></span>
@@ -168,7 +222,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               <h3>{{ role.title }}</h3>
               <p class="role-sub">{{ role.sub }}</p>
               <p class="role-desc">{{ role.desc }}</p>
-              <span class="role-enter">进入工作台<Icon name="arrow-r" :size="16" /></span>
+              <span class="role-enter">{{ roleEnterText(role) }}<Icon name="arrow-r" :size="16" /></span>
             </router-link>
           </div>
         </div>
@@ -283,11 +337,12 @@ defineOptions({ name: 'common-view-SiteHomeView' })
             <div class="cta-copy">
               <p class="eyebrow">从今天开始</p>
               <h2>把下一节课，学得更明白。</h2>
-              <p class="cta-desc">从学生、教师、家长与管理后台任意一个入口出发，看看它对应的工作空间。</p>
+              <p class="cta-desc">选择学生、教师、家长或管理后台入口，使用对应账号与密码登录，进入属于你的工作空间。</p>
             </div>
             <div class="cta-actions">
-              <router-link class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
-              <button type="button" class="text-link cta-link-btn" @click="scrollTo('roles')">试用角色<Icon name="arrow-r" :size="16" /></button>
+              <router-link v-if="authedRole" class="site-btn site-btn--primary site-btn--lg" :to="session.home">进入工作台<Icon name="arrow-r" :size="18" /></router-link>
+              <router-link v-else class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
+              <button type="button" class="text-link cta-link-btn" @click="scrollTo('roles')">选择角色入口<Icon name="arrow-r" :size="16" /></button>
             </div>
           </div>
         </div>
@@ -302,7 +357,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
             <span class="brand-copy"><strong>马铃薯教育</strong><small>K12 智慧学习平台</small></span>
           </router-link>
           <p class="footer-slogan">让每一次学习，都有清晰的下一步。</p>
-          <p class="footer-demo">当前为产品体验版，不进行真实身份认证；真实账号登录待接入学校认证服务，不收集账号密码。</p>
+          <p class="footer-demo">本机认证说明：账号与密码摘要仅保存在当前浏览器，不发送到服务器；跨设备登录、真实身份认证与权限控制需接入学校统一认证服务。</p>
         </div>
         <nav class="footer-cols" aria-label="页脚导航">
           <div class="footer-col">
@@ -320,8 +375,9 @@ defineOptions({ name: 'common-view-SiteHomeView' })
           </div>
           <div class="footer-col">
             <h4>快速开始</h4>
-            <router-link to="/login">登录</router-link>
-            <button type="button" @click="scrollTo('roles')">试用角色</button>
+            <router-link v-if="authedRole" :to="session.home">进入工作台</router-link>
+            <router-link v-else to="/login">登录</router-link>
+            <button type="button" @click="scrollTo('roles')">选择角色入口</button>
             <button type="button" @click="scrollTo('platform')">查看功能介绍</button>
           </div>
         </nav>
@@ -741,5 +797,59 @@ defineOptions({ name: 'common-view-SiteHomeView' })
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-loop { box-shadow: none; }
+}
+
+/* ---------- 登录流程对齐：已登录提示 / 移动端导航 / 触控尺寸 ---------- */
+.site-mobile-nav { display: none; }
+.hero-session {
+  display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--color-info) 22%, var(--color-line)); border-radius: 16px;
+  background: var(--color-info-bg); color: var(--color-ink-2); font-size: 12px; line-height: 1.7;
+}
+.hero-session .ico { flex-shrink: 0; margin-top: 2px; color: var(--color-info); }
+.hero-session b { color: var(--color-ink); font-weight: 700; }
+.roles-session, .roles-hint {
+  display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px;
+  margin: 0 0 16px; padding: 12px 16px; border-radius: 16px; font-size: 14px; line-height: 1.7;
+}
+.roles-session { align-items: center; border: 1px solid color-mix(in srgb, var(--color-info) 22%, var(--color-line)); background: var(--color-info-bg); color: var(--color-ink-2); }
+.roles-hint { border: 1px solid color-mix(in srgb, var(--color-warn) 28%, var(--color-line)); background: var(--color-warn-bg); color: var(--color-warn); }
+.roles-session > .ico, .roles-hint > .ico { flex-shrink: 0; margin-top: 3px; }
+.roles-session > .ico { color: var(--color-info); }
+.roles-session b { color: var(--color-ink); font-weight: 700; }
+.roles-session a {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: auto; padding: 0 4px;
+  color: var(--color-info); font-weight: 700; white-space: nowrap;
+}
+.roles-session a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.role-card { cursor: pointer; }
+
+@media (max-width: 960px) {
+  .site-mobile-nav { display: block; border-top: 1px solid color-mix(in srgb, var(--color-line) 80%, transparent); }
+  .mobile-nav-inner {
+    display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 8px 0 10px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  }
+  .mobile-nav-inner::-webkit-scrollbar { display: none; }
+  .mobile-nav-inner button {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 999px;
+    background: var(--color-surface); color: var(--color-ink-2); font-size: 14px; font-weight: 600;
+    line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background .16s, border-color .16s, color .16s;
+  }
+  .mobile-nav-inner button:hover { border-color: var(--color-primary-200); background: var(--color-primary-50); color: var(--color-primary-700); }
+  .hero-index { display: none; }
+  .roles, .platform, .principles-section, .feature-card { scroll-margin-top: 144px; }
+  .site-btn--sm { min-height: 44px; padding: 0 16px; }
+}
+@media (max-width: 720px) {
+  .footer-col { gap: 0; }
+  .footer-col a, .footer-col button { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; }
+  .cta-link-btn, .text-link { min-height: 44px; }
+  .roles-session, .roles-hint { padding: 12px; }
+  .roles-session a { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-inner button { transition: none; }
 }
 </style>

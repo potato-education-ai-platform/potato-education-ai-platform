@@ -451,7 +451,7 @@ defineOptions({ name: 'admin-courses-CoursesView' })
           <span class="tag" :class="statusTone(preview.status)">{{ statusLabel(preview.status) }}</span>
           <span class="tag">{{ preview.category }} · {{ preview.stage }}</span>
         </div>
-        <h4 style="font-size: 20px; font-weight: 600; margin: 8px 0 0">{{ preview.title }}</h4>
+        <h4 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin: 8px 0 0">{{ preview.title }}</h4>
         <div class="hint num" style="margin-top: 8px">课程编号 · {{ preview.code }}</div>
         <dl class="grid grid-2 detail-list">
           <div>

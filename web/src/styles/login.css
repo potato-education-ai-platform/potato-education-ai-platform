@@ -1,0 +1,65 @@
+/* 登录页 / 账号设置页：移动端触控热区增强（login-ui 维护）
+   仅扩大可点击区域与必要的输入框内边距，不改视觉语言；前缀选择器用于覆盖组件 scoped 样式。 */
+@media (max-width: 640px) {
+  /* 四端身份 tab：2×2 网格中每项 ≥44px 高 */
+  .login-page .role-tabs .role-tab {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  /* 顶部“返回官网”快捷入口 */
+  .login-page .head-links .head-link {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  /* 密码显隐按钮：44×44 热区，输入框右侧同步留白 */
+  .login-page .login-card .login-eye {
+    width: 44px;
+    height: 44px;
+    right: 0;
+    border-radius: 12px;
+  }
+  .login-page .login-card .login-password input {
+    padding-right: 52px;
+  }
+
+  /* 账号找回 / 联系客服：扩大垂直触控区，视觉仍为文字链 */
+  .login-page .login-card .login-recovery {
+    gap: 4px;
+  }
+  .login-page .login-card .login-recovery button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 8px;
+    margin: 0 -4px;
+  }
+
+  /* 账号设置页：返回链接、品牌链接、“去登录”链接的触控高度 */
+  .setup-page .setup-top .setup-back {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .setup-page .setup-top .setup-brand {
+    min-height: 44px;
+  }
+  .setup-page .setup-foot a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 8px;
+    margin: 0 -8px;
+  }
+}
+
+/* 触屏设备（含横屏平板）同样保证 44px 热区 */
+@media (pointer: coarse) {
+  .login-page .role-tabs .role-tab { min-height: 44px; }
+  .login-page .login-card .login-eye { width: 44px; height: 44px; right: 0; }
+  .login-page .login-card .login-recovery button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 8px; margin: 0 -4px; }
+  .setup-page .setup-top .setup-back { min-height: 44px; }
+}

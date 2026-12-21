@@ -35,7 +35,7 @@ defineOptions({ name: 'student-tools-ToolsView' })
           <div class="row row-start row-wrap" style="gap: 24px">
             <DonutChart :value="pomo.progress()" :label="pomo.text(pomo.left.value)" size="lg" />
             <div class="grow" style="min-width: 230px">
-              <h2 style="font-size: 20px; font-weight: 600">番茄专注计时器</h2>
+              <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600">番茄专注计时器</h2>
               <div class="row row-wrap" style="gap: 8px; margin-top: 16px">
                 <button class="btn btn-primary" type="button" :disabled="pomo.running.value" @click="pomo.start()">
                   <Icon name="play" :size="14" />开始专注
@@ -48,7 +48,7 @@ defineOptions({ name: 'student-tools-ToolsView' })
                 </button>
               </div>
               <div class="hint" style="margin-top: 16px">今日专注</div>
-              <div style="font-size: 14px; margin-top: 4px">已完成 <span class="num">{{ pomo.done.value }}</span> 个番茄钟</div>
+              <div style="font-size: calc(14px * var(--font-scale, 1)); margin-top: 4px">已完成 <span class="num">{{ pomo.done.value }}</span> 个番茄钟</div>
             </div>
             <SceneArt scene="desk" :size="200" />
           </div>

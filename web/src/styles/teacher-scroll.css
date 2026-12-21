@@ -1,0 +1,52 @@
+/* 移动端侧栏抽屉打开时，锁定底层页面与 .shell 的滚动，避免滑动穿透 */
+html.mpe-nav-open,
+html.mpe-nav-open body { overflow: hidden !important; overscroll-behavior: none; }
+html.mpe-nav-open .shell { overflow-y: hidden !important; }
+html.mpe-nav-open .sidebar { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* 教师端/管理端首屏：内容紧随顶栏，避免任何残留的页头留白/网格高度制造“大块白屏” */
+.app[data-end="teacher"] .page,
+.app[data-end="admin"] .page {
+  padding-top: 20px;
+}
+.app[data-end="teacher"] .page > div > :first-child,
+.app[data-end="admin"] .page > div > :first-child {
+  margin-top: 0;
+}
+.app[data-end="teacher"] .page-head,
+.app[data-end="admin"] .page-head {
+  margin-top: 0;
+  margin-bottom: 20px;
+}
+/* 移动端外壳：底导占据网格第二行后，.shell 独立滚动；隐藏滚动条避免占位 */
+@media (max-width: 768px) {
+  .app.has-bottom-nav .shell {
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .app.has-bottom-nav .shell::-webkit-scrollbar { width: 0; height: 0; }
+  .app[data-end="teacher"] .page,
+  .app[data-end="admin"] .page {
+    padding-top: 16px;
+    padding-bottom: 28px;
+  }
+  .app[data-end="teacher"] .page-head,
+  .app[data-end="admin"] .page-head {
+    margin-bottom: 16px;
+    row-gap: 8px;
+  }
+  /* 仍保留页头视觉，但让首屏首内容不被过高的 hero 插画区推到屏外 */
+  .app[data-end="teacher"] .page-head .hero-art,
+  .app[data-end="admin"] .page-head .hero-art {
+    max-height: 72px;
+  }
+}
+@media (min-width: 769px) {
+  .app[data-end="teacher"] .page {
+    padding-top: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skip-link { transition: none; }
+}

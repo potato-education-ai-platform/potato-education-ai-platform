@@ -1,15 +1,16 @@
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { pinia } from './stores'
 import { setupApi } from './api/registry'
 import { useUi } from './stores/ui'
 import './styles/main.css'
+import './styles/font-scale.css'
 
 setupApi()
 
 const app = createApp(App)
-app.use(createPinia())
+app.use(pinia)
 app.use(router)
 
 // 3D 视差微交互：鼠标在卡片上移动时产生极轻的透视倾斜；减少动效时停用
@@ -39,7 +40,7 @@ app.directive('tilt', {
 
 app.mount('#app')
 
-// 开发 / 验收辅助：?route=/student/home 或 window.__MPE_ROUTE__ 直接进入指定屏
+// 验收辅助：?route=/student/home 或 window.__MPE_ROUTE__ 直接进入指定屏（仍会经过路由守卫）
 const presetState = (window as any).__MPE_STATE__ as string | undefined
 if (presetState) {
   const ui = useUi()

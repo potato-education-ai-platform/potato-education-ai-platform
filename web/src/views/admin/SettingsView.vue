@@ -2,14 +2,17 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { useSession } from '@/stores/session'
 import { apiPost } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import VerticalTabs from '@/components/common/VerticalTabs.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
+import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const ui = useUi()
+const session = useSession()
 const { data, loading, error, reload } = useAsync<any>('/v1/admin/settings')
 
 const last = ref<any>(null)
@@ -170,7 +173,12 @@ defineOptions({ name: 'admin-settings-SettingsView' })
         <div class="card-body">
           <!-- 学校基础信息 -->
           <div v-if="tab === 'school'">
-            <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px">学校基础信息</h2>
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">我的头像</h2>
+            <div class="field">
+              <AvatarEditor role="admin" :name="session.user.name" />
+            </div>
+            <div class="divider-soft" style="margin: 20px 0" />
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">学校基础信息</h2>
             <div class="field">
               <label for="st-name">学校名称</label>
               <input id="st-name" v-model="form.schoolName" class="input" placeholder="请输入学校名称" />
@@ -216,7 +224,7 @@ defineOptions({ name: 'admin-settings-SettingsView' })
 
           <!-- 角色与权限矩阵 -->
           <div v-else-if="tab === 'role'">
-            <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px">角色与权限矩阵</h2>
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">角色与权限矩阵</h2>
             <div class="table-wrap">
               <table class="table">
                 <thead>
@@ -246,7 +254,7 @@ defineOptions({ name: 'admin-settings-SettingsView' })
 
           <!-- AI 服务配置 -->
           <div v-else-if="tab === 'ai'">
-            <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px">AI 服务配置</h2>
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">AI 服务配置</h2>
             <div class="field">
               <label for="st-model">默认大模型</label>
               <select id="st-model" v-model="form.model" class="select">
@@ -283,7 +291,7 @@ defineOptions({ name: 'admin-settings-SettingsView' })
 
           <!-- 通知与消息模板 -->
           <div v-else-if="tab === 'msg'">
-            <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px">通知与消息模板</h2>
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">通知与消息模板</h2>
             <div class="list">
               <div v-for="t in templates" :key="t.title" class="list-item">
                 <span class="li-main">
@@ -299,7 +307,7 @@ defineOptions({ name: 'admin-settings-SettingsView' })
 
           <!-- 安全与操作日志 -->
           <div v-else>
-            <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 16px">安全与操作日志</h2>
+            <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; margin-bottom: 16px">安全与操作日志</h2>
             <div class="table-wrap">
               <table class="table">
                 <thead>

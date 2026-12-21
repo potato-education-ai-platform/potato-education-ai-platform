@@ -83,7 +83,7 @@ defineOptions({ name: 'student-schedule-ScheduleView' })
               <tbody>
                 <tr v-for="(p, i) in data.periods" :key="i">
                   <td class="cell-sub num">{{ p }}</td>
-                  <td v-for="(c, j) in data.grid[i]" :key="j" style="font-size: 14px">{{ c }}</td>
+                  <td v-for="(c, j) in data.grid[i]" :key="j" style="font-size: calc(14px * var(--font-scale, 1))">{{ c }}</td>
                 </tr>
               </tbody>
             </table>
@@ -121,7 +121,7 @@ defineOptions({ name: 'student-schedule-ScheduleView' })
               <div v-if="leaves.length" class="list">
                 <div v-for="(l, i) in leaves" :key="i" class="list-item" style="padding: 8px 0">
                   <div class="li-main">
-                    <div class="li-title" style="font-size: 14px">{{ l.type }} · {{ l.date }}</div>
+                    <div class="li-title" style="font-size: calc(14px * var(--font-scale, 1))">{{ l.type }} · {{ l.date }}</div>
                     <div class="li-sub">{{ l.reason }}</div>
                   </div>
                   <span class="tag tag-warn">{{ l.status }}</span>

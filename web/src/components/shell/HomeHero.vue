@@ -104,6 +104,7 @@ defineOptions({ name: 'common-shell-HomeHero' })
   <section
     ref="root"
     class="hero-carousel"
+    :data-tone="current.tone"
     tabindex="0"
     aria-roledescription="carousel"
     aria-label="首页推荐"
@@ -349,6 +350,11 @@ defineOptions({ name: 'common-shell-HomeHero' })
   transition: opacity 180ms var(--ease-out), background 180ms;
 }
 .hc-arrow:hover { opacity: 1; background: rgba(127, 127, 127, .12); }
+/* 桌面端控制条叠在深色推荐上时改用浅色，保证圆点与箭头的可见对比 */
+@media (min-width: 769px) {
+  .hero-carousel[data-tone="ink"] .hc-controls { color: rgba(255, 255, 255, .84); }
+  .hero-carousel[data-tone="ink"] .hc-arrow:hover { background: rgba(255, 255, 255, .14); }
+}
 
 @media (max-width: 1024px) {
   .hero-carousel { margin: -16px -16px 24px; }
@@ -358,8 +364,9 @@ defineOptions({ name: 'common-shell-HomeHero' })
   .hc-controls { padding: 0 28px; height: 56px; }
 }
 @media (max-width: 768px) {
-  .hc-track { height: auto; }
-  .hc-slide { padding: 26px 0 60px; align-items: flex-start; }
+  /* 移动端轨道高度取四张推荐里的最高项；所有 slide 必须拉伸填满，否则当前项下方会露出轨道空白 */
+  .hc-track { height: auto; align-items: stretch; }
+  .hc-slide { height: auto; align-self: stretch; padding: 26px 0 28px; align-items: flex-start; }
   .hc-inner {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -377,9 +384,14 @@ defineOptions({ name: 'common-shell-HomeHero' })
     height: 120px !important;
     transform: none !important;
   }
-  .hc-frame :deep(svg) {
-    width: 108px !important;
-    height: auto !important;
+  .hc-frame :deep(.potato-avatar) {
+    width: 112px !important;
+    height: 112px !important;
+    border-radius: 14px;
+  }
+  .hc-frame :deep(.potato-avatar svg) {
+    width: 84% !important;
+    height: 84% !important;
     transform: none !important;
   }
   .hc-kicker { font-size: 11px; gap: 10px; }
@@ -387,7 +399,9 @@ defineOptions({ name: 'common-shell-HomeHero' })
   .hc-title { font-size: 27px; line-height: 1.16; margin-top: 14px; }
   .hc-sub { font-size: 14px; margin-top: 12px; }
   .hc-cta { height: 42px; margin-top: 20px; }
-  .hc-controls { position: static; height: auto; padding: 0 20px 4px; }
+  .hc-controls { position: static; height: 52px; padding: 0 20px; color: var(--color-muted); }
+  .hc-dot { min-height: 32px; }
+  .hc-arrow { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hc-track { transition: none; }

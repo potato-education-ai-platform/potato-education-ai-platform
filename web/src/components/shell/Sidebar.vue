@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
@@ -73,22 +73,34 @@ function go(item: any) {
   emit('close')
   router.push(item.route)
 }
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (!document.querySelector('.app.is-nav-open')) return
+  e.preventDefault()
+  emit('close')
+  const toggle = document.querySelector<HTMLElement>('.topbar .menu-toggle')
+  if (toggle) toggle.focus()
+}
+onMounted(function () { document.addEventListener('keydown', onKey) })
+onBeforeUnmount(function () { document.removeEventListener('keydown', onKey) })
 
 defineOptions({ name: 'common-shell-Sidebar' })
 </script>
 
 <template>
   <aside class="sidebar" aria-label="主导航">
-    <a class="brand" href="#/" :aria-label="'马铃薯教育 · ' + brand.sub" @click.prevent="goHome">
-      <BrandMark :size="40" />
-      <span class="brand-text">
-        <strong>马铃薯教育</strong>
-        <small>{{ brand.sub }}</small>
-      </span>
-      <button class="side-close" type="button" aria-label="关闭导航" @click.stop.prevent="emit('close')">
+    <div class="brand">
+      <a class="brand-home" href="#/" :aria-label="'马铃薯教育 · ' + brand.sub + ' · 返回工作台首页'" @click.prevent="goHome">
+        <BrandMark :size="40" />
+        <span class="brand-text">
+          <strong>马铃薯教育</strong>
+          <small>{{ brand.sub }}</small>
+        </span>
+      </a>
+      <button class="side-close" type="button" aria-label="关闭导航" @click="emit('close')">
         <Icon name="x" :size="18" />
       </button>
-    </a>
+    </div>
 
     <nav class="side-nav">
       <div v-for="group in groups" :key="group.label" class="side-group">
@@ -150,6 +162,8 @@ defineOptions({ name: 'common-shell-Sidebar' })
   color: #fff; white-space: nowrap; text-decoration: none;
 }
 .brand::after { display: none; }
+.brand-home { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: #fff; text-decoration: none; border-radius: 10px; }
+.brand-home:focus-visible, .side-close:focus-visible { outline: 2px solid var(--color-accent-300, #F8CB63); outline-offset: 2px; }
 .brand-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .brand-text strong { font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: .02em; color: rgba(255, 255, 255, .96); }
 .brand-text small { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; letter-spacing: .04em; color: rgba(255, 255, 255, .5); }
@@ -221,8 +235,9 @@ defineOptions({ name: 'common-shell-Sidebar' })
 .side-collapse .ico { opacity: .72; }
 
 @media (max-width: 1024px) {
-  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: min(280px, 84vw); height: 100vh; height: 100dvh; z-index: 70; }
-  .side-close { display: inline-flex; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: min(280px, 84vw); height: 100vh; height: 100dvh; z-index: 70; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .brand { padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+  .side-close { display: inline-flex; width: 40px; height: 40px; }
   .nav-item { min-height: 44px; }
   .side-collapse { display: none; }
 }

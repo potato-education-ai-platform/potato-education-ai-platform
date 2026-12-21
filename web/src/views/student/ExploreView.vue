@@ -46,7 +46,7 @@ defineOptions({ name: 'student-explore-ExploreView' })
           <div class="row row-between row-wrap" style="gap: 24px">
             <div class="grow" style="min-width: 240px">
               <span class="tag" style="background: rgba(255, 255, 255, .14); color: #fff">本周专题</span>
-              <h2 style="font-size: 24px; font-weight: 600; margin-top: 16px">{{ data.banner.title }}</h2>
+              <h2 style="font-size: calc(24px * var(--font-scale, 1)); font-weight: 600; margin-top: 16px">{{ data.banner.title }}</h2>
               <p class="muted" style="margin-top: 8px">{{ data.banner.desc }}</p>
               <button
                 class="btn"
@@ -67,7 +67,7 @@ defineOptions({ name: 'student-explore-ExploreView' })
           <CoverArt :subject="t.cover" ratio="16x9" />
           <div class="card-body">
             <span class="tag tag-soft">{{ t.catLabel }}</span>
-            <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ t.title }}</div>
+            <div style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; margin-top: 8px">{{ t.title }}</div>
             <div class="row row-end" style="margin-top: 16px">
               <a href="#" class="hint" style="color: var(--color-primary)" :aria-label="'查看专题详情：' + t.title" @click.stop.prevent="notOpen('专题详情')">查看详情</a>
             </div>

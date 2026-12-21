@@ -1,0 +1,40 @@
+/* 界面字号三档：仅缩放文字尺寸（px 字号由构建期转换为乘变量；rem 字号随根字号联动） */
+:root { --font-scale: 1; }
+html[data-font="lg"] { font-size: 16px; --font-scale: 1.14285714; }
+html[data-font="xl"] { font-size: 18px; --font-scale: 1.28571429; }
+
+/* 固定高度的小控件在大字号下允许内容撑开，避免文字被截断或溢出 */
+html[data-font="lg"] .btn,
+html[data-font="xl"] .btn {
+  height: auto;
+  min-height: 40px;
+  line-height: 1.35;
+}
+html[data-font="lg"] .btn-sm,
+html[data-font="xl"] .btn-sm { min-height: 34px; }
+html[data-font="lg"] .icon-btn,
+html[data-font="xl"] .icon-btn { min-width: 40px; min-height: 40px; }
+html[data-font="lg"] .tag,
+html[data-font="xl"] .tag { height: auto; min-height: 24px; padding-top: 2px; padding-bottom: 2px; line-height: 1.35; }
+html[data-font="lg"] .input,
+html[data-font="xl"] .input,
+html[data-font="lg"] .select,
+html[data-font="xl"] .select { height: auto; min-height: 40px; }
+html[data-font="lg"] .menu-item,
+html[data-font="xl"] .menu-item { min-height: 40px; }
+html[data-font="lg"] .um-switch-btn,
+html[data-font="xl"] .um-switch-btn { height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; white-space: normal; line-height: 1.4; }
+html[data-font="lg"] .um-logout-btn,
+html[data-font="xl"] .um-logout-btn { min-height: 46px; }
+html[data-font="lg"] .um-seg > button,
+html[data-font="xl"] .um-seg > button { min-height: 38px; }
+html[data-font="lg"] .um-confirm-actions .btn,
+html[data-font="xl"] .um-confirm-actions .btn { height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+
+/* 极窄屏底导五项等分：限制字号放大倍率，避免「作业与考试」在 360 宽下换行/挤出 */
+@media (max-width: 380px) {
+  .bottom-nav a span { white-space: nowrap; letter-spacing: -.02em; }
+  html[data-font="lg"] .bottom-nav a span,
+  html[data-font="xl"] .bottom-nav a span { font-size: calc(12px * min(var(--font-scale, 1), 1.1)); }
+}
+

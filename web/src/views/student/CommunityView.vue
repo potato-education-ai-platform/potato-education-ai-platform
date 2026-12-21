@@ -99,11 +99,11 @@ defineOptions({ name: 'student-community-CommunityView' })
             <div class="card-body">
               <div class="row" style="gap: 8px">
                 <span class="avatar avatar-sm">{{ p.avatar }}</span>
-                <b style="font-size: 14px">{{ p.author }}</b>
+                <b style="font-size: calc(14px * var(--font-scale, 1))">{{ p.author }}</b>
                 <span class="hint">{{ p.time }}</span>
                 <span class="tag tag-soft" style="margin-left: auto">{{ p.catLabel }}</span>
               </div>
-              <div style="font-size: 14px; font-weight: 600; margin-top: 12px">{{ p.title }}</div>
+              <div style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; margin-top: 12px">{{ p.title }}</div>
               <p class="hint" style="margin-top: 8px">{{ p.body }}</p>
               <div class="grid" style="grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px">
                 <CoverArt v-for="(m, i) in p.media" :key="i" :subject="m" ratio="4x3" />
@@ -141,7 +141,7 @@ defineOptions({ name: 'student-community-CommunityView' })
             <div v-for="(g, gi) in data.groups" :key="g.id" class="list-item">
               <PotatoAvatar :size="40" :variant="groupVariant(gi)" />
               <div class="li-main">
-                <div class="li-title" style="font-size: 14px">{{ g.name }}</div>
+                <div class="li-title" style="font-size: calc(14px * var(--font-scale, 1))">{{ g.name }}</div>
                 <div class="li-sub num">{{ g.members }} 人 · {{ g.posts }} 动态</div>
               </div>
               <button class="btn btn-sm" :class="g.joined ? '' : 'btn-primary'" type="button" @click="join(g)">
@@ -160,7 +160,7 @@ defineOptions({ name: 'student-community-CommunityView' })
             <div v-for="(s, i) in data.stars" :key="i" class="row" style="gap: 12px; padding: 8px 0">
               <span class="rank-no num" :class="{ 'is-gold': i === 0 }">{{ i + 1 }}</span>
               <span class="avatar avatar-sm">{{ s.name.charAt(0) }}</span>
-              <span class="grow" style="font-size: 14px">{{ s.name }}</span>
+              <span class="grow" style="font-size: calc(14px * var(--font-scale, 1))">{{ s.name }}</span>
               <span class="hint num">{{ s.value }}</span>
             </div>
             <div class="row row-end" style="margin-top: 8px"><CatMascot :size="56" /></div>

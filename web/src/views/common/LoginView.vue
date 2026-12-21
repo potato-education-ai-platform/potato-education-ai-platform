@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
 import { DEFAULT_ACCOUNTS, hasCustomLocalAccount, readLocalAccount, verifyLocalAccount } from '@/utils/localAuth'
+import { safeRedirectForRole } from '@/utils/authRedirect'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
+import '@/styles/login.css'
 
 const route = useRoute()
 const router = useRouter()
@@ -75,13 +77,22 @@ const initialAccount = typeof route.query.account === 'string' ? route.query.acc
 const account = ref(initialAccount)
 const password = ref('')
 const errorMsg = ref('')
-const notice = ref(typeof route.query.setup === 'string' ? '账号初始设置成功，请输入密码登录。' : '')
+const submitting = ref(false)
+const showPassword = ref(false)
+function pageNotice(): string {
+  if (route.query.loggedOut === '1') return '已退出当前账号，请选择所属端并重新输入账号和密码登录。'
+  if (typeof route.query.setup === 'string') return '账号初始设置成功，请输入刚设置的密码登录。'
+  return ''
+}
+const notice = ref(pageNotice())
 watch(activeRole, function (next) {
   account.value = DEFAULT_ACCOUNTS[next].account
   password.value = ''
+  showPassword.value = false
   errorMsg.value = ''
-  notice.value = ''
+  notice.value = pageNotice()
 })
+watch(function () { return route.query.loggedOut }, function () { notice.value = pageNotice() })
 
 const helpMode = ref<'' | 'recovery' | 'service'>('')
 function toggleHelp(mode: 'recovery' | 'service') {
@@ -89,9 +100,11 @@ function toggleHelp(mode: 'recovery' | 'service') {
 }
 
 function choose(role: AuthRole) {
-  if (activeRole.value === role) return
+  if (activeRole.value === role || submitting.value) return
   activeRole.value = role
-  router.replace({ path: '/login', query: { role: role } })
+  const query: Record<string, string> = { role: role }
+  if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
+  router.replace({ path: '/login', query: query })
 }
 function onTabKey(e: KeyboardEvent, index: number) {
   let next = -1
@@ -105,28 +118,56 @@ function onTabKey(e: KeyboardEvent, index: number) {
   nextTick(function () { document.getElementById('login-tab-' + roleOptions[next].key)?.focus() })
 }
 
+const accountInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
+// 错误提示出现后把焦点移到首个无效字段，键盘/读屏用户无需重新寻找输入框。
+function focusInvalidField(target: 'account' | 'password') {
+  nextTick(function () {
+    const el = target === 'account' ? accountInput.value : passwordInput.value
+    if (el && !el.disabled) el.focus()
+  })
+}
+
 // 本地登录：校验账号与密码摘要；通过后进入对应工作台。未设置的本端账号需先做初始设置。
 async function enter() {
+  if (submitting.value) return
   errorMsg.value = ''
   notice.value = ''
+  const role = activeRole.value
   const acc = account.value.trim()
-  if (!acc || !password.value) { errorMsg.value = '请输入账号和密码。'; return }
-  const result = await verifyLocalAccount(activeRole.value, acc, password.value)
-  if (result === 'missing') {
-    errorMsg.value = '本端尚未设置登录账号，请先点击下方“首次使用？设置账号与密码”。'
+  if (!acc || !password.value) {
+    errorMsg.value = '请输入账号和密码。'
+    focusInvalidField(!acc ? 'account' : 'password')
     return
   }
-  if (result !== 'ok') { errorMsg.value = '账号或密码不正确，请重试。'; return }
-  const savedAcc = await readLocalAccount(activeRole.value)
-  if (savedAcc) session.setDisplayName(activeRole.value, savedAcc.name)
-  // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
-  if (!hasCustomLocalAccount(activeRole.value)) {
-    session.beginFirstPasswordSetup(activeRole.value)
-    router.replace({ path: '/account-setup', query: { role: activeRole.value, first: '1' } })
-    return
+  submitting.value = true
+  try {
+    const result = await verifyLocalAccount(role, acc, password.value)
+    if (activeRole.value !== role) return
+    if (result === 'missing') {
+      errorMsg.value = '未找到该端的登录账号，请确认所属端或联系学校管理员。'
+      focusInvalidField('account')
+      return
+    }
+    if (result !== 'ok') { errorMsg.value = '账号或密码不正确，请重试。'; focusInvalidField('password'); return }
+    const savedAcc = await readLocalAccount(role)
+    if (activeRole.value !== role) return
+    if (savedAcc) session.setDisplayName(role, savedAcc.name)
+    // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
+    if (!hasCustomLocalAccount(role)) {
+      session.beginFirstPasswordSetup(role)
+      const query: Record<string, string> = { role: role, first: '1' }
+      if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
+      await router.replace({ path: '/account-setup', query: query })
+      return
+    }
+    session.signIn(role)
+    await router.replace(safeRedirectForRole(route.query.redirect, role))
+  } catch (e) {
+    errorMsg.value = '登录校验没有完成，请稍后重试。'
+  } finally {
+    submitting.value = false
   }
-  session.signIn(activeRole.value)
-  router.replace(homeForRole(activeRole.value))
 }
 
 defineOptions({ name: 'common-view-LoginView' })
@@ -149,7 +190,7 @@ defineOptions({ name: 'common-view-LoginView' })
       <div class="story-body">
         <p class="story-kicker"><span class="kicker-dot" aria-hidden="true"></span>统一登录入口</p>
         <h2>每一种身份，<br /><span class="story-accent">都有一个清晰的开始。</span></h2>
-        <p class="story-lead">选择所属的端，输入账号密码登录，进入对应工作台。需要切换账号时，可在右上角菜单一步回到对应端的登录入口。</p>
+        <p class="story-lead">选择所属的端，输入账号密码登录，进入对应工作台。需要切换账号时，请先在右上角菜单退出当前账号，再重新输入账号和密码登录。</p>
         <ul class="story-list">
           <li v-for="(item, index) in roleOptions" :key="item.key">
             <span class="story-list-no num">0{{ index + 1 }}</span>
@@ -220,24 +261,31 @@ defineOptions({ name: 'common-view-LoginView' })
           <p class="login-card-desc">{{ activeOption.desc }}</p>
 
           <form class="login-form" @submit.prevent="enter" novalidate>
-            <label class="login-field">
-              <span>{{ accountCopy[activeRole].label }}</span>
-              <input v-model="account" type="text" name="account" autocomplete="username" :placeholder="accountCopy[activeRole].placeholder" maxlength="40" />
-            </label>
-            <label class="login-field">
-              <span>登录密码</span>
-              <input v-model="password" type="password" name="password" autocomplete="current-password" placeholder="请输入登录密码" maxlength="64" />
-            </label>
-            <p v-if="errorMsg" class="login-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ errorMsg }}</p>
-            <p v-if="notice" class="login-notice" role="status"><Icon name="check-circle" :size="16" />{{ notice }}</p>
-            <button class="btn btn-primary login-submit" type="submit">
-              {{ activeOption.button }}<Icon name="arrow-r" :size="16" />
+            <div class="login-field">
+              <label for="login-account">{{ accountCopy[activeRole].label }}</label>
+              <input id="login-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountCopy[activeRole].placeholder" maxlength="40" :disabled="submitting" :aria-invalid="!!errorMsg" aria-describedby="login-form-status" />
+            </div>
+            <div class="login-field">
+              <label for="login-password">登录密码</label>
+              <div class="login-password">
+                <input id="login-password" ref="passwordInput" v-model="password" :type="showPassword ? 'text' : 'password'" name="password" autocomplete="current-password" placeholder="请输入登录密码" maxlength="64" :disabled="submitting" :aria-invalid="!!errorMsg" aria-describedby="login-form-status" />
+                <button class="login-eye" type="button" :aria-label="showPassword ? '隐藏密码' : '显示密码'" :aria-pressed="showPassword" :disabled="submitting" @click="showPassword = !showPassword">
+                  <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
+                </button>
+              </div>
+            </div>
+            <div id="login-form-status" class="login-status" aria-live="polite">
+              <p v-if="errorMsg" class="login-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ errorMsg }}</p>
+              <p v-if="notice" class="login-notice" role="status"><Icon name="check-circle" :size="16" />{{ notice }}</p>
+            </div>
+            <button class="btn btn-primary login-submit" type="submit" :disabled="submitting" :aria-busy="submitting">
+              {{ submitting ? '正在验证账号…' : activeOption.button }}<Icon v-if="!submitting" name="arrow-r" :size="16" />
             </button>
           </form>
 
           <div class="login-assist">
             <span>内置账号 <b>{{ DEFAULT_ACCOUNTS[activeRole].account }}</b> · 初始密码 <b>{{ DEFAULT_ACCOUNTS[activeRole].password }}</b></span>
-            <span>首次用内置账号登录后，需先设置新的登录密码；忘记密码请联系学校管理员或班主任。</span>
+            <span>首次用内置账号登录后，会直接进入设置新密码页面，设置完成后自动进入工作台；忘记密码请联系学校管理员或班主任。</span>
           </div>
 
           <div class="login-recovery">
@@ -255,7 +303,7 @@ defineOptions({ name: 'common-view-LoginView' })
           <div v-if="helpMode === 'service'" id="login-service-panel" class="recovery-panel">
             <h3>联系客服</h3>
             <p>如账号或密码无法找回，请联系学校管理员或班主任协助；由学校按身份核验流程处理。</p>
-            <p class="recovery-small">在线客服 / 工单系统待接入；当前为单文件前端体验版。</p>
+            <p class="recovery-small">在线客服 / 工单系统待接入；当前为本地体验环境。</p>
           </div>
 
           <p class="login-card-note">
@@ -726,9 +774,18 @@ defineOptions({ name: 'common-view-LoginView' })
 /* ---------- 2026-12-19 登录表单：账号 / 密码 ---------- */
 .login-form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .login-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.login-field > span { font-size: 12px; font-weight: 600; color: var(--color-ink-2); }
+.login-field > label, .login-field > span { font-size: 12px; font-weight: 600; color: var(--color-ink-2); }
 .login-field input { width: 100%; height: 44px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: 14px; outline: none; }
 .login-field input:focus { border-color: var(--card-tone); box-shadow: 0 0 0 4px var(--card-soft); }
+.login-field input:disabled { opacity: .66; cursor: not-allowed; }
+.login-field input[aria-invalid="true"] { border-color: var(--color-danger); }
+.login-password { position: relative; }
+.login-password input { padding-right: 48px; }
+.login-eye { position: absolute; top: 50%; right: 4px; width: 40px; height: 40px; transform: translateY(-50%); display: inline-grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--color-muted); cursor: pointer; }
+.login-eye:hover { background: var(--color-surface-3); color: var(--color-ink); }
+.login-status { display: flex; flex-direction: column; gap: 8px; }
+.login-status:empty { display: none; }
+.login-submit:disabled { opacity: .72; cursor: wait; }
 .login-field input::placeholder { color: var(--color-faint); }
 .login-submit { margin-top: 0; }
 .login-error, .login-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 16px; border-radius: 8px; font-size: 12px; line-height: 1.6; }

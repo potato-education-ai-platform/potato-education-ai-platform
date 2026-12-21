@@ -7,6 +7,7 @@ import AlertBar from '@/components/common/AlertBar.vue'
 import Icon from '@/components/common/Icon.vue'
 import DonutChart from '@/components/charts/DonutChart.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
+import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/student/profile')
@@ -64,14 +65,14 @@ defineOptions({ name: 'student-profile-ProfileView' })
     <template v-else-if="data">
       <div class="card card-tint">
         <div class="card-body">
-          <div class="row row-start row-wrap" style="gap: 24px">
-            <span class="avatar avatar-xl avatar-dark">马</span>
+          <AvatarEditor role="student" :name="data.basic.name" />
+          <div class="row row-start row-wrap" style="gap: 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-line)">
             <div class="grow" style="min-width: 200px">
               <div class="row row-wrap" style="gap: 8px">
                 <span class="tag tag-soft">{{ data.basic.klass }}</span>
                 <span class="tag tag-soft num">学号 {{ data.basic.studentNo }}</span>
               </div>
-              <h1 style="font-size: 24px; font-weight: 600; margin-top: 8px">{{ data.basic.name }}</h1>
+              <h1 style="font-size: calc(24px * var(--font-scale, 1)); font-weight: 600; margin-top: 8px">{{ data.basic.name }}</h1>
               <p class="hint" style="margin-top: 4px">每天进步一点点</p>
             </div>
             <button class="btn" type="button" @click="todo('编辑资料')">
@@ -113,8 +114,8 @@ defineOptions({ name: 'student-profile-ProfileView' })
             <div v-else-if="tab === 'fav'">
               <p class="hint">收藏的课程、专题与帖子会出现在这里。</p>
               <div class="list" style="margin-top: 8px">
-                <div class="list-item"><div class="li-main"><div class="li-title" style="font-size: 14px">初中数学 · 函数进阶</div><div class="li-sub">课程</div></div><span class="tag">查看</span></div>
-                <div class="list-item"><div class="li-main"><div class="li-title" style="font-size: 14px">一次函数图像笔记</div><div class="li-sub">社区动态</div></div><span class="tag">查看</span></div>
+                <div class="list-item"><div class="li-main"><div class="li-title" style="font-size: calc(14px * var(--font-scale, 1))">初中数学 · 函数进阶</div><div class="li-sub">课程</div></div><span class="tag">查看</span></div>
+                <div class="list-item"><div class="li-main"><div class="li-title" style="font-size: calc(14px * var(--font-scale, 1))">一次函数图像笔记</div><div class="li-sub">社区动态</div></div><span class="tag">查看</span></div>
               </div>
             </div>
 
@@ -176,7 +177,7 @@ defineOptions({ name: 'student-profile-ProfileView' })
                 <span class="tile-ico" style="width: 36px; height: 36px" :style="a.unlocked ? '' : 'opacity: .45'">
                   <Icon :name="a.unlocked ? 'medal' : 'lock'" :size="18" />
                 </span>
-                <span class="grow" style="font-size: 14px">{{ a.name }}</span>
+                <span class="grow" style="font-size: calc(14px * var(--font-scale, 1))">{{ a.name }}</span>
                 <span class="hint">{{ a.unlocked ? '已解锁' : '未解锁' }}</span>
               </div>
             </div>

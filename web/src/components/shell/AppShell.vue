@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '@/stores/session'
 import Sidebar from './Sidebar.vue'
 import TopBar from './TopBar.vue'
 import BottomNav from './BottomNav.vue'
+import '@/styles/teacher-scroll.css'
 
 const route = useRoute()
 const session = useSession()
@@ -31,6 +32,10 @@ onMounted(function () {
     const saved = Number(localStorage.getItem(W_KEY))
     if (saved) sideW.value = clampW(saved)
   } catch (e) { /* ignore */ }
+  if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+    try { history.scrollRestoration = 'manual' } catch (e) { /* ignore */ }
+  }
+  resetScrollPosition()
 })
 
 function onDown(e: PointerEvent) {
@@ -58,22 +63,60 @@ function onKey(e: KeyboardEvent) {
 }
 
 const shellEl = ref<HTMLElement | null>(null)
+let scrollRaf = 0
 
-// 路由变化：收起移动端抽屉；≤768 时 .shell 是内容滚动容器，切屏后回到顶部
-watch(function () { return route.fullPath }, function () {
+// 双滚动容器兼容：>768 由窗口滚动，≤768 的 H5 由 .shell 独立滚动。
+// 路由或认证角色变化后，在 DOM 更新后的下一帧把两者都归零，防止上一个页面/登录页的滚动位置带进新页面。
+function resetScrollNow() {
+  if (shellEl.value) {
+    shellEl.value.scrollTop = 0
+    if (typeof shellEl.value.scrollTo === 'function') { try { shellEl.value.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }) } catch (e) { /* ignore */ } }
+  }
+  try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }) } catch (e) { window.scrollTo(0, 0) }
+  try { document.documentElement.scrollTop = 0; document.body.scrollTop = 0 } catch (e) { /* ignore */ }
+}
+function resetScrollPosition() {
+  nextTick(function () {
+    resetScrollNow()
+    if (scrollRaf) cancelAnimationFrame(scrollRaf)
+    scrollRaf = requestAnimationFrame(function () {
+      resetScrollNow()
+      requestAnimationFrame(resetScrollNow)
+    })
+  })
+}
+function onRouteChange() {
   navOpen.value = false
-  if (shellEl.value) shellEl.value.scrollTop = 0
+  resetScrollPosition()
+}
+watch(function () { return route.fullPath }, onRouteChange)
+watch(function () { return session.role }, function () { navOpen.value = false; resetScrollPosition() })
+watch(function () { return route.meta.role }, function () { navOpen.value = false })
+watch(navOpen, async function (value) {
+  if (typeof document === 'undefined') return
+  document.documentElement.classList.toggle('mpe-nav-open', value)
+  if (value) {
+    await nextTick()
+    const close = document.querySelector<HTMLElement>('.sidebar .side-close')
+    if (close) close.focus()
+  }
+})
+onBeforeUnmount(function () {
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
+  navOpen.value = false
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('mpe-nav-open')
 })
 
-// 演示登录：路由角色与外壳角色同步（冷开 /teacher/home 等也能切到正确角色）
-watch(function () { return route.meta.role as string }, function (r) {
-  if (r && r !== 'public' && r !== session.role && typeof (session as any).setRole === 'function') (session as any).setRole(r)
-  navOpen.value = false
-}, { immediate: true })
-
+// 移动端与消费端共用底导；教师端、管理后台不显示底导（避免和教师/管理端的桌面工作流混淆）。
 const useBottom = computed(function () {
+  if (!session.authedRole) return false
   return session.role === 'student' || session.role === 'parent'
 })
+
+function focusMain() {
+  navOpen.value = false
+  nextTick(function () { document.getElementById('main-content')?.focus() })
+}
 
 defineOptions({ name: 'common-shell-AppShell' })
 </script>
@@ -90,6 +133,7 @@ defineOptions({ name: 'common-shell-AppShell' })
       'is-resizing': dragging
     }"
   >
+    <button class="skip-link" type="button" @click="focusMain">跳到主要内容</button>
     <Sidebar @close="navOpen = false" />
     <div
       v-if="!session.collapsed"
@@ -115,7 +159,7 @@ defineOptions({ name: 'common-shell-AppShell' })
     <div v-if="navOpen" class="nav-backdrop" @click="navOpen = false" />
     <div ref="shellEl" class="shell">
       <TopBar @toggle-nav="navOpen = !navOpen" />
-      <main class="page">
+      <main id="main-content" class="page" tabindex="-1">
         <slot />
       </main>
     </div>
@@ -126,4 +170,22 @@ defineOptions({ name: 'common-shell-AppShell' })
 <style scoped>
 /* 移动端抽屉浮在顶栏之上，遮罩覆盖内容区 */
 .nav-backdrop { z-index: 65; }
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 2000;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateY(-160%);
+  transition: transform .16s var(--ease-out);
+}
+.skip-link:focus-visible { transform: none; outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
+.page:focus { outline: none; }
 </style>

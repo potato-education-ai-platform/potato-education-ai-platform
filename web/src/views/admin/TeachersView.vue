@@ -407,7 +407,7 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
           <span class="avatar avatar-lg">{{ detail.avatar }}</span>
           <div class="grow">
             <div class="row row-wrap" style="gap: 8px; align-items: center">
-              <b style="font-size: 20px">{{ detail.name }}</b>
+              <b style="font-size: calc(20px * var(--font-scale, 1))">{{ detail.name }}</b>
               <span class="tag" :class="statusTone(detail.status)">{{ detail.status }}</span>
             </div>
             <div class="row row-wrap" style="gap: 8px; margin-top: 8px">

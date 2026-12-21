@@ -7,6 +7,7 @@ import { useUi } from '@/stores/ui'
 import PageHeader from '@/components/common/PageHeader.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
 import Icon from '@/components/common/Icon.vue'
+import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const router = useRouter()
 const session = useSession()
@@ -33,6 +34,10 @@ function pickChild(id: string) {
   session.setChild(id)
   ui.toast('已切换为「' + session.child.name + '」的数据')
 }
+function signOut() {
+  session.logout()
+  router.replace({ path: '/login', query: { loggedOut: '1' } })
+}
 
 defineOptions({ name: 'parent-profile-ProfileView' })
 </script>
@@ -51,11 +56,11 @@ defineOptions({ name: 'parent-profile-ProfileView' })
     <template v-else-if="ready && data">
       <section class="pp-head card">
         <div class="card-body">
-          <div class="row row-wrap" style="gap: 16px">
-            <span class="avatar avatar-xl avatar-dark">{{ data.account.avatar }}</span>
+          <AvatarEditor role="parent" :name="session.user.name || data.account.name" />
+          <div class="row row-wrap" style="gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-line)">
             <div class="grow" style="min-width: 200px">
               <div class="row" style="gap: 8px">
-                <h2 style="font-size: 20px; font-weight: 600">{{ data.account.name }}</h2>
+                <h2 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600">{{ data.account.name }}</h2>
                 <span class="tag tag-ok">{{ data.account.relation }}</span>
               </div>
               <div class="hint num" style="margin-top: 6px">{{ data.account.phone }} · 加入于 {{ data.account.joined }}</div>
@@ -144,7 +149,7 @@ defineOptions({ name: 'parent-profile-ProfileView' })
 
           <div class="card">
             <div class="card-body">
-              <button class="btn btn-block" type="button" @click="router.push('/login')">
+              <button class="btn btn-block" type="button" @click="signOut">
                 <Icon name="logout" :size="16" />退出登录
               </button>
             </div>

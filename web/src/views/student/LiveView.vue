@@ -65,7 +65,7 @@ defineOptions({ name: 'student-live-LiveView' })
     <template v-else-if="data">
       <div class="live-bar">
         <span class="live-dot">正在直播</span>
-        <b style="font-size: 14px">{{ data.title }}</b>
+        <b style="font-size: calc(14px * var(--font-scale, 1))">{{ data.title }}</b>
         <span class="tag tag-ok num"><Icon name="users" :size="12" />{{ data.online }} 人在线</span>
         <span class="hint num">已开播 {{ clock }}</span>
         <button class="btn btn-sm" type="button" @click="toggleHand">
@@ -85,7 +85,7 @@ defineOptions({ name: 'student-live-LiveView' })
             <div class="player-art">
               <div class="live-center">
                 <span class="avatar avatar-lg avatar-accent">王</span>
-                <b style="font-size: 14px; margin-top: 16px">王老师 · 七年级数学期中冲刺</b>
+                <b style="font-size: calc(14px * var(--font-scale, 1)); margin-top: 16px">王老师 · 七年级数学期中冲刺</b>
                 <div class="wave" aria-hidden="true">
                   <i /><i /><i /><i /><i /><i /><i />
                 </div>
@@ -188,7 +188,7 @@ defineOptions({ name: 'student-live-LiveView' })
             </div>
             <div class="card-body">
               <div class="stack" style="gap: 16px">
-                <div style="font-size: 14px; font-weight: 600">{{ data.question.text }}</div>
+                <div style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 600">{{ data.question.text }}</div>
                 <div class="answer-opts">
                   <button
                     v-for="o in data.question.options"

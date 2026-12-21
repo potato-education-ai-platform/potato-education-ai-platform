@@ -73,7 +73,7 @@ defineOptions({ name: 'student-course-CourseDetailView' })
               <span class="tag tag-soft">{{ data.category }}</span>
               <span class="tag tag-soft">{{ data.grade }}</span>
             </div>
-            <h1 style="font-size: 24px; font-weight: 600; margin-top: 16px">{{ data.title }}</h1>
+            <h1 style="font-size: calc(24px * var(--font-scale, 1)); font-weight: 600; margin-top: 16px">{{ data.title }}</h1>
             <p class="hint" style="margin-top: 8px">{{ data.desc }}</p>
             <div style="margin-top: 16px"><MetricGroup :items="data.metrics" /></div>
             <div class="row" style="margin-top: 16px; gap: 8px">
@@ -122,7 +122,7 @@ defineOptions({ name: 'student-course-CourseDetailView' })
               <a v-for="(f, i) in data.files" :key="i" class="list-item" style="border: 1px solid var(--color-line); border-radius: 8px" @click="download(f.name)">
                 <Icon name="file-text" :size="18" style="color: var(--color-primary)" />
                 <div class="li-main">
-                  <div class="li-title" style="font-size: 14px; font-weight: 500">{{ f.name }}</div>
+                  <div class="li-title" style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 500">{{ f.name }}</div>
                   <div class="li-sub num">{{ f.size }}</div>
                 </div>
                 <Icon name="download" :size="16" style="color: var(--color-muted)" />
@@ -135,7 +135,7 @@ defineOptions({ name: 'student-course-CourseDetailView' })
                 <span class="avatar avatar-sm">{{ r.name.charAt(0) }}</span>
                 <div class="li-main">
                   <div class="row" style="gap: 8px">
-                    <b style="font-size: 14px">{{ r.name }}</b>
+                    <b style="font-size: calc(14px * var(--font-scale, 1))">{{ r.name }}</b>
                     <span class="hint">{{ r.time }}</span>
                   </div>
                   <p class="hint" style="margin-top: 4px">{{ r.text }}</p>
@@ -167,7 +167,7 @@ defineOptions({ name: 'student-course-CourseDetailView' })
             <div class="row" style="gap: 12px">
               <span class="avatar avatar-lg">{{ data.teacher.avatar }}</span>
               <div>
-                <b style="font-size: 14px">{{ data.teacher.name }}</b>
+                <b style="font-size: calc(14px * var(--font-scale, 1))">{{ data.teacher.name }}</b>
                 <div class="hint" style="margin-top: 2px">{{ data.teacher.title }}</div>
               </div>
             </div>
@@ -179,7 +179,7 @@ defineOptions({ name: 'student-course-CourseDetailView' })
           <div class="card-body">
             <div class="row row-between">
               <div>
-                <b style="font-size: 14px">配套练习</b>
+                <b style="font-size: calc(14px * var(--font-scale, 1))">配套练习</b>
                 <p class="hint" style="margin-top: 4px">学完一节，练一组</p>
               </div>
               <MascotArt mood="happy" :size="56" />

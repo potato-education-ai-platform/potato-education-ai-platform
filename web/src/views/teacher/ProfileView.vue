@@ -11,6 +11,7 @@ import AlertBar from '@/components/common/AlertBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
+import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 defineOptions({ name: 'teacher-profile-ProfileView' })
 
@@ -228,8 +229,10 @@ async function save() {
 
       <template v-else>
         <section class="card card-tint">
-          <div class="row row-start row-wrap" style="gap: 24px; padding: 24px">
-            <span class="avatar avatar-xl avatar-dark">{{ profile.avatar }}</span>
+          <div style="padding: 24px">
+            <AvatarEditor role="teacher" :name="profile.name" />
+          </div>
+          <div class="row row-start row-wrap" style="gap: 24px; padding: 20px 24px 24px; border-top: 1px solid var(--color-line)">
             <div class="grow" style="min-width: 200px">
               <h2 class="text-2xl" style="font-weight: 600">{{ profile.name }}</h2>
               <div class="row row-wrap" style="gap: 8px; margin-top: 8px">

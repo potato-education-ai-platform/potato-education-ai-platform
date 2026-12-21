@@ -57,7 +57,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
           <div class="metrics" style="grid-template-columns: repeat(5, minmax(0, 1fr))">
             <div v-for="m in data.metrics" :key="m.label" class="metric">
               <span class="metric-ico"><Icon :name="m.icon" :size="18" /></span>
-              <div class="metric-value" style="font-size: 14px">{{ m.value }}</div>
+              <div class="metric-value" style="font-size: calc(14px * var(--font-scale, 1))">{{ m.value }}</div>
               <div class="metric-label">{{ m.label }}</div>
             </div>
           </div>
@@ -81,7 +81,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
           <CoverArt :subject="r.cover" ratio="4x3" />
           <div class="card-body">
             <span class="tag tag-soft">{{ r.catLabel }}</span>
-            <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ r.title }}</div>
+            <div style="font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; margin-top: 8px">{{ r.title }}</div>
             <div class="hint num" style="margin-top: 4px">{{ r.time }}</div>
           </div>
         </article>
@@ -98,7 +98,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
           <span class="tag tag-soft">{{ detail.catLabel }}</span>
           <span class="tag num">{{ detail.time }}</span>
         </div>
-        <h3 style="font-size: 20px; font-weight: 600; line-height: 1.45; margin-top: 8px">{{ detail.title }}</h3>
+        <h3 style="font-size: calc(20px * var(--font-scale, 1)); font-weight: 600; line-height: 1.45; margin-top: 8px">{{ detail.title }}</h3>
       </template>
       <template #foot>
         <button class="btn" type="button" @click="closeRecord">关闭</button>
