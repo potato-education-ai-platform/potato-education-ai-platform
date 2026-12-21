@@ -1,8 +1,10 @@
 package com.mpe.platform.assessment;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mpe.platform.common.outbox.OutboxProcessor;
 import com.mpe.platform.support.IntegrationTestSupport;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
@@ -22,6 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private OutboxProcessor outboxProcessor;
 
     @Test
     void teacherPublishStudentSubmitAndTeacherReviewFormARealClosedLoop() throws Exception {
@@ -205,6 +209,32 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         assertThat(outboxCount).isEqualTo(1);
         Integer mistakeCount = jdbc().queryForObject("SELECT COUNT(*) FROM mpe_mistake", Integer.class);
         assertThat(mistakeCount).isEqualTo(1);
+
+        // 复核后的报告由 Outbox 异步投影生成；未处理前没有报告，处理后数据与正式成绩一致。
+        mockMvc.perform(get("/v1/student/report").header(HttpHeaders.AUTHORIZATION, student.bearer()))
+                .andExpect(status().isNotFound());
+        assertThat(outboxProcessor.processPendingEvents()).isEqualTo(1);
+        JsonNode report = getData("/v1/student/report", student);
+        assertThat(report.path("studentId").asLong()).isEqualTo(1L);
+        assertThat(report.path("submittedCount").asInt()).isEqualTo(1);
+        assertThat(report.path("reviewedCount").asInt()).isEqualTo(1);
+        assertThat(report.path("earnedTotal").decimalValue()).isEqualByComparingTo("14.00");
+        assertThat(report.path("possibleTotal").decimalValue()).isEqualByComparingTo("20.00");
+        assertThat(report.path("masteryRate").decimalValue()).isEqualByComparingTo("70.00");
+        assertThat(report.path("version").asInt()).isZero();
+        assertThat(report.path("generatedAt").asText()).isNotBlank();
+        assertThat(outboxProcessor.processPendingEvents()).isZero();
+
+        LoginSession parent = login("PAR12345", "1234567", "PARENT");
+        JsonNode children = getData("/v1/parent/children", parent);
+        long boundChildId = children.get(0).path("studentId").asLong();
+        JsonNode parentReport = getData("/v1/parent/report?childId=" + boundChildId, parent);
+        assertThat(parentReport.path("masteryRate").decimalValue()).isEqualByComparingTo("70.00");
+        long unboundChildId = jdbcTemplate.queryForObject(
+                "SELECT id FROM mpe_student WHERE student_no = '20260703'", Long.class);
+        mockMvc.perform(get("/v1/parent/report").param("childId", String.valueOf(unboundChildId))
+                        .header(HttpHeaders.AUTHORIZATION, parent.bearer()))
+                .andExpect(status().isForbidden());
     }
 
     private org.springframework.jdbc.core.JdbcTemplate jdbc() {
