@@ -96,7 +96,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "缺少刷新令牌");
         }
         Instant now = Instant.now(clock);
-        Session existing = sessionRepository.findByRefreshHash(hash(refreshToken))
+        Session existing = sessionRepository.findByRefreshHashForUpdate(hash(refreshToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         if (existing.revokedAt() != null) {
             // 已轮换的刷新令牌被重放：撤销其后整条轮换链，要求重新登录。

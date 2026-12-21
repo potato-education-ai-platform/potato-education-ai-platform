@@ -48,6 +48,8 @@ mpe:
   seed:
     # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
     enabled: ${MPE_SEED_ENABLED:false}
+  idempotency:
+    cleanup-interval-ms: ${MPE_IDEMPOTENCY_CLEANUP_MS:3600000}
   outbox:
     enabled: ${MPE_OUTBOX_ENABLED:true}
     poll-interval-ms: ${MPE_OUTBOX_POLL_MS:2000}

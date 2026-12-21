@@ -43,6 +43,17 @@ public class SessionRepository {
         return find("refresh_token_hash", hash);
     }
 
+    /**
+     * 刷新令牌必须用锁定当前读，确保并发轮换/重放能看到最新已提交的撤销状态与替换链。
+     */
+    public Optional<Session> findByRefreshHashForUpdate(String hash) {
+        return db.queryOne("""
+                SELECT id, account_id, active_role, access_token_hash, refresh_token_hash,
+                       access_expires_at, refresh_expires_at, revoked_at, replaced_by_session_id
+                FROM mpe_auth_session WHERE refresh_token_hash = :hash LIMIT 1 FOR UPDATE
+                """, new MapSqlParameterSource("hash", hash), SessionRepository::map);
+    }
+
     private Optional<Session> find(String column, String hash) {
         return db.queryOne("""
                 SELECT id, account_id, active_role, access_token_hash, refresh_token_hash,
@@ -65,7 +76,7 @@ public class SessionRepository {
     }
 
     public long findReplacedById(long sessionId) {
-        return db.query("SELECT replaced_by_session_id FROM mpe_auth_session WHERE id = :id",
+        return db.query("SELECT replaced_by_session_id FROM mpe_auth_session WHERE id = :id FOR UPDATE",
                 new MapSqlParameterSource("id", sessionId),
                 (rs, rowNum) -> rs.getLong("replaced_by_session_id")).stream().findFirst().orElse(0L);
     }

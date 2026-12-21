@@ -168,4 +168,50 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("账号或密码错误"));
     }
+
+    @Test
+    void concurrentRefreshWithSameOldTokenLeavesNoUsableSuccessorSession() throws Exception {
+        LoginSession original = login("STU12345", "123456", "STUDENT");
+        int workers = 2;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<AuthService.IssuedAuth>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < workers; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    try {
+                        return authService.refresh(original.refreshCookie().getValue());
+                    } catch (BusinessException expected) {
+                        return null;
+                    }
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<AuthService.IssuedAuth> winners = new ArrayList<>();
+            for (Future<AuthService.IssuedAuth> future : futures) {
+                AuthService.IssuedAuth issued = future.get(15, TimeUnit.SECONDS);
+                if (issued != null) {
+                    winners.add(issued);
+                }
+            }
+            assertThat(winners).hasSize(1);
+            AuthService.IssuedAuth winner = winners.get(0);
+
+            // 后到的重放请求必须看到当前读中的 A→B 替换链，并撤销 B。
+            mockMvc.perform(get("/v1/auth/me")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + winner.response().accessToken()))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(post("/v1/auth/refresh")
+                            .cookie(new Cookie(AuthController.REFRESH_COOKIE, winner.refreshToken())))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, original.bearer()))
+                    .andExpect(status().isUnauthorized());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
