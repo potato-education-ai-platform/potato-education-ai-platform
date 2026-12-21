@@ -192,8 +192,8 @@ public class AssessmentCommandService {
                 throw new BusinessException(ErrorCode.BUSINESS_RULE,
                         "第 " + question.questionOrder() + " 题得分必须在 0 到 " + maxScore + " 之间");
             }
-            boolean correct = review.correct() != null
-                    ? review.correct() : review.score().compareTo(maxScore) == 0;
+            // 正确性是派生事实，不接受客户端独立指定，避免分数、错题与报告口径互相矛盾。
+            boolean correct = review.score().compareTo(maxScore) == 0;
             SubmissionAnswerDetail detail = answerByQuestion.get(question.questionId());
             submissionRepository.updateAnswerGrade(detail.id(), review.score(), correct, trimToNull(review.comment()));
             if (!correct) {
@@ -245,4 +245,3 @@ public class AssessmentCommandService {
         return value == null ? "" : value.trim();
     }
 }
-

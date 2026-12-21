@@ -283,8 +283,10 @@ class HomeworkFlowIntegrationTest extends IntegrationTestSupport {
         body.put("submissionId", submissionId);
         body.put("overallComment", "订正第二题的交点坐标");
         List<Map<String, Object>> answers = new ArrayList<>();
-        answers.add(Map.of("questionId", q1, "score", 10.0, "comment", "正确"));
-        answers.add(Map.of("questionId", q2, "score", BigDecimal.valueOf(secondScore), "comment", "步骤不完整"));
+        // 故意提供与得分矛盾的 correct 值，验证服务端忽略它并按分数统一派生正确性。
+        answers.add(Map.of("questionId", q1, "score", 10.0, "comment", "正确", "correct", false));
+        answers.add(Map.of("questionId", q2, "score", BigDecimal.valueOf(secondScore),
+                "comment", "步骤不完整", "correct", true));
         body.put("answers", answers);
         return body;
     }

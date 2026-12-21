@@ -1,0 +1,163 @@
+# MPE Backend MVP API
+
+Base URL（本地）：`http://127.0.0.1:8080`。
+
+## 1. 通用约定
+
+- JSON 使用 camelCase；时间使用 ISO-8601 UTC（例如 `2026-12-23T10:00:00Z`）。
+- 除 `/v1/auth/login`、`/v1/auth/refresh`、`/v1/auth/logout` 和健康检查外，均需 `Authorization: Bearer <accessToken>`。
+- 所有写操作（作业创建、提交、复核）必须带 `Idem-Key` 请求头；每个独立业务动作生成一个新 key，重试同一动作使用原 key。
+- 成功响应统一：
+
+```json
+{"code":"MPE-00-000","message":"ok","traceId":"request-trace","data":{}}
+```
+
+- 错误响应 `data` 为 `null`；HTTP 状态码与业务码同时表达错误，例如：
+
+```json
+{"code":"MPE-03-410","message":"相同幂等键对应不同的请求内容","traceId":"...","data":null}
+```
+
+- 可通过 `X-Trace-Id` 传入安全字符（字母数字 `_.:-`，最多 64 位）的追踪号，响应始终返回 `X-Trace-Id`；日志也使用它做关联。
+
+## 2. 认证接口
+
+### POST `/v1/auth/login`
+
+公开接口。请求体：
+
+```json
+{"loginName":"TEA12345","password":"12345678","role":"TEACHER"}
+```
+
+`role` 可省略仅当账号只有一个角色；多角色账号必须指定。成功时：
+
+- 响应体 `data`：`tokenType`、`accessToken`、`expiresInSeconds`、`accessExpiresAt`、`account`（含 `id/loginName/displayName/schoolId/activeRole/roles`）。
+- 响应头 `Set-Cookie: mpe_refresh=<随机刷新令牌>; Path=/v1/auth; HttpOnly; SameSite=Lax; ...`。刷新令牌不在 JSON 中返回。
+- 角色与密码错误统一返回 401 `MPE-02-001`；连续 5 次错误密码锁定 10 分钟（期间即使密码正确也返回 401 锁定提示）。
+
+### POST `/v1/auth/refresh`
+
+公开接口，仅使用 `mpe_refresh` Cookie。成功返回新的 `accessToken` 与轮换后的刷新 Cookie；旧刷新令牌立即不可再用。未登录/过期/重放/账号无效返回 401。
+
+### POST `/v1/auth/logout`
+
+公开接口；尽可能撤销 Bearer 对应会话，并用 Cookie 撤销对应会话；同时返回已过期的 `mpe_refresh` Cookie。
+
+### GET `/v1/auth/me`
+
+需要登录。返回当前账号的 `account` 信息（含有效 `activeRole` 与账号拥有的全部 roles；**只有 activeRole 生效**）。
+
+## 3. 身份/组织读接口
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/v1/teacher/classes` | TEACHER | 当前任课/班主任的有效班级列表（按班级聚合学科和任职类型） |
+| GET | `/v1/parent/children` | PARENT | 当前有效绑定的孩子列表（返回 `studentId`，不是登录账号 ID） |
+| GET | `/v1/admin/users` | ADMIN | 只返回账号 `schoolId` 所属学校的用户摘要，不返回密码/令牌 |
+
+## 4. 作业与学情
+
+### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
+
+返回本校 ACTIVE 题库（含参考答案与默认分值，属于教师可见内容）。`subjectCode` 可省略。
+
+### 教师：POST `/v1/teacher/homework/create`
+
+必带 `Idem-Key`。教师必须在目标班级有该学科的有效任教学关系；创建即发布（MVP 暂不提供草稿）。
+
+```json
+{
+  "classId": 1,
+  "subjectCode": "MATH",
+  "title": "一次函数巩固练习",
+  "description": "请写出必要步骤",
+  "dueAt": "2026-12-23T10:00:00Z",
+  "questions": [
+    {"questionId": 1, "score": 10.0},
+    {"questionId": 2, "score": 10.0}
+  ]
+}
+```
+
+`dueAt` 必须晚于当前 UTC 时间；同一题不能重复；每题分数必须 >0；题目必须属于本校且学科一致。成功返回 `id`、班级、状态 `PUBLISHED`、总分、题列表等 `HomeworkView`。相同 key + 相同请求体返回首次结果；同 key 不同请求体返回 409 `MPE-03-410`。
+
+### 教师：GET `/v1/teacher/homework?classId=1`
+
+返回当前教师有效任课/班主任班级的作业（含题面、总分、截止时间），可按 `classId` 过滤；只能查询自己有有效任职的班级。`classId` 可省略。
+
+### 教师：GET `/v1/teacher/homework/{homeworkId}/submissions`
+
+只允许该作业所属班级的有效任职教师读取；返回每份提交的学生姓名/学号、状态、复核状态、正式分及逐题答案、评分、是否正确、教师评语。未复核时 score/评语为空。
+
+### 学生：GET `/v1/student/homework`
+
+返回当前学生所在班级的已发布作业及题面（**不返回参考答案**），附带本人的 `submissionId/submissionStatus/reviewStatus/finalScore`（未提交时为空）。
+
+### 学生：POST `/v1/homework/submit`
+
+必带 `Idem-Key`。请求体：
+
+```json
+{
+  "homeworkId": 1,
+  "contentText": "完成作业",
+  "attachmentKey": null,
+  "answers": [
+    {"questionId": 1, "answerText": "5"},
+    {"questionId": 2, "answerText": "与 y 轴交于 (3,0)"}
+  ]
+}
+```
+
+必须属于作业所在班级、作业已发布且未过截止时间；必须逐题提供且不能重复；至少有一项文字/附件/答案内容。每个学生对同一作业只允许一份提交，重复提交（不同幂等 key）返回 409 `MPE-03-409`。成功返回 `submissionId/homeworkId/status=SUBMITTED/reviewStatus=PENDING/submittedAt`。
+
+### 教师：POST `/v1/homework/review`
+
+必带 `Idem-Key`。教师必须是有该作业所在班级有效任职的教师。请求体：
+
+```json
+{
+  "submissionId": 1,
+  "overallComment": "订正第二题的交点坐标",
+  "answers": [
+    {"questionId": 1, "score": 10.0, "comment": "正确"},
+    {"questionId": 2, "score": 4.0, "comment": "步骤不完整"}
+  ]
+}
+```
+
+必须对该作业全部题目逐题评分且不重复，`0 <= score <= 题目满分`。**正确性由服务端按“得分是否等于题目满分”统一派生**，请求不接收也不信任独立的 `correct` 字段，从而保证正式分、逐题 `is_correct`、错题记录与报告口径一致。成功时在**同一事务**中更新提交/作答、写复核记录、错误题进入错题表、写审计、插入 Outbox 事件。返回 `submissionId/reviewStatus=REVIEWED/finalScore/reviewedAt/outboxEventId`。已复核提交再次用新 key 复核返回 409，不覆盖首次正式成绩。
+
+### 学生：GET `/v1/student/submissions/{submissionId}`
+
+只能读自己的提交；包含逐题答案、评分、是否正确、教师评语；他人提交返回 403。
+
+### 学生：GET `/v1/student/report`
+
+读取自己的学情报告。报告由复核后的 Outbox Worker 异步生成；尚未生成返回 404 `MPE-03-404`。字段：`studentId/studentName/studentNo/submittedCount/reviewedCount/earnedTotal/possibleTotal/masteryRate/generatedAt/version`。
+
+### 家长：GET `/v1/parent/report?childId=<studentId>`
+
+必须对 `childId` 有有效绑定授权；只返回该孩子报告，不能凭请求参数查看其他学生。未绑定返回 403。
+
+## 5. 错误码
+
+| 业务码 | HTTP | 含义 |
+| --- | ---: | --- |
+| `MPE-00-000` | 200 | 成功 |
+| `MPE-01-001` | 400 | 参数校验失败 |
+| `MPE-01-002` | 400 | 写操作缺少 `Idem-Key` |
+| `MPE-02-001` | 401 | 未登录、令牌/刷新令牌无效、账号或密码错误/锁定 |
+| `MPE-02-002` | 403 | 已登录但无角色或数据范围权限 |
+| `MPE-03-001` | 422 | 业务规则不满足（如截止、题目/分数规则） |
+| `MPE-03-404` | 404 | 资源不存在（或报告未生成） |
+| `MPE-03-409` | 409 | 状态冲突（重复提交/复核、请求处理中） |
+| `MPE-03-410` | 409 | 幂等 key 重用于不同请求体 |
+| `MPE-04-001` | 502 | 外部依赖错误（预留） |
+| `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
+
+## 6. 健康检查
+
+`GET /actuator/health` 公开返回 UP/DOWN；`GET /actuator/info` 公开。其余 Actuator 端点未暴露。
