@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: ${MPE_TEST_DB_URL:jdbc:mysql://127.0.0.1:3308/mpe_platform_test?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+    username: ${MPE_DB_USERNAME:mpe_app}
+    password: ${MPE_DB_PASSWORD:mpe_dev_password}
+  flyway:
+    clean-disabled: false
+
+mpe:
+  security:
+    bcrypt-strength: 4
+  seed:
+    enabled: true
+  outbox:
+    enabled: false
+    retry-delays-ms:
+      - 50
+      - 100
+      - 200
+

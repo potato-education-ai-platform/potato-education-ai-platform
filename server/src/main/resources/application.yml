@@ -1,0 +1,61 @@
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+
+spring:
+  application:
+    name: mpe-backend
+  datasource:
+    url: ${MPE_DB_URL:jdbc:mysql://127.0.0.1:3308/mpe_platform?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+    username: ${MPE_DB_USERNAME:mpe_app}
+    password: ${MPE_DB_PASSWORD:mpe_dev_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${MPE_DB_POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+mpe:
+  security:
+    bcrypt-strength: ${MPE_BCRYPT_STRENGTH:12}
+    access-token-ttl-minutes: ${MPE_ACCESS_TOKEN_TTL_MINUTES:30}
+    refresh-token-ttl-days: ${MPE_REFRESH_TOKEN_TTL_DAYS:7}
+    cookie-secure: ${MPE_COOKIE_SECURE:false}
+    cookie-same-site: ${MPE_COOKIE_SAME_SITE:Lax}
+    cors-allowed-origins: ${MPE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  seed:
+    enabled: ${MPE_SEED_ENABLED:true}
+  outbox:
+    enabled: ${MPE_OUTBOX_ENABLED:true}
+    poll-interval-ms: ${MPE_OUTBOX_POLL_MS:2000}
+    batch-size: 20
+    max-retries: 3
+    retry-delays-ms:
+      - 60000
+      - 300000
+      - 900000
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
+  level:
+    com.mpe.platform: INFO
+

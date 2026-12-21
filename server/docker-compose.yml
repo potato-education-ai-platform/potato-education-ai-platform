@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: mpe_platform
+      MYSQL_USER: mpe_app
+      MYSQL_PASSWORD: mpe_dev_password
+      MYSQL_ROOT_PASSWORD: mpe_root_password
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    ports:
+      - "3308:3306"
+    volumes:
+      - mpe_mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-umpe_app", "-pmpe_dev_password"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MPE_DB_URL: jdbc:mysql://mysql:3306/mpe_platform?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
+      MPE_DB_USERNAME: mpe_app
+      MPE_DB_PASSWORD: mpe_dev_password
+      MPE_SEED_ENABLED: "true"
+      MPE_OUTBOX_ENABLED: "true"
+    ports:
+      - "8080:8080"
+
+volumes:
+  mpe_mysql_data:
+
