@@ -1,0 +1,182 @@
+# 后端 MVP 开发日志
+
+> 记录日期：2026-12-21（Asia/Shanghai）  
+> 工程目录：`EduPotato/server/`，分支：`feat/backend-mvp`  
+> 本文只记录本次后端实现过程中实际发生的事情、原因、缺陷与验证证据，不代替 API 文档。后续编辑功能时，可先用每节末尾的“涉及文件”定位。
+
+## 0. 最终状态速览
+
+- 已完成可运行的 Java 17 / Spring Boot 3.5 模块化单体 MVP，真实 MySQL 开发库/测试库验证。
+- 功能范围：真实认证与角色数据范围、教师发布作业、学生逐题提交、教师逐题复核、正式成绩/错题、持久化幂等、审计、事务性 Outbox、重试/死信、学情报告读模型、学生/家长报告。
+- 自动化测试：**12 个集成测试全部通过**（真实 MySQL 9.7 + 每次测试 Flyway clean/migrate/seed）。
+- 真实 HTTP 冒烟通过：教师登录 → 发布作业 → 学生提交 → 非任课教师被拒 → 任课教师复核 18/20 分 → Worker 生成报告 90.00% → 学生/家长读取 → 退出。
+- 当前未做：50 屏前端真实 API 改造、AI/OCR/文件上传、课程/社区/支付/心理/直播等后端模块。Dockerfile/Compose 已提供，但本机未装 Docker，未做容器实跑。
+- 开发机工具：`%USERPROFILE%\.edupotato-tools`（Temurin JDK 17.0.21、Maven 3.9.9、MinGit 2.56.1）；项目专用 MySQL 9.7 实例在 `127.0.0.1:3308`，运行目录 `%USERPROFILE%\.edupotato-runtime\mysql`。
+
+## 1. 按时间记录的事件
+
+### 15:30—15:33 需求落地、环境与数据库准备
+
+- 主线程按此前架构方案启动后端 MVP，先检查工作区、Git、Java、Maven、数据库等环境。
+- 原机只有 Java 26 和系统级 MySQL 9.7（3306）/MariaDB（3307），两者 root 均有未知密码；为避免破坏已有服务，**不修改原实例**，在 `%USERPROFILE%\.edupotato-runtime\mysql` 初始化一个独立 MySQL 9.7 实例监听 `127.0.0.1:3308`。
+- 下载并解压便携工具到 `%USERPROFILE%\.edupotato-tools`：Temurin JDK 17.0.21.1、Maven 3.9.9、MinGit 2.56.1；写入当前用户 `JAVA_HOME` 与 `Path`。
+- 创建开发库 `mpe_platform`、测试库 `mpe_platform_test` 和本地账号 `mpe_app`/`mpe_dev_password`（仅开发环境）。
+- 克隆最新组织仓库到 `C:\edupotato\EduPotato`（包含 2026-12-21 最新的前端修复提交），从 `main` 创建 `feat/backend-mvp` 分支；设置本地 Git 身份。
+- **原因**：不触碰已有数据库服务，可随时用脚本重建项目专用数据库；不改写团队已有前端历史。
+- **涉及**：`scripts/dev-env.ps1`、`scripts/start-local-mysql.ps1`（15:50 后补充并提交）。
+
+### 15:35—15:37 工程骨架与数据库基线
+
+- 新建 `server/pom.xml`：Spring Boot 3.5.0、Java 17、Web、Validation、Security、JDBC、Actuator、Flyway、MySQL Connector/J、Test。
+- 建立 `com.mpe.platform` 包结构：`common`、`identity`、`assessment`、`analytics`、`compliance`；按业务域而非四端角色分包。
+- 增加统一返回 `ApiResponse`、错误码 `ErrorCode`/`BusinessException`、全局异常处理、`TraceIdFilter`（`X-Trace-Id`）、显式 SQL 持久化辅助 `Db`。
+- 设计 `V1__baseline.sql`：学校/账号/角色/会话、教师/学生/家长/班级/成员/任教学/家长绑定、知识点/题目、作业/题目关系、提交/作答/复核/错题、报告、幂等、Outbox、审计、文件元数据。
+- **遇到问题 1**：首次 Maven 编译报“记录 ApiResponse 中的访问器无效”——record 的实例访问器 `traceId()` 与自定义静态方法同名。将私有静态方法改名为 `currentTraceId()` 后编译通过。
+- **验证**：实际启动应用，Hikari 连接项目 MySQL，Flyway 成功应用 V1（日志警告 MySQL 9.7 高于该 Flyway 测试范围 8.1，但执行成功）。
+- **Git**：`2005c6c feat(backend): bootstrap modular monolith and database baseline`（15:37:26）。
+- **涉及**：`server/pom.xml`、`src/main/java/com/mpe/platform/common/**`、`src/main/resources/db/migration/V1__baseline.sql`、`application.yml`、Dockerfile/Compose。
+
+### 15:38—15:40 真实认证、组织授权与数据范围
+
+- 实现 BCrypt 登录；成功生成随机不透明访问令牌与刷新令牌（数据库只存 SHA-256）；刷新令牌放 HttpOnly Cookie 并轮换；退出撤销；5 次失败锁定 10 分钟。
+- 实现角色/档案/班级任职/家长绑定查询；教师仅见有效任课班级，家长仅见有效绑定孩子，管理员仅见本校用户。
+- 增加 `V2__reference_roles.sql` 与 `DemoDataSeeder`（演示学校、两个班、三学生、两教师、两家长、管理员、题与知识点）。
+- **遇到问题 2（测试失败）**：连续 5 次错密后，第 6 次正确密码仍然 200。原因：`login()` 在 `@Transactional` 内先更新失败计数再抛 `BusinessException`，异常导致更新回滚。修复：`@Transactional(noRollbackFor = BusinessException.class)`，使失败计数与锁定保留；成功路径仍正常提交。
+- **遇到问题 3（测试断言错误）**：管理员本校用户测试原期望 9 人，实际 6 人；核实家长账号 `school_id=NULL`，不应算本校用户，修正测试为 6 并保留说明。不是产品缺陷。
+- **验证**：5 项认证/范围测试通过。
+- **Git**：`ec5ee5b feat(backend): add real authentication and scoped organization access`（15:40:25）。
+- **涉及**：`identity/**`、`V2__reference_roles.sql`、`AuthIntegrationTest`、`IdentityScopeIntegrationTest`。
+
+### 15:41—15:44 作业发布、提交、复核主链路
+
+- 实现 `/v1/teacher/questions`、`/v1/teacher/homework`、`/v1/teacher/homework/{id}/submissions`、`/v1/student/homework`、`/v1/student/submissions/{id}`。
+- 实现写接口：`/v1/teacher/homework/create`、`/v1/homework/submit`、`/v1/homework/review`；写操作强制 `Idem-Key`。
+- 设计 `IdempotencyService`：请求哈希 + 账号 + scope + key 唯一；与业务同事务插入 `IN_PROGRESS`、保存成功响应；同键同请求返回首次结果，同键异内容 409；异常回滚。
+- 设计 `OutboxService` 与 `AuditService`：创建作业、提交、复核写审计；复核时提交/答案/复核记录/错题/审计/Outbox 同一事务。
+- **原因**：这是产品“教—学—练—评”主链路；先做完整垂直切片而不是铺 80 个页面接口。
+- **验证**：集成测试覆盖跨班学生、非任课教师、分数上限、失败回滚同键重试、重复请求、正式成绩/错题/Outbox；6 项测试通过。
+- **Git**：`06cbce7 feat(backend): implement homework publish, submission and review loop`（15:43:33）。
+- **涉及**：`assessment/**`、`common/idempotency/IdempotencyService.java`、`common/outbox/OutboxService.java`、`compliance/application/AuditService.java`、`HomeworkFlowIntegrationTest`。
+
+### 15:44—15:45 报告读模型与 Outbox Worker
+
+- 实现 `OutboxProcessor`：轮询到期的 `PENDING` 事件，事务内 claim → handler → markProcessed；失败则事务回滚 claim，再记录重试。
+- 实现 `OutboxScheduler`（`mpe.outbox.enabled` 控制，测试禁用，直接调用处理器）。
+- 实现 `ReportProjectionService`：按已复核提交计算 reviewedCount、earnedTotal、possibleTotal、masteryRate（14/20=70.00）；`REPORT` upsert + version；学生读本人、家长读已绑定孩子。
+- **验证**：报告投影/家长越权测试与 Outbox 重试测试通过；总测试 7 项。
+- **Git**：`ab0fe0c feat(backend): project reports from reviewed submissions via outbox worker`（15:45:14）。
+- **涉及**：`common/outbox/**`、`analytics/**`。
+
+### 15:45—15:49 首轮独立审查与 P1 修复
+
+- 按用户要求新增独立只读代码审查子线程 `code-reviewer`（高推理配置），只在里程碑提交后审查，不参与编码；结果回主线程。
+- **审查发现（工程/认证）**：0 P0、3 P1（多角色账号 `activeRole` 权限隔离不严；并发错密计数丢失；演示弱口令种子默认开启）+ 5 P2。
+- **修复 1（99f8e3c，15:46:50）**：
+  - 构造 `AuthPrincipal` 时只放 `activeRole`，不再把账号全部角色作为权限；多角色必须选入口。
+  - 登录改为 `findByLoginNameForUpdate`（`SELECT ... FOR UPDATE` 行锁）后读、更新失败计数；新增 8 线程并发错密锁定测试。
+  - `MPE_SEED_ENABLED` 默认 `false`；Compose 用 `${MPE_SEED_ENABLED:-false}`；测试 profile 仍显式 true。
+  - 总测试 9 项通过；提交 `99f8e3c fix(backend): close auth review findings and disable demo seed by default`。
+- **审查发现（作业）**：0 P0、1 P1——复核请求里独立的 `correct` 可与分数相反，造成 0 分不记错题/满分却记错题等情况。
+- **修复 2（195c54a，15:48:34）**：`ReviewAnswerRequest` 删除 `correct`，服务端只用 `score == maxScore` 派生正确性并驱动错题。测试故意传两类相反值（满分+correct=false、4分+correct=true），断言正确答案为 true、低分题 false 且仅 1 条错题。提交 `195c54a fix(backend): derive review correctness from scores only`。
+- **审查子线程中途因 ACCOUNT_QUOTA 中断**；已收到其初步 P1 告警与第一轮完整报告，后续额度恢复后继续复核。该过程在复盘时需如实保留：审查工具不是一直可用，但已反馈问题均进入修复和回归。
+
+### 15:49—15:52 安全加固、幂等/令牌/Outbox 修复
+
+- 依据审查 P2 与产品约束一次加固（Git `35f3137`，15:52:00）：
+  - 全局异常处理显式映射 404（不存在的路由）、405（方法不支持）、415（Content-Type 不支持）、缺请求参数 → 结构化错误，不再全部 500。
+  - 刷新令牌旧会话重放时撤销后继链；新增 `replacedBySessionId` 映射；`get`/链遍历事务边界处理。
+  - `V3__integrity_hardening.sql`：`mpe_class_student` 生成列唯一约束保证每学生最多一条当前班籍；`mpe_idempotency_record.idem_key` 改 `ascii_bin` 区分大小写。
+  - 幂等记录 24h 过期后可重建；`OutboxService`、`AuditService` 强制 `@Transactional(MANDATORY)`；讲解/评分列表元素加 `@NotNull` 防 null 元素 NPE。
+  - 教师**读/复核也收紧到班级+学科**，不只按班级；发布原本就要求同班同学科。
+  - 基础配置删除默认数据库口令、默认 `MPE_COOKIE_SECURE=true`、基础 CORS 空；dev 脚本/本地 Compose 显式提供本地值；排除 Spring 默认内存用户自动配置。
+  - 账号不存在/禁用/锁定统一相同 401 文案并同样做 BCrypt 计算，降低枚举风险。
+- **审查发现（报告/Outbox）**：0 P0、2 P1（`maxRetries=3` 被当作最大尝试次数，实际吞掉第三档 900s 退避；并发失败使用旧快照导致 retry_count 丢失）+ 1 P2（新提交不会刷新报告 submittedCount）。
+- **修复 Outbox P1**：`maxRetries` 明确定义为首次失败后的额外重试次数，失败 1→60s、2→300s、3→900s、第 4 次失败→DEAD；新增 `OutboxFailureRecorder`，独立事务 `SELECT ... FOR UPDATE` 重读当前 retry_count 再递增；顺序测试断言 1/2/3 仍 PENDING、4 后 DEAD；8 线程并发失败测试得到唯一 incremental outcomes 1..4。
+- **开发中自测失败**：加固后首轮测试 `loginMeRefreshRotationAndLogoutWork` 在“旧刷新重放后新 access 应 401”处得 200。原因：`refresh()` 内先撤销后继链再抛 `BusinessException`，默认事务回滚，撤销被回滚。修复：`refresh()` 加 `@Transactional(noRollbackFor = BusinessException.class)`，撤销生效并保留测试。
+
+### 15:53 报告计数 P2 修复
+
+- **Git**：`4070fbe fix(backend): refresh report submitted count on new submissions`（15:53:33）。
+- 提交事务内新增 `SUBMISSION_CREATED` Outbox 事件；`SubmissionCreatedEventHandler` 消费并重建投影；`HomeworkFlowIntegrationTest` 增加第二次未复核提交，断言 submittedCount 1→2、reviewedCount 仍 1、earned/possible/mastery 保持 14/20/70.00、version 2。
+- **原因**：报告原来只有复核触发，学生提交新作业但尚未批改时提交数一直陈旧，会误导家长/学生。
+
+### 15:54—15:56 审查发现并发刷新令牌竞态并修复
+
+- **审查发现（35/407 复核）**：0 P0、1 P1、2 P2。新 reuse 检测初始查找和链遍历使用普通一致性读，在 MySQL REPEATABLE READ 下，两个请求持同一旧刷新令牌并发时，后到者旧快照看不到先到者的 `replaced_by_session_id`，可能不撤后继 B；另有“过期幂等行只在同键复用才删、不复用会积累”的 P2 残留及文档未同步。
+- **修复（5dda1b7，15:56:01）**：
+  - `SessionRepository.findByRefreshHashForUpdate`、`findReplacedById` 均改为 `SELECT ... FOR UPDATE` 锁定当前读；`AuthService.refresh()` 使用锁定读；撤销链连同事务提交。
+  - 新增并发回归 `concurrentRefreshWithSameOldTokenLeavesNoUsableSuccessorSession`：2 线程同时刷新同一旧 token，恰 1 个成功，胜者新 access 与新 refresh 都 401，原 access 也 401。该测试通过。
+  - 新增 `IdempotencyCleanupJob`：每小时（`MPE_IDEMPOTENCY_CLEANUP_MS`，默认 3600000）分批删除 `expires_at <= now`，每次 500 条；`IdempotencyCleanupIntegrationTest` 验证只删过期不删有效。
+  - 总测试 **12 项** 通过（`maven-final-test.log`）。
+- 审查子线程随后回复 **review-final-fixes 通过：0 P0/P1/P2**，只读核对了当前读+行锁、并发回归和清理任务。
+
+### 15:53—15:57 文档、启动脚本、真实 HTTP 冒烟
+
+- 新增 `server/README.md`、`server/docs/API.md`、`.env.example`、`scripts/run-dev.ps1`、`scripts/run-tests.ps1` 等；根 README 增加后端现状与链接。第一次尝试运行 `.ps1` 被本机 PowerShell ExecutionPolicy 拒绝（没有更改系统策略），脚本验证使用 `Set-ExecutionPolicy -Scope Process Bypass`；README 改为 `powershell -NoProfile -ExecutionPolicy Bypass -File ...` 可复制命令。
+- 15:56 用 `mvn -q -DskipTests package` 构建 JAR 并启动（当前由后台 `java -jar` 运行于 8080，PID 记录在 `%USERPROFILE%\.edupotato-runtime\backend.pid`）；Flyway 开发库迁移到 v3，健康检查 UP。
+- 实际 HTTP 冒烟（非 MockMvc，请求真实端口 8080，结果写入 `%USERPROFILE%\.edupotato-runtime\http-smoke-result.json`）：
+  1. `GET /actuator/health` → UP；
+  2. 教师 `TEA12345` 登录成功，取七年级2班与两道数学题；
+  3. `POST /v1/teacher/homework/create` 创建作业 id=1（20分）；
+  4. 学生 `STU12345` 可见并提交，submissionId=1；
+  5. 另一位教师 `TEA67890` 复核 → 403（跨班/跨学科拒绝）；
+  6. 任课教师复核：第1题 10、第2题 8，正式总分 18.00；
+  7. 等待 Scheduler 自动处理 Outbox 2 条（提交+复核），学生报告 reviewed=1/submitted=1、earned=18.00/20.00、mastery=90.00%、version=1；
+  8. 家长 `PAR12345` 查看孩子 id=1 报告 mastery=90.00；退出 200。
+- 运行日志无 stderr；后端/ MySQL 仍在运行，供继续联调。正常退出后可用 `scripts/run-dev.ps1` 重启。
+
+## 2. Git 提交历史（后端分支）
+
+| 提交 | 时间（+08:00） | 类型与内容 |
+| --- | --- | --- |
+| `2005c6c` | 15:37:26 | 工程骨架、通用响应/异常/traceId、Flyway V1 基线 |
+| `ec5ee5b` | 15:40:25 | 真实认证/会话/角色、组织数据范围、seed 与 5 项测试 |
+| `06cbce7` | 15:43:33 | 作业主链路、持久化幂等、Outbox/审计基础、主链路测试 |
+| `ab0fe0c` | 15:45:14 | Outbox Worker、报告投影、学生/家长报告 |
+| `99f8e3c` | 15:46:50 | 审查 P1：activeRole 隔离、并发锁定、seed 默认关闭 |
+| `195c54a` | 15:48:34 | 审查 P1：correct 由分数派生及两类反例 |
+| `35f3137` | 15:52:00 | Outbox 退避/并发 P1；刷新撤销链、404/405/415、唯一班籍、幂等键大小写/过期、教师学科范围、MANDATORY 事务、安全默认配置 |
+| `4070fbe` | 15:53:33 | SUBMISSION_CREATED 事件刷新报告 submittedCount |
+| `5dda1b7` | 15:56:01 | 并发刷新令牌重放锁定当前读；幂等过期定期清理；测试 12 项 |
+
+> 提交后的 README/API/脚本/开发日志会再形成文档类提交；实际分支与提交信息以 `git log --oneline --decorate` 为准。
+
+## 3. 主要问题与根因/修复速查
+
+| 事件 | 现象/根因 | 修复 | 回归证据 |
+| --- | --- | --- | --- |
+| Java record 编译错误 | 自定义静态 `traceId()` 与 record 访问器同名 | 改名 `currentTraceId()` | Maven compile 成功 |
+| 锁定对第 6 次正确密码未生效 | 失败计数更新后抛业务异常导致事务回滚 | `@Transactional(noRollbackFor = BusinessException.class)` | AuthIntegrationTest 错密→锁定断言 |
+| 并发错误密码计数可能丢失 | 普通读后绝对值写回，无行锁 | `findByLoginNameForUpdate` + 行锁内更新 | 8 线程并发错密 → count=5、locked_until 非空 |
+| 多角色越权 | 把账号全部 roles 放入 principal 权限 | 仅 `Set.of(activeRole)` 发权限；业务检查 activeRole | STUDENT+ADMIN 账号双入口 200/403 双向测试 |
+| 复核正确性与分数矛盾 | 客户端独立传 correct 且优先 | 移除请求字段，按 score==maxScore 派生 | 满分题传 false 仍正确；低分题传 true 仍错误且入错题表 |
+| Outbox 退避档位少一档 | maxRetries 被当最大尝试次数，第三档不可达 | maxRetries=额外重试次数；failures>maxRetries 才 DEAD，delay 索引 failures-1 | 失败1/2/3 PENDING、失败4 DEAD；三档配置均可达 |
+| Outbox 并发失败丢计数 | 批读旧 retryCount 算绝对值回写 | `OutboxFailureRecorder` 独立事务 FOR UPDATE 重读后递增；检验影响行数 | 8 线程失败记账后 DEAD、retry_count=4、唯一 outcomes 1..4 |
+| 新提交不刷新报告计数 | 只有 SUBMISSION_REVIEWED 触发投影 | 提交同事务写 SUBMISSION_CREATED + 新 handler | 报告 submittedCount 1→2，reviewed/分数不变 |
+| 并发刷新令牌漏撤后继 | 初始查询/链遍历普通快照读，看不到新 replaced_by | 两处 SELECT…FOR UPDATE 当前读；noRollback 保证撤销提交 | 两线程同旧令牌仅1成功，胜者 access/refresh 都401 |
+| 过期幂等记录积累 | 仅同键再次使用才删除 | `IdempotencyCleanupJob` 定期限量清理 | 清理测试只删过期、不动未过期 |
+| PowerShell 脚本拒绝运行 | 本机 ExecutionPolicy 阻止 .ps1 | 不改系统策略，README 提供 `-ExecutionPolicy Bypass -File`；测试用进程级 Bypass | 实际启动/打包/冒烟成功 |
+| 刷新重用测试首次失败 | 撤销后继后抛 BusinessException 导致回滚 | `refresh()` noRollbackFor BusinessException | 串行/并发刷新回归均通过 |
+
+## 4. 后续编辑导航
+
+| 想改什么 | 优先查看/修改 | 必须同步的测试/文档 |
+| --- | --- | --- |
+| 登录、密码、会话、Token | `identity/application/AuthService.java`、`identity/infrastructure/{Account,Session}Repository.java`、`identity/security/**` | `AuthIntegrationTest`；README 安全要点、API 认证节 |
+| 学校/班级/学生/家长/教师范围 | `identity/application/OrganizationAccessService.java`、`identity/infrastructure/OrganizationRepository.java` | `IdentityScopeIntegrationTest`、作业跨班/跨科测试 |
+| 作业发布/提交/复核规则 | `assessment/application/Assessment*Service.java`、`assessment/infrastructure/**`、`assessment/api/dto/AssessmentDtos.java` | `HomeworkFlowIntegrationTest`；API 作业/学情节 |
+| 幂等行为 | `common/idempotency/IdempotencyService.java`、`IdempotencyCleanupJob.java` | `HomeworkFlowIntegrationTest` 的键/过期断言、`IdempotencyCleanupIntegrationTest` |
+| Outbox 重试/死信 | `common/outbox/OutboxProcessor.java`、`OutboxFailureRecorder.java`、`OutboxEventRepository.java` | `OutboxRetryIntegrationTest`；README 退避语义 |
+| 报告/掌握度公式 | `analytics/application/ReportProjectionService.java`、`analytics/infrastructure/ReportRepository.java`、事件 handler | `HomeworkFlowIntegrationTest` 报告断言；API 报告说明 |
+| 表结构/约束/迁移规则 | `src/main/resources/db/migration/`（已应用 V1/V2/V3，不要改已应用脚本，递增版本新增） | 所有集成测试通过 Flyway clean+migrate 验证 |
+| 环境/启动/容器 | `application.yml`、`application-test.yml`、`scripts/**`、`Dockerfile`、`docker-compose.yml` | 运行 `scripts/run-tests.ps1`；Docker 本机未装未实跑 |
+| 重构后定位问题 | `mvn -B test` 的 JUnit 报告与 `%USERPROFILE%\.edupotato-runtime\maven-final-test.log`；真实 HTTP 结果在 `http-smoke-result.json` | 保持 12 项测试及 HTTP 主链路通过 |
+
+## 5. 已知边界与后续建议
+
+1. 当前只实现后端 MVP 核心闭环，**前端尚未接入真实 API**；不要误以为 `index.html` 当前演示登录已切换为后端认证。
+2. 真实 AI/OCR、文件上传（目前仅预留 `attachment_key`/`content_text`）、社区/消息/课程 CRUD、后台写、真实支付、心理/生涯敏感能力不在本次范围。
+3. 临时 MySQL 为 9.7，目标 Compose 使用 MySQL 8.0；Flyway 会提示 9.7 高于已测试范围（8.1）但当前迁移/测试正常。生产升级时优先用 Flyway 最新适配版/在 8.0 环境复测。
+4. 当前 MySQL 专用实例和 8080 后端均为本机后台进程，系统重启后需运行 `scripts/run-dev.ps1`；数据库数据目录/日志在 `%USERPROFILE%\.edupotato-runtime`，未纳入 Git。
+5. 生产前仍需：真实 HTTPS/安全 Cookie、CORS 指定域名、密钥管理、真实数据库强口令、数据库备份恢复、监控告警、数据保留清理、等保/未成年人合规、压力测试。Docker Compose/Dockerfile 本机未运行验证。
+6. 审查子线程因账户额度曾中断，恢复后已给出完整报告并最终复核通过 5dda1b7；最终文档与日志提交不会改变业务代码。

@@ -6,7 +6,7 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 - JSON 使用 camelCase；时间使用 ISO-8601 UTC（例如 `2026-12-23T10:00:00Z`）。
 - 除 `/v1/auth/login`、`/v1/auth/refresh`、`/v1/auth/logout` 和健康检查外，均需 `Authorization: Bearer <accessToken>`。
-- 所有写操作（作业创建、提交、复核）必须带 `Idem-Key` 请求头；每个独立业务动作生成一个新 key，重试同一动作使用原 key。
+- 所有写操作（作业创建、提交、复核）必须带 `Idem-Key` 请求头；每个独立业务动作生成一个新 key，重试同一动作使用原 key。幂等键区分大小写，记录保留 24 小时；过期后相同 key 可以开始新的动作。
 - 成功响应统一：
 
 ```json
@@ -35,11 +35,11 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 - 响应体 `data`：`tokenType`、`accessToken`、`expiresInSeconds`、`accessExpiresAt`、`account`（含 `id/loginName/displayName/schoolId/activeRole/roles`）。
 - 响应头 `Set-Cookie: mpe_refresh=<随机刷新令牌>; Path=/v1/auth; HttpOnly; SameSite=Lax; ...`。刷新令牌不在 JSON 中返回。
-- 角色与密码错误统一返回 401 `MPE-02-001`；连续 5 次错误密码锁定 10 分钟（期间即使密码正确也返回 401 锁定提示）。
+- 角色/密码错误、账号禁用或锁定统一返回相同的 401 `MPE-02-001`“账号或密码错误”，避免账号状态枚举；连续 5 次错误密码锁定 10 分钟（期间即使密码正确也返回同一通用 401）。
 
 ### POST `/v1/auth/refresh`
 
-公开接口，仅使用 `mpe_refresh` Cookie。成功返回新的 `accessToken` 与轮换后的刷新 Cookie；旧刷新令牌立即不可再用。未登录/过期/重放/账号无效返回 401。
+公开接口，仅使用 `mpe_refresh` Cookie。成功返回新的 `accessToken` 与轮换后的刷新 Cookie；旧刷新令牌立即不可再用。若检测到已轮换的旧刷新令牌被重放，服务端会撤销该令牌之后的整条轮换会话链，并要求重新登录。未登录/过期/重放/账号无效返回 401。
 
 ### POST `/v1/auth/logout`
 
@@ -85,11 +85,11 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 ### 教师：GET `/v1/teacher/homework?classId=1`
 
-返回当前教师有效任课/班主任班级的作业（含题面、总分、截止时间），可按 `classId` 过滤；只能查询自己有有效任职的班级。`classId` 可省略。
+返回当前教师有效任职班级中**自己任教学科**的作业（含题面、总分、截止时间），可按 `classId` 过滤；只能查询自己有有效任职的班级与学科。`classId` 可省略。
 
 ### 教师：GET `/v1/teacher/homework/{homeworkId}/submissions`
 
-只允许该作业所属班级的有效任职教师读取；返回每份提交的学生姓名/学号、状态、复核状态、正式分及逐题答案、评分、是否正确、教师评语。未复核时 score/评语为空。
+只允许该作业所属班级、且在该班任教该作业学科的教师读取；返回每份提交的学生姓名/学号、状态、复核状态、正式分及逐题答案、评分、是否正确、教师评语。未复核时 score/评语为空。
 
 ### 学生：GET `/v1/student/homework`
 
@@ -115,7 +115,7 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 ### 教师：POST `/v1/homework/review`
 
-必带 `Idem-Key`。教师必须是有该作业所在班级有效任职的教师。请求体：
+必带 `Idem-Key`。教师必须是在该作业所在班级有效任教该学科的教师。请求体：
 
 ```json
 {
@@ -136,7 +136,7 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 ### 学生：GET `/v1/student/report`
 
-读取自己的学情报告。报告由复核后的 Outbox Worker 异步生成；尚未生成返回 404 `MPE-03-404`。字段：`studentId/studentName/studentNo/submittedCount/reviewedCount/earnedTotal/possibleTotal/masteryRate/generatedAt/version`。
+读取自己的学情报告。报告由 Outbox Worker 异步投影：提交事件会更新 `submittedCount`（即使尚未复核），复核事件再更新 `reviewedCount` 与成绩/掌握度指标；尚未生成返回 404 `MPE-03-404`。字段：`studentId/studentName/studentNo/submittedCount/reviewedCount/earnedTotal/possibleTotal/masteryRate/generatedAt/version`。其中 `earnedTotal/possibleTotal/masteryRate` 只基于已复核提交。
 
 ### 家长：GET `/v1/parent/report?childId=<studentId>`
 
@@ -149,6 +149,8 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | `MPE-00-000` | 200 | 成功 |
 | `MPE-01-001` | 400 | 参数校验失败 |
 | `MPE-01-002` | 400 | 写操作缺少 `Idem-Key` |
+| `MPE-01-405` | 405 | 请求方法不支持 |
+| `MPE-01-415` | 415 | 请求 Content-Type/媒体类型不支持 |
 | `MPE-02-001` | 401 | 未登录、令牌/刷新令牌无效、账号或密码错误/锁定 |
 | `MPE-02-002` | 403 | 已登录但无角色或数据范围权限 |
 | `MPE-03-001` | 422 | 业务规则不满足（如截止、题目/分数规则） |
