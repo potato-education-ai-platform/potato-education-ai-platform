@@ -1,7 +1,7 @@
 package com.mpe.platform.curriculum;
 
 import com.mpe.platform.common.error.BusinessException;
-import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.common.idempotency.IdempotencyService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseView;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CreateCourseRequest;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CreateLessonRequest;
@@ -17,7 +17,11 @@ import com.mpe.platform.identity.security.AuthPrincipal;
 import com.mpe.platform.support.IntegrationTestSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -25,14 +29,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
     @Autowired
@@ -45,9 +50,12 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
     private TransactionTemplate transactions;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     @Test
     void concurrentDifferentLessonCompletionMarksEnrollmentCompleted() throws Exception {
+        assertThat(transactions.getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
         Actors actors = actors();
         PublishedCourse course = publishedCourse(actors, "并发完课课程", 2);
         commandService.enroll(actors.student(), course.courseId());
@@ -130,6 +138,39 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void concurrentFirstProgressForDifferentEnrollmentsThroughIdempotencyWrapperDoesNotDeadlock()
+            throws Exception {
+        Actors actors = actors();
+        AuthPrincipal student2 = principal("STU67890", "123456", "STUDENT");
+        PublishedCourse course = publishedCourse(actors, "不同选课并发首次进度", 1);
+        commandService.enroll(actors.student(), course.courseId());
+        commandService.enroll(student2, course.courseId());
+        UpdateProgressRequest firstRequest = new UpdateProgressRequest(50, 100);
+        UpdateProgressRequest secondRequest = new UpdateProgressRequest(60, 120);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<LessonProgressView> results = runTwo(pool,
+                    () -> idempotencyService.execute(actors.student().accountId(),
+                            "student:lesson:progress:" + course.lesson1Id(), "first-progress-s1",
+                            firstRequest, LessonProgressView.class,
+                            () -> commandService.updateProgress(actors.student(), course.lesson1Id(), firstRequest)),
+                    () -> idempotencyService.execute(student2.accountId(),
+                            "student:lesson:progress:" + course.lesson1Id(), "first-progress-s2",
+                            secondRequest, LessonProgressView.class,
+                            () -> commandService.updateProgress(student2, course.lesson1Id(), secondRequest)));
+            assertThat(results.get(0).progressPercent()).isEqualTo(50);
+            assertThat(results.get(1).progressPercent()).isEqualTo(60);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mpe_lesson_progress p
+                JOIN mpe_course_enrollment e ON e.id = p.enrollment_id
+                WHERE e.course_id = ? AND p.lesson_id = ?
+                """, Integer.class, course.courseId(), course.lesson1Id())).isEqualTo(2);
+    }
+
+    @Test
     void addLessonWaitsForSubmitAndSubmittedSummaryIncludesIt() throws Exception {
         Actors actors = actors();
         CourseView course = commandService.createCourse(actors.teacher(),
@@ -148,16 +189,20 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
                 repository.touchCourse(course.id(), Instant.now());
             }));
             assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<CourseView> submitter = pool.submit(() -> commandService.submitForReview(
-                    actors.teacher(), course.id()));
+            Future<MvcResult> submitter = pool.submit(() -> mockMvc.perform(post(
+                            "/v1/teacher/courses/" + course.id() + "/submit-review")
+                            .header(HttpHeaders.AUTHORIZATION, actors.rawTeacher().bearer())
+                            .header("Idem-Key", "concurrent-http-submit-" + course.id()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.lessonCount").value(2))
+                    .andExpect(jsonPath("$.data.totalDurationSeconds").value(1500))
+                    .andReturn());
             Thread.sleep(300);
             assertThat(submitter.isDone()).isFalse();
             proceed.countDown();
             writer.get(15, TimeUnit.SECONDS);
-            CourseView submitted = submitter.get(15, TimeUnit.SECONDS);
-            assertThat(submitted.status()).isEqualTo("PENDING_REVIEW");
-            assertThat(submitted.lessonCount()).isEqualTo(2);
-            assertThat(submitted.totalDurationSeconds()).isEqualTo(1500);
+            MvcResult submitted = submitter.get(15, TimeUnit.SECONDS);
+            assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
         } finally {
             proceed.countDown();
             pool.shutdownNow();
@@ -183,17 +228,22 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
                 await(proceed);
             }));
             assertThat(lockHeldAndPublished.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<LessonView> editor = pool.submit(() -> commandService.addLesson(actors.teacher(),
-                    course.id(), new CreateLessonRequest(2, "偷偷追加课时", "内容", null, 100)));
+            Future<MvcResult> editor = pool.submit(() -> mockMvc.perform(post(
+                            "/v1/teacher/courses/" + course.id() + "/lessons")
+                            .header(HttpHeaders.AUTHORIZATION, actors.rawTeacher().bearer())
+                            .header("Idem-Key", "concurrent-http-add-" + course.id())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new CreateLessonRequest(2, "偷偷追加课时", "内容", null, 100))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("MPE-03-409"))
+                    .andReturn());
             Thread.sleep(300);
             assertThat(editor.isDone()).isFalse();
             proceed.countDown();
             publisher.get(15, TimeUnit.SECONDS);
-            assertThatThrownBy(() -> editor.get(15, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class)
-                    .hasCauseInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(((BusinessException) ex.getCause()).errorCode())
-                            .isEqualTo(ErrorCode.CONFLICT));
+            MvcResult denied = editor.get(15, TimeUnit.SECONDS);
+            assertThat(denied.getResponse().getStatus()).isEqualTo(409);
         } finally {
             proceed.countDown();
             pool.shutdownNow();
@@ -221,9 +271,13 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
     }
 
     private Actors actors() throws Exception {
-        return new Actors(principal("TEA12345", "12345678", "TEACHER"),
-                principal("STU12345", "123456", "STUDENT"),
-                principal("admin", "12345", "ADMIN"));
+        LoginSession rawTeacher = login("TEA12345", "12345678", "TEACHER");
+        LoginSession rawStudent = login("STU12345", "123456", "STUDENT");
+        LoginSession rawAdmin = login("admin", "12345", "ADMIN");
+        return new Actors(rawTeacher, rawStudent, rawAdmin,
+                authService.authenticateAccessToken(rawTeacher.accessToken()).orElseThrow(),
+                authService.authenticateAccessToken(rawStudent.accessToken()).orElseThrow(),
+                authService.authenticateAccessToken(rawAdmin.accessToken()).orElseThrow());
     }
 
     private AuthPrincipal principal(String login, String password, String role) throws Exception {
@@ -271,7 +325,8 @@ class CurriculumConcurrencyIntegrationTest extends IntegrationTestSupport {
         T get() throws Exception;
     }
 
-    private record Actors(AuthPrincipal teacher, AuthPrincipal student, AuthPrincipal admin) {
+    private record Actors(LoginSession rawTeacher, LoginSession rawStudent, LoginSession rawAdmin,
+                          AuthPrincipal teacher, AuthPrincipal student, AuthPrincipal admin) {
     }
 
     private record PublishedCourse(long courseId, long lesson1Id, Long lesson2Id) {
