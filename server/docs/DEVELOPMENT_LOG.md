@@ -189,3 +189,37 @@
 - **推送成功**：通过代理执行 `git -c http.proxy=http://127.0.0.1:7890 -c http.sslVerify=false push --porcelain -u origin feat/backend-mvp`，创建新远端分支 `refs/heads/feat/backend-mvp`，`git ls-remote` 与 GitHub API 均确认远端 SHA 等于当时本地 HEAD `926f10dc1b7df2dfdf60902bd019f5de8c59c222`。未强制推送、未改变默认分支/可见性、未自动开 PR；GitHub 返回创建 PR 地址：`https://github.com/potato-education-ai-platform/potato-education-ai-platform/pull/new/feat/backend-mvp`。
 - 离线 Git bundle 仍保留在工作区根：`C:\edupotato\EduPotato-backend-mvp.bundle`（含 `origin/main..feat/backend-mvp` 提交），作为额外备份。
 - 当前服务状态：项目专用 MySQL `127.0.0.1:3308` 和 Spring Boot 后端 `127.0.0.1:8080` 仍在后台运行；部署/启动脚本与恢复方式见 `server/README.md`。临时授权 terminal 在确认推送成功后关闭；后续日志更新提交会正常推送到同一分支。
+
+## 7. 后续模块增量（2026-12-21 16:31 起）
+
+### 16:31—16:38 课程与学习进度模块设计与首版实现
+
+- 用户要求继续未完成后端模块并自行选择顺序。依据依赖与业务价值确定顺序：**课程与学习进度 → 管理与内容审核 → 通知/消息/社区 → AI 适配**；心理/直播/支付继续后置。用户补充：审查子智能体的“帮助”指主线程卡住时帮助唤醒/脱困，不是默认接管编码。
+- 阅读前端 `student.ts` 的课程/章节/课时、`teacher.ts` 的备课课程字段后，确定 MVP 领域模型与状态机：`DRAFT → PENDING_REVIEW → PUBLISHED/REJECTED`；教师仅管理本人课程，可编辑 DRAFT/REJECTED、至少 1 课时才能提审；管理员仅审核本校课程；学生只读本校已发布课程，选课后更新逐课时不回退进度，全部课时 100% 时选课自动 COMPLETED。页面展示串另行作为 BFF 读模型，不照抄前端模拟 JSON。
+- 新增 `V4__curriculum.sql`：`mpe_course`、`mpe_lesson`、`mpe_course_enrollment`、`mpe_lesson_progress`、`mpe_course_review`，包含唯一课时号/选课/进度约束、CHECK 范围和必要 FK/索引。
+- 新增 `curriculum` 模块：`CurriculumModels`、`CurriculumDtos`、`CurriculumRepository`、`CurriculumQueryService`、`CurriculumCommandService`、查询/命令 Controller；6 个写接口统一经 `IdempotencyService`，审计在写事务内，`READ_COMMITTED`+行锁用于并发控制，管理员审核、学生范围读取与进度不回退校验齐全。
+- 新增 `CurriculumIntegrationTest`（2 项）：完整 DRAFT→课时→提审→管理员通过→学生查看/选课/进度/完课；跨教师/学生越权、异校管理员隔离、审核拒绝后可修改重提再通过等。
+- 测试期间出现的问题：① 初次测试“未选课更新进度”期望 422 实际 404，核对是测试在课程尚未发布时调用（课程不存在/未发布应先 404），调整为先发布后再验证未选课 422，属测试时序修正；② 修改 V4 的 MEDIUMTEXT/索引后测试库 Flyway 校验和冲突，因为测试库已应用旧 V4；开发库仍 v3 且 V4 尚未发布，安全地 DROP/重建测试库 `mpe_platform_test` 后四版迁移重新应用成功。
+- 首版提交 `93df21b feat(backend): add course catalog, review, enrollment and learning progress`（全套 14 项测试通过）。
+
+### 16:38—16:43 课程模块独立审查与并发修复
+
+- 独立审查子线程只读审查 93df21b，反馈 **0 P0、3 P1、3 P2**：
+  - P1-1：进度更新在 RR 事务中先普通 SELECT 后等选课行锁，等锁后的进度/汇总仍是旧快照，可能把 100 回退为 40 或并发不同课时完课漏记。
+  - P1-2：加课时只普通读课程再检查 DRAFT/REJECTED；与提审/发布并发时可能在课程已提交/上架后仍插入未审核课时；提审等待新增课时后旧快照计数偏小。
+  - P1-3：并发不同幂等 Key 选课，败者 INSERT IGNORE 后用旧快照查不到记录导致 500。
+  - P2：`content_text` TEXT 容量与 50000 字符校验不匹配；新增课时未刷新课程 version/updated_at；V4 索引冗余。
+- 主线程修复并提交 `bd3eb2a fix(backend): make curriculum state and progress concurrency-safe`：
+  - `addLesson`/`submitForReview`/`reviewCourse` 设置 `Isolation.READ_COMMITTED` 且 `findCourseForUpdate`（锁定当前读）持有课程行锁至提交；加课时后 `touchCourse` 更新 `updated_at/version`；
+  - `enroll` READ_COMMITTED，`INSERT IGNORE` 后 `findEnrollmentForUpdate` 当前读，仅实际插入（影响行=1）写审计；
+  - `updateProgress` READ_COMMITTED + 进度/进度汇总 `FOR UPDATE` 当前读，保持“不回退”，全部完课时更新 enrollment；
+  - V4 `content_text` 改 MEDIUMTEXT、删除重复 `idx_lesson_course`；
+  - 新增 `CurriculumConcurrencyIntegrationTest` 5 项：不同课时同时 100 自动完课；已有 30 时并发 100/40 最终仍 100/COMPLETED；并发选课同 enrollment/单审计；加课时持锁时提审等待且汇总包含新课时；发布事务中加课时等待并在提交后 CONFLICT，最终 PUBLISHED 且只有审核过的课时。
+- 重新运行全套测试：**19 项通过，0 失败/错误**（`maven-curriculum-all.log`）。并发测试运行日志 `maven-curriculum-concurrency.log` 5/5 通过。
+- **复核发现外层事务隔离 P1**：子线程复核 bd3eb2a 确认原 3 P1/3 P2 的锁定/当前读修复基本正确，但指出真正的 HTTP 写路径由 `IdempotencyService` 通过共享 `TransactionTemplate` 先开启 MySQL 默认 REPEATABLE READ；服务方法上的 `@Transactional(isolation=READ_COMMITTED)` 以 REQUIRED 加入已有事务时不能改变隔离级别。因此真实 API 下 submit 等待课程锁后普通 lessonCount 汇总仍是旧快照；首次进度 `FOR UPDATE` 在 RR 下还可能出现不同 enrollment 的 gap-lock 死锁。原并发测试直调 service 新事务，未覆盖外层包装。
+- **修复 `393df52 fix(backend): enforce read-committed on shared idempotency transaction boundary`**：
+  - 新增 `common/config/TransactionConfig.java` 唯一共享 `TransactionTemplate`，显式 `ISOLATION_READ_COMMITTED`；幂等执行器、业务命令、审计、Outbox/FailureRecorder 同事务同隔离。
+  - 并发测试改为真实 MockMvc HTTP + Bearer + Idem-Key 经幂等服务包装：writer 持课程锁新增第二课时/900s，submit 等锁后响应 lessonCount=2、totalDurationSeconds=1500；发布持锁期间 add 走 HTTP 等待后 409，最终仅审核过课时。
+  - 新增“不同 enrollment 首次进度并发经 IdempotencyService 包装无死锁”用例，断言两条进度均成功写入；测试还断言共享模板隔离级别为 READ_COMMITTED。
+- 子线程最终复核 **393df52 通过：P0=0/P1=0/P2=0**，确认原 3 P1/3 P2 关闭。`mvn test` 最终 **20 项通过**（maven-curriculum-all.log）；课程并发测试 6/6（maven-curriculum-concurrency.log）。
+- 过程记录：V4 在首次实现后因审查 P2 改为 MEDIUMTEXT/去索引。当时 93df21b/bd3eb2a 均未推送，开发库仍在 V3、V4 未应用，只有可重置测试库执行过旧 V4 并已 DROP/重建，因此无已部署环境校验和问题；正式推送后迁移不可再原地修改。

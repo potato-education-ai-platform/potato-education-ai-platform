@@ -142,7 +142,28 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 必须对 `childId` 有有效绑定授权；只返回该孩子报告，不能凭请求参数查看其他学生。未绑定返回 403。
 
-## 5. 错误码
+## 5. 课程与学习（curriculum）
+
+课程状态机：`DRAFT` → `PENDING_REVIEW` → `PUBLISHED` 或 `REJECTED`；`REJECTED` 可补充课时后重新提审，`PUBLISHED` 后 MVP 不允许直接改课时。所有写接口必须带 `Idem-Key`。
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/v1/teacher/courses` | TEACHER | 仅返回本人创建的课程摘要（含状态、课时数、总时长） |
+| GET | `/v1/teacher/courses/{courseId}` | TEACHER | 本人课程详情与课时；非创建人 403 |
+| POST | `/v1/teacher/courses/create` | TEACHER | 创建草稿：`title/description?/subjectCode/gradeCode/coverKey?` |
+| POST | `/v1/teacher/courses/{courseId}/lessons` | TEACHER | 为本人 DRAFT/REJECTED 课程新增课时：`lessonNo`（正整数、课程内唯一）、`title`、`contentText?`、`videoKey?`、`durationSeconds?` |
+| POST | `/v1/teacher/courses/{courseId}/submit-review` | TEACHER | 本人 DRAFT/REJECTED 且至少 1 课时，进入 `PENDING_REVIEW`；否则 409/422 |
+| GET | `/v1/admin/courses?status=` | ADMIN | 仅本校课程，可按状态过滤 |
+| GET | `/v1/admin/courses/{courseId}` | ADMIN | 本校课程详情与课时 |
+| POST | `/v1/admin/courses/{courseId}/review` | ADMIN | 仅本校 `PENDING_REVIEW` 课程；`decision=APPROVE|REJECT`、`comment?`；通过→PUBLISHED，拒绝→REJECTED，并写审核表/审计 |
+| GET | `/v1/student/courses?subjectCode=` | STUDENT | 仅本校 PUBLISHED 课程；含课时数/总时长与本人的 `enrolled/enrollmentId/progressPercent` |
+| GET | `/v1/student/courses/{courseId}` | STUDENT | 已发布且本校课程详情；未发布/外校 404；含课时列表、本人逐课时进度和整体进度 |
+| POST | `/v1/student/courses/{courseId}/enroll` | STUDENT | 仅已发布本校课程；重复选课自然返回同一 `enrollmentId` |
+| POST | `/v1/student/lessons/{lessonId}/progress` | STUDENT | 必须已选课、课程已发布；请求 `progressPercent`(0–100) 与 `lastPositionSeconds`(0–课时时长)。进度不能回退；100 自动 COMPLETED 并写完成时间；全部课时完成则选课状态 COMPLETED |
+
+整体 `progressPercent` = 所有课时进度百分比之和 / 课时的总数量（向下取整，未开始的课时按 0 计）。新增/重复课时号由数据库唯一约束拒绝（409）。课程与进度变更写审计；删除/内容审核供应商/视频上传与播放尚未实现，`contentText`/`videoKey` 仅保存文本/对象键。
+
+## 6. 错误码
 
 | 业务码 | HTTP | 含义 |
 | --- | ---: | --- |
@@ -160,6 +181,6 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | `MPE-04-001` | 502 | 外部依赖错误（预留） |
 | `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
 
-## 6. 健康检查
+## 7. 健康检查
 
 `GET /actuator/health` 公开返回 UP/DOWN；`GET /actuator/info` 公开。其余 Actuator 端点未暴露。
