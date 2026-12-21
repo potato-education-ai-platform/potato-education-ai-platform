@@ -2,6 +2,7 @@ package com.mpe.platform.governance.application;
 
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.communication.application.NotificationService;
 import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.governance.api.dto.GovernanceDtos.AdminOverviewView;
 import com.mpe.platform.governance.api.dto.GovernanceDtos.AuditLogView;
@@ -33,13 +34,15 @@ public class GovernanceService {
     private final GovernanceRepository repository;
     private final OrganizationAccessService access;
     private final AuditService auditService;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     public GovernanceService(GovernanceRepository repository, OrganizationAccessService access,
-                             AuditService auditService, Clock clock) {
+                             AuditService auditService, NotificationService notificationService, Clock clock) {
         this.repository = repository;
         this.access = access;
         this.auditService = auditService;
+        this.notificationService = notificationService;
         this.clock = clock;
     }
 
@@ -55,8 +58,18 @@ public class GovernanceService {
         Instant now = Instant.now(clock);
         String title = trimToNull(request.title());
         String body = request.body().trim();
+        Long parentContentId = request.parentContentId();
+        if ("POST".equals(contentType) && parentContentId != null) {
+            throw new BusinessException(ErrorCode.VALIDATION, "POST 不能指定父内容");
+        }
+        if ("COMMENT".equals(contentType) && parentContentId != null) {
+            repository.findContent(parentContentId)
+                    .filter(parent -> parent.schoolId() == principal.schoolId()
+                            && "POST".equals(parent.contentType()) && "PUBLISHED".equals(parent.status()))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "只能评论本校已发布内容"));
+        }
         long contentId = repository.insertContent(principal.schoolId(), principal.accountId(),
-                contentType, title, body, "PENDING_REVIEW", now);
+                contentType, title, body, parentContentId, "PENDING_REVIEW", now);
         long taskId = repository.insertTask(contentId, principal.schoolId(), now);
         auditService.record(principal.schoolId(), principal.accountId(), "CONTENT_SUBMITTED", "CONTENT",
                 String.valueOf(contentId), Map.of("contentType", contentType, "taskId", taskId));
@@ -119,6 +132,15 @@ public class GovernanceService {
         auditService.record(principal.schoolId(), principal.accountId(),
                 approve ? "CONTENT_APPROVED" : "CONTENT_REJECTED", "CONTENT",
                 String.valueOf(task.contentItemId()), Map.of("taskId", taskId, "decision", decision));
+        ContentItem content = repository.findContent(task.contentItemId()).orElseThrow();
+        String subject = content.title() == null || content.title().isBlank()
+                ? "内容 #" + content.id() : content.title();
+        String notificationBody = approve ? "你提交的「" + subject + "」已通过审核并发布。"
+                : "你提交的「" + subject + "」未通过审核" + (comment == null ? "。" : "：" + comment);
+        notificationService.notify(principal.schoolId(), content.authorAccountId(),
+                approve ? "CONTENT_APPROVED" : "CONTENT_REJECTED",
+                approve ? "内容审核通过" : "内容审核未通过",
+                limitText(notificationBody, 1000), "CONTENT", String.valueOf(content.id()));
         return toTaskView(repository.findTask(taskId).orElseThrow());
     }
 
@@ -135,9 +157,10 @@ public class GovernanceService {
             }
         }
         int boundedLimit = normalizeLimit(limit, 20);
-        return repository.listPublished(principal.schoolId(), normalizedType, boundedLimit).stream()
-                .map(row -> new PublishedContentView(row.id(), row.contentType(), row.title(), row.body(),
-                        row.authorName(), row.publishedAt()))
+        return repository.listPublished(principal.schoolId(), normalizedType, principal.accountId(), boundedLimit)
+                .stream().map(row -> new PublishedContentView(row.id(), row.parentContentId(), row.contentType(),
+                        row.title(), row.body(), row.authorName(), row.publishedAt(), row.likeCount(),
+                        row.commentCount(), row.likedByMe()))
                 .toList();
     }
 
@@ -170,14 +193,15 @@ public class GovernanceService {
     private ContentItemView toContentItemView(ContentItem item, Long taskId) {
         return new ContentItemView(item.id(), item.schoolId(), item.authorAccountId(),
                 repository.displayName(item.authorAccountId()), item.contentType(), item.title(),
-                item.body(), item.status(), taskId, item.createdAt(), item.updatedAt(),
+                item.body(), item.parentContentId(), item.status(), taskId, item.createdAt(), item.updatedAt(),
                 item.publishedAt(), item.version());
     }
 
     private ReviewTaskView toTaskView(ReviewTask task) {
         ContentItem item = repository.findContent(task.contentItemId()).orElseThrow();
         return new ReviewTaskView(task.id(), task.contentItemId(), item.contentType(), item.title(),
-                item.body(), item.authorAccountId(), repository.displayName(item.authorAccountId()),
+                item.body(), item.parentContentId(), item.authorAccountId(),
+                repository.displayName(item.authorAccountId()),
                 task.status(), task.submittedAt(), task.reviewerAccountId(),
                 task.reviewerAccountId() == null ? null : repository.displayName(task.reviewerAccountId()),
                 task.decisionComment(), task.reviewedAt(), task.version());
@@ -188,6 +212,10 @@ public class GovernanceService {
             return defaultLimit;
         }
         return Math.max(1, Math.min(200, limit));
+    }
+
+    private String limitText(String value, int maxLength) {
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
     private String normalizeUpper(String value) {

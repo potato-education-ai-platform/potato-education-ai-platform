@@ -146,6 +146,10 @@ class GovernanceIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"));
         assertThat(getData("/v1/content/items/" + commentId, teacher).path("status").asText()).isEqualTo("REJECTED");
+        JsonNode teacherNotices = getData("/v1/notifications", teacher);
+        assertThat(teacherNotices).hasSize(1);
+        assertThat(teacherNotices.get(0).path("type").asText()).isEqualTo("CONTENT_REJECTED");
+        assertThat(teacherNotices.get(0).path("body").asText()).contains("与课堂无关");
         assertThat(getData("/v1/content/published", student)).hasSize(1);
 
         // 第三个内容保持待审，用于核对管理概览与审计筛选；同校管理读模型只统计本校。

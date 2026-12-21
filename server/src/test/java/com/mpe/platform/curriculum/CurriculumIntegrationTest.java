@@ -107,6 +107,10 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
                 "SELECT COUNT(*) FROM mpe_audit_log WHERE action = 'COURSE_APPROVED' AND resource_id = ?",
                 Integer.class, String.valueOf(courseId));
         assertThat(approvedAudits).isEqualTo(1);
+        JsonNode teacherNotifications = getData("/v1/notifications", teacher);
+        assertThat(teacherNotifications).hasSize(1);
+        assertThat(teacherNotifications.get(0).path("type").asText()).isEqualTo("COURSE_APPROVED");
+        assertThat(teacherNotifications.get(0).path("resourceId").asText()).isEqualTo(String.valueOf(courseId));
 
         // 学生列表仅见已发布课程，可选课并记进度。
         JsonNode list = getData("/v1/student/courses?subjectCode=MATH", student);

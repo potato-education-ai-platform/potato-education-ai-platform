@@ -2,6 +2,7 @@ package com.mpe.platform.curriculum.application;
 
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.communication.application.NotificationService;
 import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseDetailView;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseView;
@@ -36,13 +37,15 @@ public class CurriculumCommandService {
     private final CurriculumRepository repository;
     private final OrganizationAccessService access;
     private final AuditService auditService;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     public CurriculumCommandService(CurriculumRepository repository, OrganizationAccessService access,
-                                    AuditService auditService, Clock clock) {
+                                    AuditService auditService, NotificationService notificationService, Clock clock) {
         this.repository = repository;
         this.access = access;
         this.auditService = auditService;
+        this.notificationService = notificationService;
         this.clock = clock;
     }
 
@@ -117,6 +120,14 @@ public class CurriculumCommandService {
         auditService.record(course.schoolId(), principal.accountId(),
                 "APPROVE".equals(decision) ? "COURSE_APPROVED" : "COURSE_REJECTED",
                 "COURSE", String.valueOf(courseId), Map.of("decision", decision));
+        String comment = trimToNull(request.comment());
+        String body = "APPROVE".equals(decision)
+                ? "你提交的课程「" + course.title() + "」已通过审核并发布。"
+                : "你提交的课程「" + course.title() + "」未通过审核" + (comment == null ? "。" : "：" + comment);
+        notificationService.notify(course.schoolId(), course.createdByAccountId(),
+                "APPROVE".equals(decision) ? "COURSE_APPROVED" : "COURSE_REJECTED",
+                "APPROVE".equals(decision) ? "课程审核通过" : "课程审核未通过",
+                body.length() <= 1000 ? body : body.substring(0, 1000), "COURSE", String.valueOf(courseId));
         return toCourseView(repository.findCourse(courseId).orElseThrow());
     }
 

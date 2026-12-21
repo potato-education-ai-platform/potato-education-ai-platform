@@ -13,7 +13,8 @@ public final class GovernanceDtos {
     public record SubmitContentRequest(
             @NotBlank @Pattern(regexp = "POST|COMMENT") String contentType,
             @Size(max = 160) String title,
-            @NotBlank @Size(max = 10000) String body
+            @NotBlank @Size(max = 10000) String body,
+            Long parentContentId
     ) {
     }
 
@@ -31,6 +32,7 @@ public final class GovernanceDtos {
             String contentType,
             String title,
             String body,
+            Long parentContentId,
             String status,
             Long reviewTaskId,
             Instant createdAt,
@@ -46,6 +48,7 @@ public final class GovernanceDtos {
             String contentType,
             String title,
             String body,
+            Long parentContentId,
             long authorAccountId,
             String authorName,
             String status,
@@ -60,11 +63,15 @@ public final class GovernanceDtos {
 
     public record PublishedContentView(
             long id,
+            Long parentContentId,
             String contentType,
             String title,
             String body,
             String authorName,
-            Instant publishedAt
+            Instant publishedAt,
+            int likeCount,
+            int commentCount,
+            boolean likedByMe
     ) {
     }
 

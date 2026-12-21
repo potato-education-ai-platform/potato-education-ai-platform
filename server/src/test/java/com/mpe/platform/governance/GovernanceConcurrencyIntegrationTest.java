@@ -41,7 +41,7 @@ class GovernanceConcurrencyIntegrationTest extends IntegrationTestSupport {
         AuthPrincipal student = authService.authenticateAccessToken(studentSession.accessToken()).orElseThrow();
         AuthPrincipal admin = authService.authenticateAccessToken(adminSession.accessToken()).orElseThrow();
         var item = governanceService.submitContent(student,
-                new SubmitContentRequest("POST", "并发审核", "同一内容只能被裁决一次"));
+                new SubmitContentRequest("POST", "并发审核", "同一内容只能被裁决一次", null));
         long taskId = item.reviewTaskId();
         ReviewDecisionRequest approve = new ReviewDecisionRequest("APPROVE", "同意发布");
         ReviewDecisionRequest reject = new ReviewDecisionRequest("REJECT", "拒绝发布");

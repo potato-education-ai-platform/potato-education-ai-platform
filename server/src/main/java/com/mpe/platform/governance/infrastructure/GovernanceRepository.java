@@ -24,14 +24,17 @@ public class GovernanceRepository {
     }
 
     public long insertContent(long schoolId, long authorAccountId, String contentType, String title,
-                              String body, String status, Instant now) {
+                              String body, Long parentContentId, String status, Instant now) {
         return db.insert("""
                 INSERT INTO mpe_content_item
-                    (school_id, author_account_id, content_type, title, body, status, created_at, updated_at)
-                VALUES (:schoolId, :authorAccountId, :contentType, :title, :body, :status, :now, :now)
+                    (school_id, author_account_id, content_type, title, body, parent_content_id,
+                     status, created_at, updated_at)
+                VALUES (:schoolId, :authorAccountId, :contentType, :title, :body, :parentContentId,
+                        :status, :now, :now)
                 """, new MapSqlParameterSource().addValue("schoolId", schoolId)
                 .addValue("authorAccountId", authorAccountId).addValue("contentType", contentType)
-                .addValue("title", title).addValue("body", body).addValue("status", status)
+                .addValue("title", title).addValue("body", body).addValue("parentContentId", parentContentId)
+                .addValue("status", status)
                 .addValue("now", Timestamp.from(now)));
     }
 
@@ -45,7 +48,7 @@ public class GovernanceRepository {
 
     public Optional<ContentItem> findContent(long id) {
         return db.queryOne("""
-                SELECT id, school_id, author_account_id, content_type, title, body, status,
+                SELECT id, school_id, author_account_id, content_type, title, body, parent_content_id, status,
                        created_at, updated_at, published_at, version
                 FROM mpe_content_item WHERE id = :id
                 """, new MapSqlParameterSource("id", id), GovernanceRepository::mapContent);
@@ -104,23 +107,50 @@ public class GovernanceRepository {
                 .stream().findFirst().orElse(null);
     }
 
-    public List<PublishedContentRow> listPublished(long schoolId, String contentType, int limit) {
+    public List<PublishedContentRow> listPublished(long schoolId, String contentType, long viewerAccountId, int limit) {
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("schoolId", schoolId)
-                .addValue("limit", limit);
+                .addValue("viewerAccountId", viewerAccountId).addValue("limit", limit);
         String typeFilter = "";
         if (contentType != null && !contentType.isBlank()) {
             typeFilter = " AND c.content_type = :contentType ";
             params.addValue("contentType", contentType);
         }
-        return db.query("""
-                SELECT c.id, c.content_type, c.title, c.body, c.published_at,
-                       a.display_name AS author_name
-                FROM mpe_content_item c JOIN mpe_account a ON a.id = c.author_account_id
-                WHERE c.school_id = :schoolId AND c.status = 'PUBLISHED'
-                """ + typeFilter + " ORDER BY c.published_at DESC, c.id DESC LIMIT :limit ",
-                params, (rs, rowNum) -> new PublishedContentRow(rs.getLong("id"),
-                        rs.getString("content_type"), rs.getString("title"), rs.getString("body"),
-                        rs.getString("author_name"), rs.getTimestamp("published_at").toInstant()));
+        return db.query(publishedSelect() + typeFilter + " ORDER BY c.published_at DESC, c.id DESC LIMIT :limit ",
+                params, this::mapPublished);
+    }
+
+    public List<PublishedContentRow> listPublishedChildren(long schoolId, long parentContentId,
+                                                            long viewerAccountId, int limit) {
+        return db.query(publishedSelect() + """
+                 AND c.parent_content_id = :parentContentId
+                 ORDER BY c.published_at, c.id LIMIT :limit
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId)
+                .addValue("viewerAccountId", viewerAccountId)
+                .addValue("parentContentId", parentContentId).addValue("limit", limit), this::mapPublished);
+    }
+
+    public boolean insertLike(long contentId, long accountId, Instant now) {
+        return db.update("""
+                INSERT IGNORE INTO mpe_content_like (content_item_id, account_id, created_at)
+                VALUES (:contentId, :accountId, :now)
+                """, new MapSqlParameterSource().addValue("contentId", contentId).addValue("accountId", accountId)
+                .addValue("now", Timestamp.from(now))) == 1;
+    }
+
+    public void deleteLike(long contentId, long accountId) {
+        db.update("DELETE FROM mpe_content_like WHERE content_item_id = :contentId AND account_id = :accountId",
+                new MapSqlParameterSource().addValue("contentId", contentId).addValue("accountId", accountId));
+    }
+
+    public int countLikes(long contentId) {
+        return (int) db.queryLong("SELECT COUNT(*) FROM mpe_content_like WHERE content_item_id = :contentId",
+                new MapSqlParameterSource("contentId", contentId));
+    }
+
+    public boolean likedBy(long contentId, long accountId) {
+        return db.queryLong("""
+                SELECT COUNT(*) FROM mpe_content_like WHERE content_item_id = :contentId AND account_id = :accountId
+                """, new MapSqlParameterSource().addValue("contentId", contentId).addValue("accountId", accountId)) > 0;
     }
 
     public List<AuditLogRow> listAudit(long schoolId, String action, int limit) {
@@ -187,9 +217,32 @@ public class GovernanceRepository {
                 """;
     }
 
+    private String publishedSelect() {
+        return """
+                SELECT c.id, c.parent_content_id, c.content_type, c.title, c.body, c.published_at,
+                       a.display_name AS author_name,
+                       (SELECT COUNT(*) FROM mpe_content_like l WHERE l.content_item_id = c.id) AS like_count,
+                       (SELECT COUNT(*) FROM mpe_content_item r
+                        WHERE r.parent_content_id = c.id AND r.status = 'PUBLISHED') AS comment_count,
+                       EXISTS(SELECT 1 FROM mpe_content_like mine
+                              WHERE mine.content_item_id = c.id AND mine.account_id = :viewerAccountId) AS liked_by_me
+                FROM mpe_content_item c JOIN mpe_account a ON a.id = c.author_account_id
+                WHERE c.school_id = :schoolId AND c.status = 'PUBLISHED'
+                """;
+    }
+
+    private PublishedContentRow mapPublished(ResultSet rs, int rowNum) throws SQLException {
+        return new PublishedContentRow(rs.getLong("id"),
+                rs.getObject("parent_content_id") == null ? null : rs.getLong("parent_content_id"),
+                rs.getString("content_type"), rs.getString("title"), rs.getString("body"),
+                rs.getString("author_name"), rs.getTimestamp("published_at").toInstant(),
+                rs.getInt("like_count"), rs.getInt("comment_count"), rs.getBoolean("liked_by_me"));
+    }
+
     private static ContentItem mapContent(ResultSet rs, int rowNum) throws SQLException {
         return new ContentItem(rs.getLong("id"), rs.getLong("school_id"), rs.getLong("author_account_id"),
                 rs.getString("content_type"), rs.getString("title"), rs.getString("body"),
+                rs.getObject("parent_content_id") == null ? null : rs.getLong("parent_content_id"),
                 rs.getString("status"), rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant(), instant(rs.getTimestamp("published_at")),
                 rs.getInt("version"));

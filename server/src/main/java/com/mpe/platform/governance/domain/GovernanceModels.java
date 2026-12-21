@@ -13,6 +13,7 @@ public final class GovernanceModels {
             String contentType,
             String title,
             String body,
+            Long parentContentId,
             String status,
             Instant createdAt,
             Instant updatedAt,
@@ -36,11 +37,15 @@ public final class GovernanceModels {
 
     public record PublishedContentRow(
             long id,
+            Long parentContentId,
             String contentType,
             String title,
             String body,
             String authorName,
-            Instant publishedAt
+            Instant publishedAt,
+            int likeCount,
+            int commentCount,
+            boolean likedByMe
     ) {
     }
 
