@@ -63,6 +63,15 @@ class GovernanceIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/v1/content/items/" + contentId).header(HttpHeaders.AUTHORIZATION, parent.bearer()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get("/v1/content/published").header(HttpHeaders.AUTHORIZATION, parent.bearer()))
+                .andExpect(status().isForbidden());
+        long nullSchoolAdminId = accountRepository.insert("NULL_ADMIN", passwordEncoder.encode("null-pass"),
+                "空学校管理员", null);
+        accountRepository.assignRole(nullSchoolAdminId, accountRepository.roleId("ADMIN"));
+        LoginSession nullSchoolAdmin = login("NULL_ADMIN", "null-pass", "ADMIN");
+        mockMvc.perform(get("/v1/content/items/" + contentId)
+                        .header(HttpHeaders.AUTHORIZATION, nullSchoolAdmin.bearer()))
+                .andExpect(status().isForbidden());
         assertThat(getData("/v1/content/published", classmate)).isEmpty();
         mockMvc.perform(post("/v1/content/submissions")
                         .header(HttpHeaders.AUTHORIZATION, parent.bearer())
@@ -143,13 +152,25 @@ class GovernanceIntegrationTest extends IntegrationTestSupport {
         perform(student, "/v1/content/submissions", "content-third-001",
                 Map.of("contentType", "POST", "title", "待审草稿", "body", "尚未审核的内容"))
                 .andExpect(status().isOk());
+        perform(student, "/v1/content/submissions", "content-fourth-001",
+                Map.of("contentType", "POST", "title", "第二条待审草稿", "body", "用于验证审核队列限额"))
+                .andExpect(status().isOk());
+        assertThat(getData("/v1/admin/review/tasks?status=PENDING&limit=1", admin)).hasSize(1);
+        assertThat(getData("/v1/admin/review/tasks?status=PENDING&limit=0", admin)).hasSize(1);
+        assertThat(getData("/v1/admin/review/tasks?status=PENDING&limit=999", admin)).hasSize(2);
+        mockMvc.perform(get("/v1/admin/review/tasks?status=UNKNOWN")
+                        .header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/content/published?contentType=VIDEO")
+                        .header(HttpHeaders.AUTHORIZATION, student.bearer()))
+                .andExpect(status().isBadRequest());
         JsonNode overview = getData("/v1/admin/overview", admin);
         assertThat(overview.path("userCount").asInt()).isEqualTo(6);
         assertThat(overview.path("teacherCount").asInt()).isEqualTo(2);
         assertThat(overview.path("studentCount").asInt()).isEqualTo(3);
         assertThat(overview.path("classCount").asInt()).isEqualTo(2);
         assertThat(overview.path("courseCount").asInt()).isZero();
-        assertThat(overview.path("pendingContentReviewCount").asInt()).isEqualTo(1);
+        assertThat(overview.path("pendingContentReviewCount").asInt()).isEqualTo(2);
         assertThat(overview.path("publishedContentCount").asInt()).isEqualTo(1);
 
         JsonNode approvedAudits = getData("/v1/admin/audit-logs?action=CONTENT_APPROVED&limit=10", admin);

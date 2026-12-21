@@ -61,14 +61,17 @@ public class GovernanceRepository {
                 new MapSqlParameterSource("contentItemId", contentItemId), GovernanceRepository::mapTask);
     }
 
-    public List<ReviewTask> listTasks(long schoolId, String status) {
+    public List<ReviewTask> listTasks(long schoolId, String status, int limit) {
         if (status == null || status.isBlank()) {
-            return db.query(taskSelect() + " WHERE school_id = :schoolId ORDER BY submitted_at, id",
-                    new MapSqlParameterSource("schoolId", schoolId), GovernanceRepository::mapTask);
+            return db.query(taskSelect() + """
+                     WHERE school_id = :schoolId ORDER BY submitted_at, id LIMIT :limit
+                    """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("limit", limit),
+                    GovernanceRepository::mapTask);
         }
         return db.query(taskSelect() + """
-                 WHERE school_id = :schoolId AND status = :status ORDER BY submitted_at, id
-                """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("status", status),
+                 WHERE school_id = :schoolId AND status = :status ORDER BY submitted_at, id LIMIT :limit
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("status", status)
+                .addValue("limit", limit),
                 GovernanceRepository::mapTask);
     }
 

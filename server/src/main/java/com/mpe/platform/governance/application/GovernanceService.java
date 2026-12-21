@@ -69,7 +69,8 @@ public class GovernanceService {
         ContentItem item = repository.findContent(contentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "内容不存在"));
         boolean author = item.authorAccountId() == principal.accountId();
-        boolean adminSameSchool = principal.hasRole("ADMIN") && item.schoolId() == principal.schoolId();
+        boolean adminSameSchool = principal.hasRole("ADMIN") && principal.schoolId() != null
+                && item.schoolId() == principal.schoolId();
         if (!author && !adminSameSchool) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看自己的内容或本校审核内容");
         }
@@ -88,8 +89,8 @@ public class GovernanceService {
             }
         }
         int boundedLimit = normalizeLimit(limit, 100);
-        return repository.listTasks(principal.schoolId(), normalizedStatus).stream()
-                .limit(boundedLimit).map(this::toTaskView).toList();
+        return repository.listTasks(principal.schoolId(), normalizedStatus, boundedLimit).stream()
+                .map(this::toTaskView).toList();
     }
 
     @Transactional
