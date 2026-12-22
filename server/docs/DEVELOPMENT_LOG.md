@@ -411,3 +411,14 @@
   - 直播 GET 返回 `online:0`、total 为当前任教班去重学生数、空消息/连麦/学生数组、空 quiz 与标题“直播课堂尚未接入”；`live/quiz`、`live/end` 501 且不落状态。没有推流/连麦/实时答题基础设施，不伪造正在直播或答题成功。
 - 独立审查 `bff-teacher-final-review`（1359b72）：**P0=0、P1=0、P2=3**：话题分类未持久且正文未限长、点赞/取消赞审计动作不区分且重复无变化也审计、广播按中文班名；均已在 f40be2b 修复（只保留教案分享真实分类/限制10000、LIKED/UNLIKED 分离且只变更留痕、classId 优先/同名回退仅唯一）。未再二次复核。
 - 验证：`TeacherBffIntegrationTest` 新增覆盖已发布帖读取、like计数/回读、mark501、topic PENDING_REVIEW、broadcast2对象、send501、live壳/quiz501/end501；targeted通过；最终 `mvn test` **32/32通过**，前端 typecheck 通过。教师端全部视图 BFF 切换完成，学生/家长 BFF 尚未实现。
+
+## 16. 2026-12-22 晚：学生核心 BFF
+
+- `864e87c` + `a94aa42`（V16：`mpe_student_pref` 偏好/目标表、`mpe_student_lesson_note` 课堂笔记表）。新增 `/v1/bff/student`：
+  - profile GET/POST：真实姓名/学号/当前班/ACTIVE 家长；姓名、eyeCare/notify/remindTime/difficulty/goalMinutes 可保存（参数校验+审计，只记录接受字段）；改班403、phone非空422（需短信/学校身份认证，未保存）；unbind 立即撤销本人 ACTIVE 及 revoked_at 将来时间的有效家长绑定并审计。
+  - home/courses：仅本人学校 PUBLISHED 课程、真实课时/选课人数/本人 enrollment/COMPLETED progress；已完成课时统计覆盖全部 enrollment（包含课程完课后的 COMPLETED enrollment，不会因完课而减少）；无课表/任务/打卡数据返回空/0，不伪造；todayCourse 无进行中已选课为 null。
+  - course-detail：调用 `CurriculumQueryService.studentCourse`；未选课状态“未选课”且所有课时 locked，不误报 playing；已选课完成课时 done、第一未完成 playing；未知 id 返回 `{empty:true,reason:'course-not-found'}`；真实 teacher/category/metrics。
+  - classroom/notes：取最新 ACTIVE enrollment 的第一课时；返回 courseId/lessonId/真实 lesson 标题/duration、summary 来自 content_text、空 files/danmaku/replies、本课笔记；notes 新前端按 lessonId+本人 ACTIVE enrollment+PUBLISHED 课程校验，旧客户端无 lessonId 才按标题+lessonNo 回退；≤20000、upsert+审计、更新时间截断微秒，越权404。
+- 前端 ProfileView/HomeView/CoursesView/CourseDetailView/ClassroomView 改 BFF 前缀，Classroom 笔记请求附 courseId/lessonId；mock 回退保留。
+- 独立审查 `bff-student-core-review`（864e87c）：**P0=0、P1=0、P2=4**（已完课 enrollment 被排除在首页课时统计、未选课却被标 playing/可查看、classroom/note 按标题+lessonNo 有歧义/返回纳秒、审计记录任意 body key/未来失效绑定未撤销）。全部在 a94aa42 按建议修复（上述）。未再二次复核。
+- 验证：新增 `StudentBffIntegrationTest`：真实 seed profile/家长绑定/偏好目标/改名/改班403/手机422、空课程、插入 PUBLISHED 课程两课时+选课、home/courses/detail 状态、classroom/notes 回读/不存在404、教师调用403、unbind 后无 ACTIVE 绑定；targeted通过。最终 `mvn test` **33/33通过**，前端 typecheck 与 124+17 单测通过。学生其余页面、家长全部 BFF 仍未实现。

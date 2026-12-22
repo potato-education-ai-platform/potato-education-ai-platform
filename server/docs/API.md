@@ -126,6 +126,23 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 至此教师端全部视图已切 BFF。未接入的实时/私信/直播等能力为显式 501 或空壳；学生、家长 BFF 仍为后续批次。
 
+## 3C. 学生端 BFF（核心批次，V16）
+
+所有 `/v1/bff/student/*` 要求 activeRole STUDENT，并通过本人学生档案与当前学校校验。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/student/profile` | 返回本人姓名/学号/当前班（仅1个真实班级选项）、ACTIVE 家长姓名、偏好 `{eyeCare,notify,remindTime,difficulty}`、`goalSettings.minutes`、`unbound`、真实空 achievements/favorites（未建模） |
+| POST | `/v1/bff/student/profile` | 可改姓名(1–20)、eyeCare/notify 布尔、remindTime HH:mm、difficulty≤16、goalMinutes10–120；写 `mpe_student_pref` 并审计，审计只记接受字段。`klass` 与当前班不同→403（学生不能自行调班）；`phone` 非空→422（短信/学校身份验证未接入，不保存号码）；返回 `{ok,profile}` |
+| POST | `/v1/bff/student/unbind` | 立即将本人 ACTIVE 家长绑定（含 revoked_at 为将来时间的有效绑定）置 REVOKED/revoked_at=now，写审计，返回最新 profile；家长后续无法读取该生数据 |
+| GET | `/v1/bff/student/home` | 仅本人已选 PUBLISHED 课程的当前进度/已完成课时（统计全部已完成进度，不因课程完课而减少）、真实指标与 AI 学伴入口；无课表/任务/连续打卡数据时数组为空、0/说明，不复制演示数字；todayCourse 无进行中课程时为 null |
+| GET | `/v1/bff/student/courses` | 本校 PUBLISHED 课程真实列表、课时数、选课人数、本人是否已选与完成进度；空库返回空数组 |
+| GET | `/v1/bff/student/course-detail?id=` | 委托 `CurriculumQueryService.studentCourse` 读取本人可见 PUBLISHED 课程详情；缺失/不存在返回 `{empty:true,reason}`；未选课时状态为“未选课”且所有课时 locked，不声称可播放；已选课第一未完成课时为 playing、完成课时 done |
+| GET | `/v1/bff/student/classroom` | 当前学生最新 ACTIVE 选课的 PUBLISHED 课程第一课时，返回 courseId/lessonId/courseTitle/lessonNo/lessonTitle/duration、summary 来自真实 content_text、空 files/danmaku/replies（未接入）；返回本课时本人笔记与 noteUpdatedAt；无选课返回空壳 |
+| POST | `/v1/bff/student/classroom/notes` | `{courseId?,lessonId?,courseTitle,lessonNo,text}`：新前端传 lessonId，按 lessonId 且本人 ACTIVE enrollment+PUBLISHED 课程校验；旧客户端无 lessonId 才按标题+lessonNo 回退；text≤20000，upsert `mpe_student_lesson_note` 并审计，时间截断到微秒，返回 `{updatedAt}`；非本人课程/课时 404 |
+
+学生作业、练习、社区、消息、直播、成长、课表等页面与家长端全部 BFF 仍为后续批次；无来源内容不伪造。前端 Profile/Home/Courses/CourseDetail/Classroom 已切 `/v1/bff/student`，mock 前缀回退保留。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
