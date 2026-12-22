@@ -1,8 +1,24 @@
 import type { BarItem, ListRow, StatItem, TimelineItem } from '@/types'
+import { addDays, cnDate, isoDate, todayOffset } from '@/utils/date'
+import { mockDbGet, mockDbSet } from '@/api/mockDb'
+import { ApiException, ERR } from '@/api/client'
+import { mergeChildProfile, readChildProfileOverrides } from '@/views/parent/parentLocal'
+import { educationArticles, educationChips as EDUCATION_CHIPS, educationHero } from '@/views/parent/educationContent'
 
-// 家长端演示数据（全部为示例数据，不含真实学生信息）
+// 家长端基础数据（不含真实学生信息）
 // 数据按「当前孩子」分桶：c1 = 马小薯（七年级 2 班）/ c2 = 马小小（四年级 1 班）
 // 切换孩子（顶栏胶囊 / 课表页 chips / 孩子管理页）后，各屏数据随之变化
+
+// 日期一律按「当天」推算，避免写死的日期过期；模块加载时取一次基准
+const TODAY = new Date()
+function cnOffset(n: number): string { return cnDate(addDays(TODAY, n)) }
+function monthOffset(n: number): string { return todayOffset(n).slice(0, 7) }
+function dateTimeLabel(d: Date): string {
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return isoDate(d) + ' ' + hh + ':' + mm
+}
+function nowLabel(): string { return dateTimeLabel(new Date()) }
 
 export interface ParentChild {
   id: string
@@ -55,46 +71,106 @@ export const parentChildren: ParentChild[] = [
   { id: 'c2', name: '马小小', klass: '四年级 1 班', studentNo: '20290915', school: '马铃薯小学', avatar: '小' }
 ]
 
+function isConfirmedChild(id: string): boolean {
+  return parentChildren.some(function (c) { return c.id === id })
+}
+
+// 只接受已确认孩子 id（parentChildren 内），未知或缺失一律返回空串，绝不回退到其他孩子
 export function childOf(params: Record<string, unknown> | undefined): string {
-  const id = params && typeof params.childId === 'string' ? params.childId : 'c1'
-  return parentChildren.some(function (c) { return c.id === id }) ? id : 'c1'
+  const id = params && typeof params.childId === 'string' ? params.childId : ''
+  return isConfirmedChild(id) ? id : ''
 }
 
 function childName(id: string): string {
   const c = parentChildren.find(function (x) { return x.id === id })
-  return c ? c.name : '马小薯'
+  if (!c) return ''
+  const override = readChildProfileOverrides()[id]
+  return override && typeof override.name === 'string' && override.name.trim() ? override.name.trim() : c.name
 }
 
-// ---------------------------------------------------------------- 可变演示状态
-// 请假记录 / 学习时间与权限 / 订单：写操作（apiPost）后落在这些内存状态里，
-// 再次进入屏或切换孩子时能读到最新值（演示用，不落盘）
+// ---------------------------------------------------------------- 可变业务状态
+// 请假记录 / 学习时间与权限 / 订单 / 消息 / 会议回复 / 咨询预约等写操作，
+// 统一持久化到 mockDb（键前缀 parent.*），刷新页面后仍可恢复。
+const DB_KEYS = {
+  leave: 'parent.leaveRecords',
+  settings: 'parent.settings',
+  orders: 'parent.orders',
+  invoices: 'parent.invoices',
+  messages: 'parent.messages',
+  meetings: 'parent.meetings',
+  counsel: 'parent.counsel',
+  notify: 'parent.notifySettings',
+  pending: 'parent.pendingChildren',
+  codes: 'parent.codeIssued'
+} as const
 
-export const parentStore = {
-  leaveRecords: [] as LeaveRecord[],
-  settings: {
-    c1: { maxHours: 2.5, nightOff: true, community: true, gameLimit: true, studyWindow: '06:30 – 21:30', nightWindow: '21:30 – 次日 06:30' },
-    c2: { maxHours: 1.5, nightOff: true, community: false, gameLimit: true, studyWindow: '07:00 – 20:30', nightWindow: '20:30 – 次日 07:00' }
-  } as Record<string, ChildSettings>,
-  orders: {
-    c1: [
-      { id: 'o1', title: '2026 秋季课后托管与拓展服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥380.00', payTime: '—', status: 'unpaid' },
-      { id: 'o2', title: '初中数学思维训练课程包', serviceType: '课程包', serviceKey: 'course', amount: '¥1280.00', payTime: '2026-09-05', status: 'paid' },
-      { id: 'o3', title: '2026 秋季午餐订餐服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥600.00', payTime: '2026-09-01', status: 'paid' }
-    ],
-    c2: [
-      { id: 'o1', title: '2026 秋季课后托管服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥260.00', payTime: '—', status: 'unpaid' },
-      { id: 'o2', title: '小学数学思维启蒙课程包', serviceType: '课程包', serviceKey: 'course', amount: '¥880.00', payTime: '2026-09-10', status: 'paid' },
-      { id: 'o3', title: '2026 秋季午餐订餐服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥480.00', payTime: '2026-09-01', status: 'paid' }
-    ]
-  } as Record<string, FeeOrder[]>,
-  invoices: {
-    c1: [
-      { id: 'i1', title: '初中数学思维训练课程包', amount: '¥1280.00', date: '2026-09-05' },
-      { id: 'i2', title: '2026 秋季午餐订餐服务', amount: '¥600.00', date: '2026-09-01' },
-      { id: 'i3', title: '2026 春季午餐订餐服务', amount: '¥600.00', date: '2026-03-01' }
-    ],
-    c2: [] as FeeInvoice[]
-  } as Record<string, FeeInvoice[]>
+const DEFAULT_SETTINGS: Record<string, ChildSettings> = {
+  c1: { maxHours: 2.5, nightOff: true, community: true, gameLimit: true, studyWindow: '06:30 – 21:30', nightWindow: '21:30 – 次日 06:30' },
+  c2: { maxHours: 1.5, nightOff: true, community: false, gameLimit: true, studyWindow: '07:00 – 20:30', nightWindow: '20:30 – 次日 07:00' }
+}
+const DEFAULT_ORDERS: Record<string, FeeOrder[]> = {
+  c1: [
+    { id: 'o1', title: '2026 秋季课后托管与拓展服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥380.00', payTime: '—', status: 'unpaid' },
+    { id: 'o2', title: '初中数学思维训练课程包', serviceType: '课程包', serviceKey: 'course', amount: '¥1280.00', payTime: todayOffset(-30), status: 'paid' },
+    { id: 'o3', title: '2026 秋季午餐订餐服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥600.00', payTime: todayOffset(-34), status: 'paid' }
+  ],
+  c2: [
+    { id: 'o1', title: '2026 秋季课后托管服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥260.00', payTime: '—', status: 'unpaid' },
+    { id: 'o2', title: '小学数学思维启蒙课程包', serviceType: '课程包', serviceKey: 'course', amount: '¥880.00', payTime: todayOffset(-25), status: 'paid' },
+    { id: 'o3', title: '2026 秋季午餐订餐服务', serviceType: '校园服务', serviceKey: 'service', amount: '¥480.00', payTime: todayOffset(-34), status: 'paid' }
+  ]
+}
+const DEFAULT_INVOICES: Record<string, FeeInvoice[]> = {
+  c1: [
+    { id: 'i1', title: '初中数学思维训练课程包', amount: '¥1280.00', date: todayOffset(-30) },
+    { id: 'i2', title: '2026 秋季午餐订餐服务', amount: '¥600.00', date: todayOffset(-34) },
+    { id: 'i3', title: '2026 春季午餐订餐服务', amount: '¥600.00', date: todayOffset(-180) }
+  ],
+  c2: []
+}
+
+function cloneValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+function emptyChildIdError(): ApiException {
+  return new ApiException(ERR.PARAM, 'MPE-01-001', 'parent-param', '请先选择已确认的孩子，再执行操作。')
+}
+function paramError(message: string): ApiException {
+  return new ApiException(ERR.PARAM, message, 'parent-param', message)
+}
+function businessError(code: string, message: string): ApiException {
+  return new ApiException(code, message, 'parent-business', message)
+}
+
+function loadSettings(): Record<string, ChildSettings> {
+  const saved = mockDbGet<Record<string, Partial<ChildSettings>>>(DB_KEYS.settings, {})
+  const out: Record<string, ChildSettings> = {}
+  for (const id of Object.keys(DEFAULT_SETTINGS)) {
+    out[id] = { ...DEFAULT_SETTINGS[id], ...(saved && typeof saved[id] === 'object' && saved[id] ? saved[id] : {}) }
+  }
+  return out
+}
+function loadOrders(): Record<string, FeeOrder[]> {
+  const saved = mockDbGet<Record<string, FeeOrder[]> | null>(DB_KEYS.orders, null)
+  if (saved && typeof saved === 'object' && Array.isArray(saved.c1) && Array.isArray(saved.c2)) return saved
+  return cloneValue(DEFAULT_ORDERS)
+}
+function loadInvoices(): Record<string, FeeInvoice[]> {
+  const saved = mockDbGet<Record<string, FeeInvoice[]> | null>(DB_KEYS.invoices, null)
+  if (saved && typeof saved === 'object' && Array.isArray(saved.c1) && Array.isArray(saved.c2)) return saved
+  return cloneValue(DEFAULT_INVOICES)
+}
+function loadLeaveRecords(): LeaveRecord[] {
+  const saved = mockDbGet<LeaveRecord[]>(DB_KEYS.leave, [])
+  return Array.isArray(saved) ? saved : []
+}
+function loadPendingChildren(): Array<ParentChild & { status: 'pending'; source?: string; createdAt?: string }> {
+  const saved = mockDbGet<any[]>(DB_KEYS.pending, [])
+  return Array.isArray(saved) ? saved : []
+}
+function loadIssuedCodes(): Record<string, { code?: string; expiresAt?: number }> {
+  const saved = mockDbGet<Record<string, { code?: string; expiresAt?: number }>>(DB_KEYS.codes, {})
+  return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
 }
 
 // ---------------------------------------------------------------- G-01 家长首页
@@ -125,7 +201,7 @@ const home = {
     },
     todos: [
       { id: 't1', label: '缴费：2026 秋季课后托管与拓展服务 ¥380.00', tag: { text: '待缴费', tone: 'warn' }, route: '/parent/fees' },
-      { id: 't2', label: '家长会：12 月 17 日 16:30 确认是否参加', tag: { text: '待确认', tone: 'info' }, route: '/parent/messages' },
+      { id: 't2', label: '家长会：' + cnOffset(5) + ' 16:30 确认是否参加', tag: { text: '待确认', tone: 'info' }, route: '/parent/messages' },
       { id: 't3', label: '数学错题订正 3 道', tag: { text: '待订正', tone: 'outline' }, route: '/parent/report' }
     ],
     quickEntries: [
@@ -161,7 +237,7 @@ const home = {
     },
     todos: [
       { id: 't1', label: '缴费：2026 秋季课后托管服务 ¥260.00', tag: { text: '待缴费', tone: 'warn' }, route: '/parent/fees' },
-      { id: 't2', label: '家长会：12 月 18 日 15:30 确认是否参加', tag: { text: '待确认', tone: 'info' }, route: '/parent/messages' }
+      { id: 't2', label: '家长会：' + cnOffset(6) + ' 15:30 确认是否参加', tag: { text: '待确认', tone: 'info' }, route: '/parent/messages' }
     ],
     quickEntries: [
       { key: 'leave', label: '请假申请', icon: 'calendar', kind: 'dialog' },
@@ -210,9 +286,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '本周数学与科学状态很好，语文阅读理解还可以多练两篇；周末可以和孩子一起订正错题。',
       adviceFallback: '本周各科成绩已汇总，语文相对薄弱，建议继续巩固阅读理解。智能建议暂时不可用。',
       exams: [
-        { id: 'e1', name: '数学 · 第三单元随堂测', date: '2026-12-08', score: '92 分', avg: '86 分', comment: '计算准确，步骤完整' },
-        { id: 'e2', name: '英语 · Unit 5 词汇小测', date: '2026-12-05', score: '91 分', avg: '84 分', comment: '词汇掌握扎实' },
-        { id: 'e3', name: '语文 · 古诗鉴赏小测', date: '2026-12-03', score: '87 分', avg: '81 分', comment: '意象理解有进步' }
+        { id: 'e1', name: '数学 · 第三单元随堂测', date: todayOffset(-2), score: '92 分', avg: '86 分', comment: '计算准确，步骤完整' },
+        { id: 'e2', name: '英语 · Unit 5 词汇小测', date: todayOffset(-5), score: '91 分', avg: '84 分', comment: '词汇掌握扎实' },
+        { id: 'e3', name: '语文 · 古诗鉴赏小测', date: todayOffset(-7), score: '87 分', avg: '81 分', comment: '意象理解有进步' }
       ]
     },
     month: {
@@ -240,9 +316,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '本月整体稳中有升，科学探究能力进步明显；语文基础字词可以每天听写 5 个。',
       adviceFallback: '本月各科成绩已汇总，整体稳中有升。智能建议暂时不可用，可先查看下方测评详情。',
       exams: [
-        { id: 'e1', name: '数学 · 11 月阶段测评', date: '2026-11-28', score: '95 分', avg: '88 分', comment: '思维活跃，解题思路清晰' },
-        { id: 'e2', name: '科学 · 光与热测评', date: '2026-11-25', score: '92 分', avg: '85 分', comment: '课堂互动积极，实验报告优秀' },
-        { id: 'e3', name: '语文 · 期中综合测评', date: '2026-11-15', score: '88 分', avg: '82 分', comment: '阅读理解有进步，基础需巩固' }
+        { id: 'e1', name: '数学 · 阶段测评', date: todayOffset(-30), score: '95 分', avg: '88 分', comment: '思维活跃，解题思路清晰' },
+        { id: 'e2', name: '科学 · 光与热测评', date: todayOffset(-33), score: '92 分', avg: '85 分', comment: '课堂互动积极，实验报告优秀' },
+        { id: 'e3', name: '语文 · 阶段综合测评', date: todayOffset(-44), score: '88 分', avg: '82 分', comment: '阅读理解有进步，基础需巩固' }
       ]
     },
     term: {
@@ -270,9 +346,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '小薯在数学和编程上表现优异，科学的探究能力也有提升。建议多关注语文阅读理解的巩固，继续保持好习惯哦！',
       adviceFallback: '本学期各科成绩已汇总，数学与科学表现突出，语文阅读理解仍需巩固。智能建议暂时不可用。',
       exams: [
-        { id: 'e1', name: '数学 · 第三单元测评', date: '2026-11-28', score: '95 分', avg: '88 分', comment: '思维活跃，解题思路清晰' },
-        { id: 'e2', name: '科学 · 光与热测评', date: '2026-11-25', score: '92 分', avg: '85 分', comment: '课堂互动积极，实验报告优秀' },
-        { id: 'e3', name: '语文 · 期中综合测评', date: '2026-11-15', score: '88 分', avg: '82 分', comment: '阅读理解有进步，基础需巩固' }
+        { id: 'e1', name: '数学 · 第三单元测评', date: todayOffset(-30), score: '95 分', avg: '88 分', comment: '思维活跃，解题思路清晰' },
+        { id: 'e2', name: '科学 · 光与热测评', date: todayOffset(-33), score: '92 分', avg: '85 分', comment: '课堂互动积极，实验报告优秀' },
+        { id: 'e3', name: '语文 · 阶段综合测评', date: todayOffset(-44), score: '88 分', avg: '82 分', comment: '阅读理解有进步，基础需巩固' }
       ]
     }
   },
@@ -302,9 +378,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '本周朗读和书写都很认真，英语字母发音可以多听多跟读。',
       adviceFallback: '本周各科成绩已汇总，英语相对薄弱，建议多听多跟读。智能建议暂时不可用。',
       exams: [
-        { id: 'e1', name: '语文 · 第四单元随堂测', date: '2026-12-08', score: '94 分', avg: '89 分', comment: '朗读流利，书写工整' },
-        { id: 'e2', name: '数学 · 两位数乘法小测', date: '2026-12-05', score: '92 分', avg: '87 分', comment: '计算速度快' },
-        { id: 'e3', name: '英语 · 字母与发音小测', date: '2026-12-03', score: '90 分', avg: '85 分', comment: '发音有进步' }
+        { id: 'e1', name: '语文 · 第四单元随堂测', date: todayOffset(-2), score: '94 分', avg: '89 分', comment: '朗读流利，书写工整' },
+        { id: 'e2', name: '数学 · 两位数乘法小测', date: todayOffset(-5), score: '92 分', avg: '87 分', comment: '计算速度快' },
+        { id: 'e3', name: '英语 · 字母与发音小测', date: todayOffset(-7), score: '90 分', avg: '85 分', comment: '发音有进步' }
       ]
     },
     month: {
@@ -332,9 +408,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '本月学习习惯稳定，课堂发言更积极了；英语可以每天坚持 10 分钟跟读。',
       adviceFallback: '本月各科成绩已汇总，学习习惯稳定。智能建议暂时不可用，可先查看下方测评详情。',
       exams: [
-        { id: 'e1', name: '语文 · 11 月阶段测评', date: '2026-11-27', score: '93 分', avg: '88 分', comment: '阅读理解到位' },
-        { id: 'e2', name: '数学 · 11 月阶段测评', date: '2026-11-24', score: '91 分', avg: '86 分', comment: '应用题还需多练' },
-        { id: 'e3', name: '科学 · 观察与记录测评', date: '2026-11-16', score: '94 分', avg: '89 分', comment: '记录完整、条理清楚' }
+        { id: 'e1', name: '语文 · 阶段测评', date: todayOffset(-31), score: '93 分', avg: '88 分', comment: '阅读理解到位' },
+        { id: 'e2', name: '数学 · 阶段测评', date: todayOffset(-34), score: '91 分', avg: '86 分', comment: '应用题还需多练' },
+        { id: 'e3', name: '科学 · 观察与记录测评', date: todayOffset(-43), score: '94 分', avg: '89 分', comment: '记录完整、条理清楚' }
       ]
     },
     term: {
@@ -362,9 +438,9 @@ const report: Record<string, Record<string, ReportRange>> = {
       advice: '小小本学期进步明显，朗读与书写习惯都已养成；建议继续鼓励孩子多表达，数学应用题可以多读两遍题。',
       adviceFallback: '本学期各科成绩已汇总，整体进步明显。智能建议暂时不可用，可先查看下方测评详情。',
       exams: [
-        { id: 'e1', name: '语文 · 期中综合测评', date: '2026-11-27', score: '94 分', avg: '88 分', comment: '阅读理解到位，书写工整' },
-        { id: 'e2', name: '数学 · 期中综合测评', date: '2026-11-24', score: '92 分', avg: '86 分', comment: '计算准确，应用题有进步' },
-        { id: 'e3', name: '英语 · 期中综合测评', date: '2026-11-18', score: '89 分', avg: '84 分', comment: '听力进步明显' }
+        { id: 'e1', name: '语文 · 阶段综合测评', date: todayOffset(-31), score: '94 分', avg: '88 分', comment: '阅读理解到位，书写工整' },
+        { id: 'e2', name: '数学 · 阶段综合测评', date: todayOffset(-34), score: '92 分', avg: '86 分', comment: '计算准确，应用题有进步' },
+        { id: 'e3', name: '英语 · 阶段综合测评', date: todayOffset(-43), score: '89 分', avg: '84 分', comment: '听力进步明显' }
       ]
     }
   }
@@ -483,15 +559,15 @@ const portfolio = {
     records: [
       {
         id: 'r1', category: 'award', catLabel: '荣誉获奖', icon: 'trophy',
-        art: { subject: 'math' as const, label: '奖状位 · 数学思维竞赛二等奖' },
+        art: { subject: 'math' as const, label: '数学思维竞赛二等奖' },
         title: '数学思维竞赛二等奖', tag: { text: '优秀', tone: 'ok' as const },
-        date: '2026-07-21', meta: '校级学科竞赛'
+        date: todayOffset(-155), meta: '校级学科竞赛'
       },
       {
         id: 'r2', category: 'work', catLabel: '优秀作品', icon: 'pen',
-        art: { subject: 'chinese' as const, label: '作品位 · 作文《秋日的校园》手稿' },
+        art: { subject: 'chinese' as const, label: '作文《秋日的校园》手稿' },
         title: '作文《秋日的校园》', tag: { text: '语文', tone: 'outline' as const },
-        date: '2026-10', meta: '已入选班级优秀作品集'
+        date: monthOffset(-64), meta: '已入选班级优秀作品集'
       },
       {
         id: 'r3', category: 'word', catLabel: '教师寄语', icon: 'message',
@@ -501,10 +577,10 @@ const portfolio = {
       },
       {
         id: 'r4', category: 'practice', catLabel: '实践活动', icon: 'sprout',
-        art: { subject: 'geo' as const, label: '实践照片位 1' },
-        art2: { subject: 'science' as const, label: '实践照片位 2' },
+        art: { subject: 'geo' as const, label: '环保志愿服务记录 1' },
+        art2: { subject: 'science' as const, label: '环保志愿服务记录 2' },
         title: '环保志愿服务活动', tag: { text: '课外实践', tone: 'info' as const },
-        date: '2026-07-18', meta: '社区环保志愿服务'
+        date: todayOffset(-158), meta: '社区环保志愿服务'
       }
     ]
   },
@@ -520,28 +596,28 @@ const portfolio = {
     records: [
       {
         id: 'r1', category: 'award', catLabel: '荣誉获奖', icon: 'trophy',
-        art: { subject: 'art' as const, label: '奖状位 · 校园绘画展一等奖' },
+        art: { subject: 'art' as const, label: '校园绘画展一等奖' },
         title: '校园绘画展一等奖', tag: { text: '优秀', tone: 'ok' as const },
-        date: '2026-06-12', meta: '校级艺术活动'
+        date: todayOffset(-193), meta: '校级艺术活动'
       },
       {
         id: 'r2', category: 'award', catLabel: '荣誉获奖', icon: 'medal',
-        art: { subject: 'english' as const, label: '奖状位 · 英语朗读比赛优秀奖' },
+        art: { subject: 'english' as const, label: '英语朗读比赛优秀奖' },
         title: '英语朗读比赛优秀奖', tag: { text: '优秀', tone: 'ok' as const },
-        date: '2026-09-30', meta: '校级学科活动'
+        date: todayOffset(-83), meta: '校级学科活动'
       },
       {
         id: 'r3', category: 'work', catLabel: '优秀作品', icon: 'pen',
-        art: { subject: 'art' as const, label: '作品位 · 手工《秋天的树》' },
+        art: { subject: 'art' as const, label: '手工《秋天的树》' },
         title: '手工《秋天的树》', tag: { text: '美术', tone: 'outline' as const },
-        date: '2026-10', meta: '已入选班级优秀作品集'
+        date: monthOffset(-60), meta: '已入选班级优秀作品集'
       },
       {
         id: 'r4', category: 'practice', catLabel: '实践活动', icon: 'sprout',
-        art: { subject: 'science' as const, label: '实践照片位 1' },
-        art2: { subject: 'geo' as const, label: '实践照片位 2' },
+        art: { subject: 'science' as const, label: '植物观察记录 1' },
+        art2: { subject: 'geo' as const, label: '植物观察记录 2' },
         title: '植物观察记录活动', tag: { text: '课外实践', tone: 'info' as const },
-        date: '2026-07-16', meta: '校园植物园观察'
+        date: todayOffset(-160), meta: '校园植物园观察'
       }
     ]
   }
@@ -552,11 +628,18 @@ interface ChatMessage {
   id: string
   from: 'them' | 'me'
   text?: string
+  attachments?: ChatAttachment[]
   card?: {
     title: string
     rows: { label: string; value: string; num?: boolean }[]
     actions: { key: 'join' | 'leave'; label: string }[]
   }
+}
+interface ChatAttachment {
+  name: string
+  size: number
+  kind: 'image' | 'file'
+  dataUrl?: string
 }
 
 const messages = {
@@ -573,7 +656,7 @@ const messages = {
             card: {
               title: '【家长会通知】七年级第二学期期中家长会',
               rows: [
-                { label: '日期', value: '2026-12-17 16:30', num: true },
+                { label: '日期', value: todayOffset(5) + ' 16:30', num: true },
                 { label: '地点', value: '学校阶梯教室' }
               ],
               actions: [
@@ -626,7 +709,7 @@ const messages = {
             card: {
               title: '【家长会通知】四年级第一学期期末家长会',
               rows: [
-                { label: '日期', value: '2026-12-18 15:30', num: true },
+                { label: '日期', value: todayOffset(6) + ' 15:30', num: true },
                 { label: '地点', value: '学校报告厅' }
               ],
               actions: [
@@ -677,14 +760,14 @@ export const feeChips = [
 
 const feeServices = {
   c1: [
-    { id: 's1', title: '午餐订餐', icon: 'utensils', art: { subject: 'default' as const, label: '本周菜谱位' }, desc: '按日订餐 · 下周菜谱已更新', action: '去订餐' },
-    { id: 's2', title: '校车接送', icon: 'truck', art: { subject: 'geo' as const, label: '校车线路位' }, desc: '每日定点接送 · 当前线路 3', action: '去预约' },
-    { id: 's3', title: '研学报名', icon: 'compass', art: { subject: 'science' as const, label: '研学活动位' }, desc: '12 月主题：科技馆探索之旅', action: '去报名' }
+    { id: 's1', title: '午餐订餐', icon: 'utensils', art: { subject: 'default' as const, label: '每周营养菜谱' }, desc: '按日订餐 · 下周菜谱已更新', action: '去订餐' },
+    { id: 's2', title: '校车接送', icon: 'truck', art: { subject: 'geo' as const, label: '校车接送线路' }, desc: '每日定点接送 · 当前线路 3', action: '去预约' },
+    { id: 's3', title: '研学报名', icon: 'compass', art: { subject: 'science' as const, label: '研学实践活动' }, desc: '本期主题：科技馆探索之旅', action: '去报名' }
   ],
   c2: [
-    { id: 's1', title: '午餐订餐', icon: 'utensils', art: { subject: 'default' as const, label: '本周菜谱位' }, desc: '按日订餐 · 下周菜谱已更新', action: '去订餐' },
-    { id: 's2', title: '校车接送', icon: 'truck', art: { subject: 'geo' as const, label: '校车线路位' }, desc: '每日定点接送 · 当前线路 1', action: '去预约' },
-    { id: 's3', title: '研学报名', icon: 'compass', art: { subject: 'history' as const, label: '研学活动位' }, desc: '12 月主题：博物馆奇妙日', action: '去报名' }
+    { id: 's1', title: '午餐订餐', icon: 'utensils', art: { subject: 'default' as const, label: '每周营养菜谱' }, desc: '按日订餐 · 下周菜谱已更新', action: '去订餐' },
+    { id: 's2', title: '校车接送', icon: 'truck', art: { subject: 'geo' as const, label: '校车接送线路' }, desc: '每日定点接送 · 当前线路 1', action: '去预约' },
+    { id: 's3', title: '研学报名', icon: 'compass', art: { subject: 'history' as const, label: '研学实践活动' }, desc: '本期主题：博物馆奇妙日', action: '去报名' }
   ]
 }
 
@@ -740,7 +823,7 @@ const health = {
       actionLabel: '预约心理老师'
     },
     counselTimes: ['本周三 16:30 – 17:00', '本周五 16:30 – 17:00', '下周一 16:30 – 17:00'],
-    counselHint: '预约内容仅心理老师可见，平台将严格保护孩子隐私。'
+    counselHint: '预约记录保存在本机，可在本页查看预约信息。'
   },
   c2: {
     stats: [
@@ -787,7 +870,7 @@ const health = {
       actionLabel: '预约心理老师'
     },
     counselTimes: ['本周四 16:00 – 16:30', '本周五 16:00 – 16:30', '下周二 16:00 – 16:30'],
-    counselHint: '预约内容仅心理老师可见，平台将严格保护孩子隐私。'
+    counselHint: '预约记录保存在本机，可在本页查看预约信息。'
   }
 }
 
@@ -839,33 +922,11 @@ const safety = {
 }
 
 // ---------------------------------------------------------------- G-09 家庭教育
-export const educationChips = [
-  { key: 'all', label: '全部专栏' },
-  { key: 'psychology', label: '青春期心理' },
-  { key: 'habit', label: '学习习惯' },
-  { key: 'communicate', label: '亲子沟通' },
-  { key: 'plan', label: '升学规划' }
-]
+export const educationChips = EDUCATION_CHIPS
 
 const education = {
-  hero: {
-    tag: '名师直播课堂',
-    title: '名师家长课堂：如何培养初中生自主学习力',
-    sub: '每周三更新 · 共 12 期 · 特邀一线名师与家庭教育专家',
-    actionLabel: '立即观看',
-    art: { subject: 'default' as const, label: '课程插画位 · 亲子学习场景' }
-  },
-  articles: [
-    { id: 'a1', category: 'habit', tag: { text: '热门', tone: 'warn' as const }, views: '3.2 万', title: '告别写作业拖延症的 3 个方法', sub: '启动难、易分心？三个今晚就能用上的小工具', cover: 'default' as const, coverLabel: '文章封面位 · 书桌与闹钟' },
-    { id: 'a2', category: 'psychology', tag: { text: '新课', tone: 'info' as const }, views: '1.5 万', title: '青春期孩子不愿沟通怎么办', sub: '先倾听后表达，三步打开孩子的话匣子', cover: 'art' as const, coverLabel: '文章封面位 · 沙发亲子对谈' },
-    { id: 'a3', category: 'communicate', tag: { text: '育儿指南', tone: 'outline' as const }, views: '1.5 万', title: '高效亲子阅读书单推荐', sub: '分龄书单与每周共读计划，陪读不焦虑', cover: 'chinese' as const, coverLabel: '文章封面位 · 亲子共读' },
-    { id: 'a4', category: 'psychology', tag: { text: '育儿指南', tone: 'outline' as const }, views: '1.2 万', title: '期中考试后的情绪疏导', sub: '先接住情绪，再和孩子一起复盘试卷', cover: 'history' as const, coverLabel: '文章封面位 · 灯下谈心' },
-    { id: 'a5', category: 'habit', tag: { text: '育儿指南', tone: 'outline' as const }, views: '2.1 万', title: '番茄钟法：让孩子专注 25 分钟', sub: '把大任务拆成小番茄，专注力慢慢练出来', cover: 'science' as const, coverLabel: '文章封面位 · 番茄钟' },
-    { id: 'a6', category: 'plan', tag: { text: '新课', tone: 'info' as const }, views: '1.8 万', title: '初中三年时间规划表', sub: '从七年级开始排好节奏，升学不慌张', cover: 'geo' as const, coverLabel: '文章封面位 · 规划表' },
-    { id: 'a7', category: 'communicate', tag: { text: '热门', tone: 'warn' as const }, views: '2.6 万', title: '每天 15 分钟亲子对话', sub: '不追问成绩，先聊今天发生的事', cover: 'english' as const, coverLabel: '文章封面位 · 餐桌对话' },
-    { id: 'a8', category: 'plan', tag: { text: '育儿指南', tone: 'outline' as const }, views: '1.1 万', title: '期末复习计划怎么排', sub: '三轮复习法，帮孩子把书读薄', cover: 'math' as const, coverLabel: '文章封面位 · 复习计划' },
-    { id: 'a11', category: 'communicate', tag: { text: '育儿指南', tone: 'outline' as const }, views: '0.9 万', title: '家庭会议怎么开', sub: '每周一次 20 分钟，让孩子学会表达与协商', cover: 'default' as const, coverLabel: '文章封面位 · 家庭会议' }
-  ],
+  hero: educationHero,
+  articles: educationArticles,
   pageSize: 4
 }
 
@@ -879,9 +940,101 @@ const guardians = [
 const bindHint = '同一账号最多绑定 3 名子女；绑定后需学校或对方家长确认。'
 
 // ---------------------------------------------------------------- 视图组装（接口返回体）
+// 空态负载契约：childId 无效/为空时返回 empty: true、reason: "child-not-found"、childId: ""，
+// 字段结构保持稳定且不包含任何孩子数据；绝不回退到 c1。
+const EMPTY_REASON = 'child-not-found' as const
+const EMPTY_SLIDER = { min: 1, max: 4, step: 0.5 }
+const EMPTY_SETTINGS: ChildSettings = { maxHours: 0, nightOff: false, community: false, gameLimit: false, studyWindow: '', nightWindow: '' }
+const ALLOWED_LEAVE_TYPES = ['病假', '事假', '其他']
+const ALLOWED_PAY_METHODS = ['wechat', 'alipay']
+const ALLOWED_MEETING_ACTIONS = ['join', 'leave']
+const NOTIFY_KEYS = ['notice', 'report', 'fee', 'marketing']
+const PENDING_STATUS = 'pending' as const
+const CODE_TTL_SECONDS = 300
+const MAX_REASON_LENGTH = 200
+const MAX_MESSAGE_LENGTH = 500
+
+function emptyPayload<T extends Record<string, unknown>>(shape: T): T & { childId: ''; childName: ''; empty: true; reason: typeof EMPTY_REASON } {
+  return { ...shape, childId: '', childName: '', empty: true, reason: EMPTY_REASON }
+}
+
+function loadMessageLog(): Record<string, Record<string, ChatMessage[]>> {
+  const saved = mockDbGet<Record<string, Record<string, ChatMessage[]>>>(DB_KEYS.messages, {})
+  return saved && typeof saved === 'object' ? saved : {}
+}
+function loadMeetings(): Record<string, Record<string, 'join' | 'leave'>> {
+  const saved = mockDbGet<Record<string, Record<string, 'join' | 'leave'>>>(DB_KEYS.meetings, {})
+  return saved && typeof saved === 'object' ? saved : {}
+}
+interface CounselBooking {
+  id: string
+  childId: string
+  time: string
+  note: string
+  status: string
+  createdAt: string
+}
+function loadCounsel(): Record<string, CounselBooking[]> {
+  const saved = mockDbGet<Record<string, CounselBooking[]>>(DB_KEYS.counsel, {})
+  return saved && typeof saved === 'object' ? saved : {}
+}
+function loadNotify(): Record<string, boolean> {
+  const saved = mockDbGet<Record<string, boolean>>(DB_KEYS.notify, {})
+  return saved && typeof saved === 'object' ? saved : {}
+}
+function pushId(prefix: string): string {
+  return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+}
+const MAX_ATTACHMENTS = 3
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+const MAX_INLINE_IMAGE_CHARS = 500 * 1024
+function normalizeAttachments(raw: unknown): ChatAttachment[] {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw)) throw paramError('附件格式无效，请重新选择文件')
+  if (raw.length > MAX_ATTACHMENTS) throw paramError('一次最多发送 ' + MAX_ATTACHMENTS + ' 个附件')
+  const out: ChatAttachment[] = []
+  raw.forEach(function (item) {
+    if (!item || typeof item !== 'object') return
+    const r = item as Record<string, unknown>
+    const name = typeof r.name === 'string' ? r.name.trim().slice(0, 120) : ''
+    if (!name) throw paramError('附件缺少文件名')
+    const size = typeof r.size === 'number' && Number.isFinite(r.size) && r.size >= 0 ? Math.round(r.size) : 0
+    if (size > MAX_ATTACHMENT_BYTES) throw paramError('单个附件不能超过 5MB')
+    const kind: 'image' | 'file' = r.kind === 'image' ? 'image' : 'file'
+    const att: ChatAttachment = { name: name, size: size, kind: kind }
+    if (kind === 'image' && typeof r.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(r.dataUrl) && r.dataUrl.length <= MAX_INLINE_IMAGE_CHARS) {
+      att.dataUrl = r.dataUrl
+    }
+    out.push(att)
+  })
+  return out
+}
+function randomSixDigitCode(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const arr = new Uint32Array(1)
+      crypto.getRandomValues(arr)
+      return String(100000 + (arr[0] % 900000))
+    }
+  } catch (e) { /* 回退到 Math.random */ }
+  return String(100000 + Math.floor(Math.random() * 900000))
+}
+
 export const parentView = {
   home: function (childId: string) {
-    const d = home[childId as 'c1' | 'c2'] || home.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        stats: [] as StatItem[],
+        todayTimeline: [] as TimelineItem[],
+        homeworkFeed: [] as ListRow[],
+        aiBrief: { text: '', fallback: '', actionLabel: '', route: '/parent/report' },
+        todos: [] as Array<{ id: string; label: string; tag?: { text: string; tone: string }; route?: string }>,
+        quickEntries: [] as Array<{ key: string; label: string; icon: string; kind: string; route?: string }>,
+        leaveTypes: [] as string[],
+        leaveRecords: [] as LeaveRecord[]
+      })
+    }
+    const d = home[childId as 'c1' | 'c2']
     return {
       childId: childId,
       childName: childName(childId),
@@ -892,12 +1045,25 @@ export const parentView = {
       todos: d.todos,
       quickEntries: d.quickEntries,
       leaveTypes: d.leaveTypes,
-      leaveRecords: parentStore.leaveRecords.filter(function (r) { return r.childId === childId })
+      leaveRecords: loadLeaveRecords().filter(function (r) { return r.childId === childId })
     }
   },
 
   report: function (childId: string, range: string) {
-    const byChild = report[childId] || report.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        range: 'term',
+        ranges: reportRanges,
+        stats: [] as StatItem[],
+        fullMark: '',
+        bars: [] as BarItem[],
+        radar: [] as { label: string; value: number }[],
+        advice: '',
+        adviceFallback: '',
+        exams: [] as { id: string; name: string; date: string; score: string; avg: string; comment: string }[]
+      })
+    }
+    const byChild = report[childId]
     const r = byChild[range] || byChild.term
     return {
       childId: childId,
@@ -915,7 +1081,17 @@ export const parentView = {
   },
 
   schedule: function (childId: string) {
-    const d = schedule[childId as 'c1' | 'c2'] || schedule.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        stats: [] as StatItem[],
+        days: [] as string[],
+        timetable: [] as TimetableRow[],
+        attendance: { tag: '', timeline: [] as TimelineItem[], summary: '' },
+        leaveTypes: [] as string[],
+        leaveRecords: [] as LeaveRecord[]
+      })
+    }
+    const d = schedule[childId as 'c1' | 'c2']
     return {
       childId: childId,
       childName: childName(childId),
@@ -924,12 +1100,20 @@ export const parentView = {
       timetable: d.timetable,
       attendance: d.attendance,
       leaveTypes: d.leaveTypes,
-      leaveRecords: parentStore.leaveRecords.filter(function (r) { return r.childId === childId })
+      leaveRecords: loadLeaveRecords().filter(function (r) { return r.childId === childId })
     }
   },
 
   portfolio: function (childId: string) {
-    const d = portfolio[childId as 'c1' | 'c2'] || portfolio.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        chips: portfolioChips,
+        overall: { label: '', stars: 0 },
+        evaluation: [] as Array<{ label: string; icon: string; stars: number }>,
+        records: [] as any[]
+      })
+    }
+    const d = portfolio[childId as 'c1' | 'c2']
     return {
       childId: childId,
       childName: childName(childId),
@@ -941,26 +1125,54 @@ export const parentView = {
   },
 
   messages: function (childId: string) {
-    const d = messages[childId as 'c1' | 'c2'] || messages.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        notice: { title: '', text: '' },
+        conversations: [] as any[],
+        dayLabel: '',
+        reply: '',
+        meetingStatus: {} as Record<string, string>
+      })
+    }
+    const d = messages[childId as 'c1' | 'c2']
+    const log = loadMessageLog()[childId] || {}
+    const meetings = loadMeetings()[childId] || {}
+    const conversations = d.conversations.map(function (c) {
+      return { ...c, messages: (c.messages || []).concat(log[c.id] || []) }
+    })
     return {
       childId: childId,
       childName: childName(childId),
       notice: d.notice,
-      conversations: d.conversations,
+      conversations: conversations,
       dayLabel: d.dayLabel,
-      reply: d.reply
+      reply: d.reply,
+      meetingStatus: meetings
     }
   },
 
   fees: function (childId: string, paid: boolean) {
-    const raw = parentStore.orders[childId] || parentStore.orders.c1
-    // 已缴清态：同一骨架只换数据分支，不改动演示状态本身
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        stats: [] as StatItem[],
+        chips: feeChips,
+        pending: null as null | { id: string; title: string; amount: string; deadline: string; school: string; serviceType: string },
+        orders: [] as FeeOrder[],
+        invoices: [] as FeeInvoice[],
+        services: [] as any[],
+        payMethods: payMethods
+      })
+    }
+    const rawOrders = loadOrders()[childId] || []
+    // 已缴清态：同一骨架只换数据分支，不改动持久化状态本身
     const orders = paid
-      ? raw.map(function (o) {
-          return o.status === 'paid' ? o : { id: o.id, title: o.title, serviceType: o.serviceType, serviceKey: o.serviceKey, amount: o.amount, payTime: '2026-12-09', status: 'paid' as const }
+      ? rawOrders.map(function (o) {
+          return o.status === 'paid'
+            ? o
+            : { id: o.id, title: o.title, serviceType: o.serviceType, serviceKey: o.serviceKey, amount: o.amount, payTime: todayOffset(0), status: 'paid' as const }
         })
-      : raw
-    const invoices = parentStore.invoices[childId] || []
+      : rawOrders
+    const invoices = loadInvoices()[childId] || []
     const unpaid = orders.filter(function (o) { return o.status === 'unpaid' })
     const first = unpaid[0]
     return {
@@ -976,19 +1188,30 @@ export const parentView = {
         id: first.id,
         title: first.title,
         amount: first.amount,
-        deadline: childId === 'c2' ? '2026-12-18' : '2026-12-15',
+        deadline: todayOffset(childId === 'c2' ? 6 : 3),
         school: childId === 'c2' ? '马铃薯小学' : '马铃薯中学',
         serviceType: first.serviceType
       } : null,
       orders: orders,
       invoices: invoices,
-      services: feeServices[childId as 'c1' | 'c2'] || feeServices.c1,
+      services: feeServices[childId as 'c1' | 'c2'],
       payMethods: payMethods
     }
   },
 
   health: function (childId: string) {
-    const d = health[childId as 'c1' | 'c2'] || health.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        stats: [] as StatItem[],
+        fitness: { tag: '', bars: [] as BarItem[], raw: [] as { label: string; value: string }[], passLine: '', note: '' },
+        screen: { donut: { value: 0, label: '', sub: '' }, tag: '', tip: '', weekAvg: '', weekBars: [] as BarItem[] },
+        mood: { tag: '', donut: { value: 0, label: '', sub: '' }, tips: [] as string[], actionLabel: '' },
+        counselTimes: [] as string[],
+        counselHint: '',
+        counselBookings: [] as CounselBooking[]
+      })
+    }
+    const d = health[childId as 'c1' | 'c2']
     return {
       childId: childId,
       childName: childName(childId),
@@ -997,12 +1220,23 @@ export const parentView = {
       screen: d.screen,
       mood: d.mood,
       counselTimes: d.counselTimes,
-      counselHint: d.counselHint
+      counselHint: d.counselHint,
+      counselBookings: loadCounsel()[childId] || []
     }
   },
 
   safety: function (childId: string) {
-    const d = safety[childId as 'c1' | 'c2'] || safety.c1
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        stats: [] as StatItem[],
+        usage: { total: '', rows: [] as Array<{ label: string; hours: string; pct: number }>, note: '' },
+        alertsTag: '',
+        alerts: [] as any[],
+        settings: { ...EMPTY_SETTINGS },
+        slider: { ...EMPTY_SLIDER }
+      })
+    }
+    const d = safety[childId as 'c1' | 'c2']
     return {
       childId: childId,
       childName: childName(childId),
@@ -1010,7 +1244,7 @@ export const parentView = {
       usage: d.usage,
       alertsTag: d.alertsTag,
       alerts: d.alerts,
-      settings: parentStore.settings[childId] || parentStore.settings.c1,
+      settings: loadSettings()[childId] || DEFAULT_SETTINGS[childId],
       slider: { min: 1, max: 4, step: 0.5 }
     }
   },
@@ -1025,10 +1259,22 @@ export const parentView = {
   },
 
   children: function (childId: string) {
+    if (!isConfirmedChild(childId)) {
+      return emptyPayload({
+        children: [] as ParentChild[],
+        pendingChildren: [] as any[],
+        settings: { ...EMPTY_SETTINGS },
+        slider: { ...EMPTY_SLIDER },
+        guardians: [] as any[],
+        bindHint: bindHint,
+        scopeNote: '设置仅对当前孩子生效，切换孩子后可分别管理。'
+      })
+    }
     return {
       childId: childId,
-      children: parentChildren,
-      settings: parentStore.settings[childId] || parentStore.settings.c1,
+      children: parentChildren.map(function (c) { return mergeChildProfile(c) }),
+      pendingChildren: loadPendingChildren().filter(function (p) { return p && p.status === PENDING_STATUS }),
+      settings: loadSettings()[childId] || DEFAULT_SETTINGS[childId],
       slider: { min: 1, max: 4, step: 0.5 },
       guardians: guardians,
       bindHint: bindHint,
@@ -1036,65 +1282,221 @@ export const parentView = {
     }
   },
 
-  // ---- 写操作 ----
+  notifyState: function () {
+    return loadNotify()
+  },
+
+  // ---- 写操作（均做入参校验并持久化到 mockDb） ----
   submitLeave: function (body: Record<string, unknown>) {
     const childId = childOf(body)
+    if (!childId) throw emptyChildIdError()
+    const type = typeof body.type === 'string' ? body.type.trim() : ''
+    if (ALLOWED_LEAVE_TYPES.indexOf(type) < 0) throw paramError('请选择有效的请假类型')
+    const date = typeof body.date === 'string' ? body.date.trim() : ''
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw paramError('请选择请假日期')
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+    if (!reason) throw paramError('请填写请假事由')
+    if (reason.length > MAX_REASON_LENGTH) throw paramError('请假事由请控制在 ' + MAX_REASON_LENGTH + ' 字以内')
     const record: LeaveRecord = {
-      id: 'lv-' + Date.now().toString(36),
+      id: pushId('lv'),
       childId: childId,
       childName: childName(childId),
-      type: typeof body.type === 'string' ? body.type : '病假',
-      date: typeof body.date === 'string' ? body.date : '',
-      reason: typeof body.reason === 'string' ? body.reason : '',
+      type: type,
+      date: date,
+      reason: reason,
       status: '待审批',
-      createdAt: '刚刚'
+      createdAt: nowLabel()
     }
-    parentStore.leaveRecords.unshift(record)
+    const list = loadLeaveRecords()
+    list.unshift(record)
+    mockDbSet(DB_KEYS.leave, list)
     return record
   },
 
   saveSettings: function (body: Record<string, unknown>) {
     const childId = childOf(body)
-    const cur = parentStore.settings[childId] || parentStore.settings.c1
+    if (!childId) throw emptyChildIdError()
+    const settings = loadSettings()
+    const cur = settings[childId] || DEFAULT_SETTINGS.c1
+    const maxHours = body.maxHours === undefined ? cur.maxHours : Number(body.maxHours)
+    if (!Number.isFinite(maxHours) || maxHours < 1 || maxHours > 4 || Math.round(maxHours * 2) !== maxHours * 2) {
+      throw paramError('每日最长学习时间需在 1 到 4 小时之间，每次调整 0.5 小时')
+    }
     const next: ChildSettings = {
-      maxHours: typeof body.maxHours === 'number' ? body.maxHours : cur.maxHours,
+      maxHours: maxHours,
       nightOff: typeof body.nightOff === 'boolean' ? body.nightOff : cur.nightOff,
       community: typeof body.community === 'boolean' ? body.community : cur.community,
       gameLimit: typeof body.gameLimit === 'boolean' ? body.gameLimit : cur.gameLimit,
       studyWindow: cur.studyWindow,
       nightWindow: cur.nightWindow
     }
-    parentStore.settings[childId] = next
+    settings[childId] = next
+    mockDbSet(DB_KEYS.settings, settings)
     return next
   },
 
   payOrder: function (body: Record<string, unknown>) {
     const childId = childOf(body)
+    if (!childId) throw emptyChildIdError()
     const orderId = typeof body.orderId === 'string' ? body.orderId : ''
-    const list = parentStore.orders[childId] || parentStore.orders.c1
+    if (!orderId) throw paramError('请选择要支付的订单')
+    const method = typeof body.method === 'string' ? body.method : ''
+    if (ALLOWED_PAY_METHODS.indexOf(method) < 0) throw paramError('请选择支付方式')
+    const orders = loadOrders()
+    const list = orders[childId] || []
     const order = list.find(function (o) { return o.id === orderId })
-    if (order) {
-      order.status = 'paid'
-      order.payTime = '2026-12-09'
+    if (!order) throw businessError(ERR.NOT_FOUND, '没有找到这笔订单，请刷新后重试。')
+    if (order.status === 'paid') throw businessError(ERR.BUSINESS, '这笔订单已支付，请勿重复缴费。')
+    order.status = 'paid'
+    order.payTime = todayOffset(0)
+    mockDbSet(DB_KEYS.orders, orders)
+    const invoices = loadInvoices()
+    if (!invoices[childId]) invoices[childId] = []
+    let invoice: FeeInvoice | null = null
+    if (!invoices[childId].some(function (inv) { return inv.title === order.title })) {
+      invoice = { id: 'inv-' + order.id, title: order.title, amount: order.amount, date: order.payTime }
+      invoices[childId].unshift(invoice)
+      mockDbSet(DB_KEYS.invoices, invoices)
     }
-    return { orderId: orderId, status: 'paid', payTime: '2026-12-09', amount: order ? order.amount : '' }
+    return { orderId: orderId, status: 'paid', payTime: order.payTime, amount: order.amount, method: method, invoice: invoice }
   },
 
   sendMessage: function (body: Record<string, unknown>) {
     const childId = childOf(body)
-    const d = messages[childId as 'c1' | 'c2'] || messages.c1
-    return { reply: d.reply, at: '刚刚' }
+    if (!childId) throw emptyChildIdError()
+    const convId = typeof body.convId === 'string' ? body.convId : ''
+    const d = messages[childId as 'c1' | 'c2']
+    const conv = d.conversations.find(function (c) { return c.id === convId })
+    if (!conv) throw paramError('没有找到要发送的会话，请刷新后重试')
+    const text = typeof body.text === 'string' ? body.text.trim() : ''
+    const attachments = normalizeAttachments(body.attachments)
+    if (!text && attachments.length === 0) throw paramError('请输入要发送的内容或添加附件')
+    if (text.length > MAX_MESSAGE_LENGTH) throw paramError('消息内容请控制在 ' + MAX_MESSAGE_LENGTH + ' 字以内')
+    const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+    const mine: ChatMessage = { id: 'me-' + stamp, from: 'me' }
+    if (text) mine.text = text
+    if (attachments.length) mine.attachments = attachments
+    const replyText = d.reply
+    const replyMessage: ChatMessage = { id: 'them-' + stamp, from: 'them', text: replyText }
+    const log = loadMessageLog()
+    if (!log[childId]) log[childId] = {}
+    if (!log[childId][convId]) log[childId][convId] = []
+    log[childId][convId].push(mine, replyMessage)
+    mockDbSet(DB_KEYS.messages, log)
+    return { reply: replyText, message: mine, replyMessage: replyMessage, at: nowLabel() }
   },
 
   replyMeeting: function (body: Record<string, unknown>) {
-    return { action: typeof body.action === 'string' ? body.action : 'join', at: '刚刚' }
+    const childId = childOf(body)
+    if (!childId) throw emptyChildIdError()
+    const convId = typeof body.convId === 'string' ? body.convId : ''
+    const d = messages[childId as 'c1' | 'c2']
+    const conv = d.conversations.find(function (c) { return c.id === convId })
+    if (!conv) throw paramError('没有找到家长会通知所在的会话')
+    const action = typeof body.action === 'string' ? body.action : ''
+    if (ALLOWED_MEETING_ACTIONS.indexOf(action) < 0) throw paramError('请选择确认参加或请假')
+    const meetings = loadMeetings()
+    if (!meetings[childId]) meetings[childId] = {}
+    const previous = meetings[childId][convId]
+    if (previous) {
+      return { action: previous, label: previous === 'join' ? '已确认参加' : '已请假', repeated: true, at: nowLabel() }
+    }
+    meetings[childId][convId] = action as 'join' | 'leave'
+    mockDbSet(DB_KEYS.meetings, meetings)
+    return { action: action, label: action === 'join' ? '已确认参加' : '已请假', repeated: false, at: nowLabel() }
   },
 
   bookCounsel: function (body: Record<string, unknown>) {
-    return { time: typeof body.time === 'string' ? body.time : '', status: '待确认' }
+    const childId = childOf(body)
+    if (!childId) throw emptyChildIdError()
+    const time = typeof body.time === 'string' ? body.time : ''
+    const times = health[childId as 'c1' | 'c2'].counselTimes
+    if (!time || times.indexOf(time) < 0) throw paramError('请选择有效的预约时间')
+    const note = typeof body.note === 'string' ? body.note.trim() : ''
+    if (note.length > MAX_REASON_LENGTH) throw paramError('想说的话请控制在 ' + MAX_REASON_LENGTH + ' 字以内')
+    const bookings = loadCounsel()
+    if (!bookings[childId]) bookings[childId] = []
+    const booking: CounselBooking = {
+      id: pushId('cs'),
+      childId: childId,
+      time: time,
+      note: note,
+      status: '待确认',
+      createdAt: nowLabel()
+    }
+    bookings[childId].unshift(booking)
+    mockDbSet(DB_KEYS.counsel, bookings)
+    return booking
+  },
+
+  bindChildCode: function (body: Record<string, unknown>) {
+    const studentNo = typeof body.studentNo === 'string' ? body.studentNo.trim() : ''
+    if (!/^\d{8}$/.test(studentNo)) throw paramError('学号应为 8 位数字')
+    if (parentChildren.some(function (c) { return c.studentNo === studentNo })) {
+      throw businessError(ERR.BUSINESS, '该学号已绑定，请勿重复绑定。')
+    }
+    const pending = loadPendingChildren()
+    if (pending.some(function (p) { return p.studentNo === studentNo })) {
+      throw businessError(ERR.BUSINESS, '该学号已有待学校确认的绑定申请，请耐心等待。')
+    }
+    const codes = loadIssuedCodes()
+    const code = randomSixDigitCode()
+    codes[studentNo] = { code: code, expiresAt: Date.now() + CODE_TTL_SECONDS * 1000 }
+    mockDbSet(DB_KEYS.codes, codes)
+    return {
+      studentNo: studentNo,
+      code: code,
+      ttl: CODE_TTL_SECONDS,
+      hint: '验证码由本机生成并校验，仅用于本地体验'
+    }
   },
 
   bindChild: function (body: Record<string, unknown>) {
-    return { studentNo: typeof body.studentNo === 'string' ? body.studentNo : '', status: '待学校确认' }
+    const studentNo = typeof body.studentNo === 'string' ? body.studentNo.trim() : ''
+    if (!/^\d{8}$/.test(studentNo)) throw paramError('学号应为 8 位数字')
+    if (parentChildren.some(function (c) { return c.studentNo === studentNo })) {
+      throw businessError(ERR.BUSINESS, '该学号已绑定，请勿重复绑定。')
+    }
+    const pending = loadPendingChildren()
+    if (pending.some(function (p) { return p.studentNo === studentNo })) {
+      throw businessError(ERR.BUSINESS, '该学号已有待学校确认的绑定申请，请耐心等待。')
+    }
+    const codes = loadIssuedCodes()
+    const issued = codes[studentNo]
+    if (!issued || typeof issued !== 'object' || typeof issued.code !== 'string') throw paramError('请先获取验证码')
+    if (typeof issued.expiresAt !== 'number' || issued.expiresAt < Date.now()) {
+      delete codes[studentNo]
+      mockDbSet(DB_KEYS.codes, codes)
+      throw paramError('验证码已过期，请重新获取')
+    }
+    const code = typeof body.code === 'string' ? body.code.trim() : ''
+    if (!/^\d{6}$/.test(code)) throw paramError('请输入 6 位数字验证码')
+    if (code !== issued.code) throw paramError('验证码不正确，请核对后重试')
+    const child = {
+      id: 'c' + studentNo,
+      name: '新绑定孩子',
+      klass: '待学校确认',
+      studentNo: studentNo,
+      school: '待学校确认',
+      avatar: '新',
+      status: PENDING_STATUS,
+      source: 'bind',
+      createdAt: isoDate()
+    }
+    pending.push(child)
+    mockDbSet(DB_KEYS.pending, pending)
+    delete codes[studentNo]
+    mockDbSet(DB_KEYS.codes, codes)
+    return { ...child }
+  },
+
+  saveNotifySettings: function (body: Record<string, unknown>) {
+    const key = typeof body.key === 'string' ? body.key : ''
+    if (NOTIFY_KEYS.indexOf(key) < 0) throw paramError('未知的提醒设置项')
+    if (typeof body.on !== 'boolean') throw paramError('请选择开启或关闭该提醒')
+    const cur = loadNotify()
+    cur[key] = body.on
+    mockDbSet(DB_KEYS.notify, cur)
+    return { key: key, on: body.on, settings: cur }
   }
 }

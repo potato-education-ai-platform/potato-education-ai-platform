@@ -1,7 +1,46 @@
 import type { BarItem, MetricItem, StatItem, TagItem, TimelineItem } from '@/types'
+import { addDays, cnDate, cnWeekday, isoDate, todayOffset } from '@/utils/date'
 
 // 教师端演示数据（全部为示例数据，不含真实学生信息）
 // 口径：文案与字段照线稿 teacher-*.html；数值在合计不合理处做了修正（见文件末尾说明）
+// M1-8：所有日期都按打开页面的当天推算，避免出现「发布早于今天、截止已过期」之类的矛盾。
+
+const NOW = new Date()
+
+function atTime(dayOffset: number, hm: string): string {
+  return isoDate(addDays(NOW, dayOffset)) + ' ' + hm
+}
+
+function dotDate(dayOffset: number): string {
+  return isoDate(addDays(NOW, dayOffset)).replace(/-/g, '.')
+}
+
+function clockTime(d: Date): string {
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return p(d.getHours()) + ':' + p(d.getMinutes())
+}
+
+// 家校消息时间：按当前时刻往前推，跨天时自动改为「昨天 / M月D日」，不出现未来时间。
+function stampAgo(minutes: number): { day: string; time: string } {
+  const d = new Date(NOW.getTime() - minutes * 60000)
+  const startToday = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime()
+  const startD = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diff = Math.round((startToday - startD) / 86400000)
+  const hm = clockTime(d)
+  if (diff <= 0) return { day: '今天 ' + hm, time: hm }
+  if (diff === 1) return { day: '昨天 ' + hm, time: '昨天' }
+  return { day: cnDate(d) + ' ' + hm, time: cnDate(d) }
+}
+
+// 今日课表状态：按当前时刻判断未开始 / 进行中 / 已结束，避免下午还显示「进行中」。
+function scheduleItem(start: string, end: string, title: string): TimelineItem {
+  const mins = NOW.getHours() * 60 + NOW.getMinutes()
+  const toMin = function (s: string) { const p = s.split(':'); return Number(p[0]) * 60 + Number(p[1]) }
+  const time = start + ' – ' + end
+  if (mins < toMin(start)) return { time: time, title: title, tag: { text: '未开始', tone: 'outline' }, muted: true }
+  if (mins <= toMin(end)) return { time: time, title: title, tag: { text: '进行中', tone: 'ok' } }
+  return { time: time, title: title, tag: { text: '已结束', tone: 'outline' }, muted: true }
+}
 
 /* ---------- T-01 教学工作台 ---------- */
 export interface TeacherTask { id: string; label: string; done: boolean; tag: TagItem }
@@ -30,9 +69,9 @@ const home: TeacherHome = {
     { label: '家长未读消息', value: '4', unit: '条', icon: 'message' }
   ] as StatItem[],
   schedule: [
-    { time: '08:30 – 09:15', title: '七年级1班 · 数学（一元一次方程）', tag: { text: '进行中', tone: 'ok' } },
-    { time: '10:00 – 10:45', title: '七年级2班 · 数学（一次函数）', tag: { text: '未开始', tone: 'outline' }, muted: true },
-    { time: '14:00 – 14:45', title: '七年级3班 · 数学（几何初步）', tag: { text: '未开始', tone: 'outline' }, muted: true }
+    scheduleItem('08:30', '09:15', '七年级1班 · 数学（一元一次方程）'),
+    scheduleItem('10:00', '10:45', '七年级2班 · 数学（一次函数）'),
+    scheduleItem('14:00', '14:45', '七年级3班 · 数学（几何初步）')
   ] as TimelineItem[],
   tasks: [
     { id: 't1', label: '批改七年级2班一次函数作业', done: true, tag: { text: '已完成', tone: 'ok' } },
@@ -109,8 +148,8 @@ const classes: Record<string, ClassInfo> = {
       note: dutyNote
     },
     notices: [
-      { id: 'n1', title: '本周五家长会通知', time: '2026-12-08 16:20' },
-      { id: 'n2', title: '数学作业提交时间调整', time: '2026-12-05 09:10' }
+      { id: 'n1', title: '本周五家长会通知', time: atTime(-1, '16:20') },
+      { id: 'n2', title: '数学作业提交时间调整', time: atTime(-4, '09:10') }
     ] as NoticeItem[]
   },
   '七年级1班': {
@@ -136,7 +175,7 @@ const classes: Record<string, ClassInfo> = {
       note: dutyNote
     },
     notices: [
-      { id: 'n3', title: '期末复习安排', time: '2026-12-07 15:00' }
+      { id: 'n3', title: '期末复习安排', time: atTime(-2, '15:00') }
     ] as NoticeItem[]
   },
   '七年级3班': {
@@ -162,7 +201,7 @@ const classes: Record<string, ClassInfo> = {
       note: dutyNote
     },
     notices: [
-      { id: 'n4', title: '课堂纪律提醒', time: '2026-12-06 11:30' }
+      { id: 'n4', title: '课堂纪律提醒', time: atTime(-5, '11:30') }
     ] as NoticeItem[]
   }
 }
@@ -213,47 +252,47 @@ const lessons: Lessons = {
   ],
   lessons: [
     {
-      id: 'l1', title: '初中数学·函数进阶', subject: 'math', coverLabel: '函数图像位', kind: 'course',
+      id: 'l1', title: '初中数学·函数进阶', subject: 'math', coverLabel: '函数图像与性质', kind: 'course',
       status: { text: '进行中', tone: 'ok' }, collab: true, shared: 506, chapters: '4/12 节',
-      updated: '2026.11.20', created: '2026.09.02', grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
+      updated: dotDate(-2), created: dotDate(-112), grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
     },
     {
-      id: 'l2', title: '一次函数图像与性质教案', subject: 'math', coverLabel: '一次函数图像位', kind: 'course',
+      id: 'l2', title: '一次函数图像与性质教案', subject: 'math', coverLabel: '一次函数图像', kind: 'course',
       status: { text: '备课中', tone: 'warn' }, collab: true, chapters: '2/8 节',
-      updated: '2026.11.19', created: '2026.10.12', grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
+      updated: dotDate(-3), created: dotDate(-71), grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
     },
     {
       id: 'l3', title: '有理数乘法微课视频', subject: 'math', coverLabel: '微课视频', kind: 'video',
       status: { text: '微课视频', tone: 'info' }, collab: false, duration: '15 分钟',
-      updated: '2026.11.18', created: '2026.09.20', grade: '七年级', subjectName: '数学', previewLabel: '预览视频'
+      updated: dotDate(-4), created: dotDate(-93), grade: '七年级', subjectName: '数学', previewLabel: '预览视频'
     },
     {
-      id: 'l4', title: '期中复习专题课件', subject: 'math', coverLabel: '课件位', kind: 'course',
+      id: 'l4', title: '期中复习专题课件', subject: 'math', coverLabel: '期中复习课件', kind: 'course',
       status: { text: '限时免费', tone: 'outline' }, collab: false, chapters: '6 章节',
-      updated: '2026.11.15', created: '2026.10.28', grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
+      updated: dotDate(-7), created: dotDate(-55), grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
     },
     {
-      id: 'l5', title: '一元一次方程应用题教案', subject: 'math', coverLabel: '教案位', kind: 'course',
+      id: 'l5', title: '一元一次方程应用题教案', subject: 'math', coverLabel: '一元一次方程教案', kind: 'course',
       status: { text: '备课中', tone: 'warn' }, collab: true, shared: 128, chapters: '3/10 节',
-      updated: '2026.11.14', created: '2026.10.20', grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
+      updated: dotDate(-8), created: dotDate(-63), grade: '七年级', subjectName: '数学', previewLabel: '预览课件'
     },
     {
-      id: 'l6', title: '七年级语文·古诗文鉴赏课件', subject: 'chinese', coverLabel: '课件位', kind: 'course',
+      id: 'l6', title: '七年级语文·古诗文鉴赏课件', subject: 'chinese', coverLabel: '古诗文鉴赏课件', kind: 'course',
       status: { text: '限时免费', tone: 'outline' }, collab: false, chapters: '5 章节',
-      updated: '2026.11.12', created: '2026.10.08', grade: '七年级', subjectName: '语文', previewLabel: '预览课件'
+      updated: dotDate(-10), created: dotDate(-75), grade: '七年级', subjectName: '语文', previewLabel: '预览课件'
     }
   ] as LessonItem[],
   mine: [
-    { id: 'm1', title: '初中数学·函数进阶', sub: '最近编辑 2026.11.20', tag: { text: '进行中', tone: 'ok' } },
-    { id: 'm2', title: '一次函数图像与性质教案', sub: '最近编辑 2026.11.19', tag: { text: '备课中', tone: 'warn' } },
-    { id: 'm3', title: '期中复习专题课件', sub: '最近编辑 2026.11.15', tag: { text: '限时免费', tone: 'outline' } }
+    { id: 'm1', title: '初中数学·函数进阶', sub: '最近编辑 ' + dotDate(-2), tag: { text: '进行中', tone: 'ok' } },
+    { id: 'm2', title: '一次函数图像与性质教案', sub: '最近编辑 ' + dotDate(-3), tag: { text: '备课中', tone: 'warn' } },
+    { id: 'm3', title: '期中复习专题课件', sub: '最近编辑 ' + dotDate(-7), tag: { text: '限时免费', tone: 'outline' } }
   ] as LessonListRow[],
   school: [
-    { id: 's1', title: '校本资源：七年级数学课件集', sub: '数学组共建 · 更新于 2026.11.10', tag: { text: '资源包', tone: 'outline' } },
-    { id: 's2', title: '校本资源：期中复习题库', sub: '数学组共建 · 更新于 2026.11.02', tag: { text: '资源包', tone: 'outline' } }
+    { id: 's1', title: '校本资源：七年级数学课件集', sub: '数学组共建 · 更新于 ' + dotDate(-12), tag: { text: '资源包', tone: 'outline' } },
+    { id: 's2', title: '校本资源：期中复习题库', sub: '数学组共建 · 更新于 ' + dotDate(-20), tag: { text: '资源包', tone: 'outline' } }
   ] as LessonListRow[],
   draft: [
-    { id: 'd1', title: '二元一次方程组教案（未命名）', sub: '保存于 2026.11.16', tag: { text: '草稿', tone: 'outline' } }
+    { id: 'd1', title: '二元一次方程组教案（未命名）', sub: '保存于 ' + dotDate(-6), tag: { text: '草稿', tone: 'outline' } }
   ] as LessonListRow[],
   courseOptions: ['七年级数学', '七年级语文', '八年级数学'],
   chapterOptions: ['第 4 章 一次函数', '第 1 章 有理数', '第 5 章 几何初步']
@@ -305,33 +344,33 @@ const homework: Homework = {
   items: [
     {
       id: 'h1', title: '有理数的乘法课后练习', typeTag: { text: '课后作业', tone: 'warn' }, klass: '七年级2班',
-      deadline: '2026-12-12 18:00', submitted: 42, total: 45, statusTag: { text: 'AI 自动批改已完成', tone: 'ok' },
-      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: '2026-12-08'
+      deadline: todayOffset(1) + ' 18:00', submitted: 42, total: 45, statusTag: { text: 'AI 自动批改已完成', tone: 'ok' },
+      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: isoDate(addDays(NOW, -2))
     },
     {
       id: 'h2', title: '一次函数单元测试卷', typeTag: { text: '单元测试', tone: 'info' }, klass: '七年级2班',
-      deadline: '2026-12-14 18:00', submitted: 38, total: 45, statusTag: { text: 'AI 批改中', tone: 'info' },
-      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: '2026-12-07'
+      deadline: todayOffset(2) + ' 18:00', submitted: 38, total: 45, statusTag: { text: 'AI 批改中', tone: 'info' },
+      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: isoDate(addDays(NOW, -3))
     },
     {
       id: 'h3', title: '几何初步自主测评', typeTag: { text: '随堂练习', tone: 'ok' }, klass: '七年级2班',
-      deadline: '2026-12-05 18:00', submitted: 45, total: 45, statusTag: { text: '已批改完成', tone: 'outline' },
-      category: 'closed', action: 'report', actionLabel: '查看报告', publishedAt: '2026-12-03'
+      deadline: isoDate(addDays(NOW, -2)) + ' 18:00', submitted: 45, total: 45, statusTag: { text: '已批改完成', tone: 'outline' },
+      category: 'closed', action: 'report', actionLabel: '查看报告', publishedAt: isoDate(addDays(NOW, -7))
     },
     {
       id: 'h4', title: '二元一次方程组课后练习', typeTag: { text: '课后作业', tone: 'warn' }, klass: '七年级1班',
-      deadline: '2026-12-18 18:00', submitted: 0, total: 44, statusTag: { text: '草稿', tone: 'outline' },
-      category: 'draft', action: 'edit', actionLabel: '继续编辑', publishedAt: '2026-12-09'
+      deadline: todayOffset(4) + ' 18:00', submitted: 0, total: 44, statusTag: { text: '草稿', tone: 'outline' },
+      category: 'draft', action: 'edit', actionLabel: '继续编辑', publishedAt: isoDate(addDays(NOW, -1))
     },
     {
       id: 'h5', title: '一元一次方程随堂练习', typeTag: { text: '随堂练习', tone: 'ok' }, klass: '七年级3班',
-      deadline: '2026-12-06 18:00', submitted: 41, total: 44, statusTag: { text: '已批改完成', tone: 'outline' },
-      category: 'closed', action: 'report', actionLabel: '查看报告', publishedAt: '2026-12-04'
+      deadline: isoDate(addDays(NOW, -4)) + ' 18:00', submitted: 41, total: 44, statusTag: { text: '已批改完成', tone: 'outline' },
+      category: 'closed', action: 'report', actionLabel: '查看报告', publishedAt: isoDate(addDays(NOW, -6))
     },
     {
       id: 'h6', title: '期末复习模拟卷', typeTag: { text: '单元测试', tone: 'info' }, klass: '七年级2班',
-      deadline: '2026-12-16 18:00', submitted: 12, total: 45, statusTag: { text: 'AI 批改中', tone: 'info' },
-      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: '2026-12-09'
+      deadline: todayOffset(3) + ' 18:00', submitted: 12, total: 45, statusTag: { text: 'AI 批改中', tone: 'info' },
+      category: 'pending', action: 'grade', actionLabel: '进入批改', publishedAt: isoDate(addDays(NOW, -1))
     }
   ] as HomeworkItem[],
   classOptions: ['七年级2班', '七年级1班', '七年级3班'],
@@ -557,9 +596,8 @@ const live: Live = {
   startSeconds: 32 * 60 + 15,
   boardTools: [
     { key: 'pen', label: '画笔', icon: 'pen' },
-    { key: 'select', label: '选择', icon: 'target' },
-    { key: 'text', label: '文字', icon: 'type' },
     { key: 'highlight', label: '荧光笔', icon: 'highlight' },
+    { key: 'eraser', label: '橡皮', icon: 'eraser' },
     { key: 'upload', label: '上传PPT', icon: 'upload' }
   ],
   controls: [
@@ -663,8 +701,8 @@ const community: Community = {
     }
   ] as PostItem[],
   previews: [
-    { id: 'lv1', title: '基于新教材的单元整体教学设计', time: '12月10日 19:30 – 20:30', speaker: '特级教师 张华', avatar: '张', booked: false },
-    { id: 'lv2', title: '如何提升初中生几何直观素养', time: '12月12日 14:00 – 15:30', speaker: '教研员 李丽', avatar: '李', booked: false }
+    { id: 'lv1', title: '基于新教材的单元整体教学设计', time: cnDate(addDays(NOW, 2)) + ' ' + cnWeekday(addDays(NOW, 2)) + ' 19:30 – 20:30', speaker: '特级教师 张华', avatar: '张', booked: false },
+    { id: 'lv2', title: '如何提升初中生几何直观素养', time: cnDate(addDays(NOW, 5)) + ' ' + cnWeekday(addDays(NOW, 5)) + ' 14:00 – 15:30', speaker: '教研员 李丽', avatar: '李', booked: false }
   ] as LivePreview[],
   mentors: [
     { id: 'mt1', rank: 1, name: '张华', avatar: '张', title: '特级教师', shares: 52, followed: false },
@@ -679,6 +717,12 @@ export interface ChatMsg {
   id: string
   from: 'parent' | 'me'
   text?: string
+  /** 图片消息：压缩后的 dataURL 缩略图 */
+  image?: string
+  /** 文件消息：文件名 / 字节数 / MIME 类型 */
+  fileName?: string
+  fileSize?: number
+  fileType?: string
   card?: {
     title: string
     date: string
@@ -717,9 +761,10 @@ const messages: Messages = {
   ],
   sessions: [
     {
-      id: 's1', name: '马小薯家长 · 马妈妈', avatar: '马', last: '好的，王老师，谢谢您的反馈！', time: '13:45',
+      id: 's1', name: '马小薯家长 · 马妈妈', avatar: '马', last: '收到，谢谢王老师，我们会督促他继续加油的！',
       kind: 'parent', unread: false, studentTag: '马小薯（七年级2班）', studentAvatar: '马',
-      day: '今天 12:30',
+      time: stampAgo(25).time,
+      day: stampAgo(25).day,
       messages: [
         { id: 'm1', from: 'parent', text: '王老师好，想问下马小薯今天的数学作业完成得怎么样？' },
         { id: 'm2', from: 'me', text: '马妈妈您好，今天马小薯在课堂上表现很积极，作业完成得也很好，基本掌握了有理数的乘法。这是他今天的作业反馈：' },
@@ -727,7 +772,7 @@ const messages: Messages = {
           id: 'm3', from: 'me',
           card: {
             title: '学情反馈卡',
-            date: '2026-12-03',
+            date: isoDate(NOW),
             rows: [
               { label: '课堂表现', text: '优秀', tone: 'ok' },
               { label: '作业完成', text: '优秀', tone: 'ok' },
@@ -741,9 +786,10 @@ const messages: Messages = {
       reply: '收到，谢谢王老师！'
     },
     {
-      id: 's2', name: '李同学家长', avatar: '李', last: '谢谢您的反馈和配合…', time: '12:30',
+      id: 's2', name: '李同学家长', avatar: '李', last: '谢谢您的反馈和配合…',
       kind: 'parent', unread: true, studentTag: '李同学（七年级2班）', studentAvatar: '李',
-      day: '今天 12:30',
+      time: stampAgo(75).time,
+      day: stampAgo(75).day,
       messages: [
         { id: 'm21', from: 'parent', text: '王老师，李同学这次单元测试成绩怎么样？' },
         { id: 'm22', from: 'me', text: '李同学这次单元测试 88 分，一次函数部分还需要多练习。' },
@@ -752,9 +798,10 @@ const messages: Messages = {
       reply: '好的，我们在家多督促他练习。'
     },
     {
-      id: 's3', name: '七年级2班家长群（45人）', avatar: '群', avatarDark: true, last: '收到，谢谢老师的通知…', time: '10:15',
+      id: 's3', name: '七年级2班家长群（45人）', avatar: '群', avatarDark: true, last: '收到，谢谢老师的通知…',
       kind: 'group', unread: false,
-      day: '今天 10:00',
+      time: stampAgo(170).time,
+      day: stampAgo(170).day,
       messages: [
         { id: 'm31', from: 'me', text: '【班级通知】本周五下午 15:00 召开家长会，请各位家长准时参加。' },
         { id: 'm32', from: 'parent', text: '收到，谢谢老师的通知…' }
@@ -762,9 +809,10 @@ const messages: Messages = {
       reply: '收到，谢谢老师！'
     },
     {
-      id: 's4', name: '张同学家长', avatar: '张', last: '收到，我们会督促他完成的…', time: '昨天',
+      id: 's4', name: '张同学家长', avatar: '张', last: '收到，我们会督促他完成的…',
       kind: 'parent', unread: true, studentTag: '张同学（七年级2班）', studentAvatar: '张',
-      day: '昨天 18:20',
+      time: stampAgo(26 * 60).time,
+      day: stampAgo(26 * 60).day,
       messages: [
         { id: 'm41', from: 'parent', text: '王老师，张同学今天的作业还没交吗？' },
         { id: 'm42', from: 'me', text: '已经提醒他了，今天晚上前会补交。' },

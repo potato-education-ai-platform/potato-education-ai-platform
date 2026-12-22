@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
 import { useSession } from '@/stores/session'
-import { apiPost, ApiException } from '@/api/client'
+import { readLocal, writeLocal, newLocalId, downloadHtml, safeFilename } from '@/utils/localStore'
+import { apiPost, newIdempotencyKey, ApiException } from '@/api/client'
 import type { LivePreview, Mentor, PostItem } from '@/data/teacher'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -21,6 +22,89 @@ const router = useRouter()
 const ui = useUi()
 const session = useSession()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/community')
+
+/* ---------- 教研讨论：评论列表 + 发表评论（保存在本机，刷新保留） ---------- */
+interface PostComment { id: string; author: string; avatar: string; text: string; time: string }
+const COMMENTS_KEY = 'teacher.community.comments'
+const commentsMap = ref<Record<string, PostComment[]>>(readLocal<Record<string, PostComment[]>>(COMMENTS_KEY, {}))
+const commentsOpen = ref(false)
+const commentPost = ref<PostItem | null>(null)
+const commentInput = ref('')
+const commentError = ref('')
+const SEED_COMMENTS: Record<string, PostComment[]> = {
+  p1: [
+    { id: 'seed-p1-1', author: '教研组', avatar: '教', text: '情境导入很贴近学生生活，列表—描点—连线的建模过程很清晰，已收藏借鉴。', time: '1 小时前' },
+    { id: 'seed-p1-2', author: '同行教师', avatar: '师', text: '分层练习的设计很实用，能否再补充一道含参的变式题？', time: '36 分钟前' }
+  ],
+  p2: [
+    { id: 'seed-p2-1', author: '数学组', avatar: '数', text: '失分点分析很到位，分类讨论确实是学生的薄弱环节。', time: '2 小时前' }
+  ]
+}
+function postComments(p: PostItem): PostComment[] {
+  return (commentsMap.value[p.id] || []).concat(SEED_COMMENTS[p.id] || [])
+}
+function commentCount(p: PostItem): number {
+  return (p.comments || 0) + ((commentsMap.value[p.id] || []).length)
+}
+function openComments(p: PostItem) {
+  commentPost.value = p
+  commentInput.value = ''
+  commentError.value = ''
+  commentsOpen.value = true
+}
+function closeComments() {
+  commentsOpen.value = false
+  commentPost.value = null
+}
+function submitComment() {
+  const p = commentPost.value
+  if (!p) return
+  const text = commentInput.value.trim()
+  if (!text) { commentError.value = '请先写下你的评论内容。'; return }
+  if (text.length > 500) { commentError.value = '评论最多 500 字，请精简后再发表。'; return }
+  const author = session.user.name || '老师'
+  const item: PostComment = { id: newLocalId('comment'), author: author, avatar: author.slice(0, 1), text: text, time: '刚刚' }
+  commentsMap.value = Object.assign({}, commentsMap.value, { [p.id]: [item].concat(commentsMap.value[p.id] || []) })
+  writeLocal(COMMENTS_KEY, commentsMap.value)
+  commentInput.value = ''
+  commentError.value = ''
+  ui.toast('评论已发表并保存在本机')
+}
+
+/* ---------- 附件：文档预览 + 生成并下载本地文件 ---------- */
+const attachOpen = ref(false)
+const attachPost = ref<PostItem | null>(null)
+function attachType(name: string): string {
+  const m = /\.([a-z0-9]+)$/i.exec(String(name || ''))
+  return m ? m[1].toUpperCase() : '文档'
+}
+function attachFileName(p: PostItem): string {
+  return String(p.attach || '教研附件').replace(/[《》]/g, '')
+}
+function attachmentPreview(p: PostItem): { heading: string; paragraphs: string[] } {
+  return {
+    heading: p.title,
+    paragraphs: [
+      (p.author || '教研组') + ' · ' + (p.meta || ''),
+      p.body || '',
+      '关键词：' + ((p.tags || []).join('、') || '教研'),
+      '本文档由教研社区帖子内容在本机生成，可用于离线阅读、打印或教研组内传阅。'
+    ].filter(function (x) { return !!x })
+  }
+}
+function openAttachment(p: PostItem) {
+  attachPost.value = p
+  attachOpen.value = true
+}
+function closeAttachment() { attachOpen.value = false; attachPost.value = null }
+function downloadAttachment(p: PostItem) {
+  const preview = attachmentPreview(p)
+  const base = safeFilename(attachFileName(p).replace(/\.[a-z0-9]+$/i, ''), '教研附件')
+  const html = '<h1>' + preview.heading.replace(/[<>&]/g, '') + '</h1>' + preview.paragraphs.map(function (t) { return '<p>' + String(t).replace(/[<>&]/g, '') + '</p>' }).join('')
+  const ok = downloadHtml(base + '.html', html, preview.heading)
+  if (ok) ui.toast('附件已生成本地文件并开始下载：' + base + '.html')
+  else ui.toast('下载没有完成，请稍后再试。', 'bad')
+}
 
 // 分类名 → chips key：teacher.ts 的 categories 只给了分类名，帖子用 key
 const CATEGORY_KEY: Record<string, PostItem['category']> = {
@@ -40,16 +124,13 @@ const open = ref(false)
 const form = ref({ title: '', category: '教案分享', body: '' })
 const errors = ref({ title: '', body: '' })
 const submitting = ref(false)
+const busy = ref('')
 
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) }
 
 function fail(e: unknown) {
   const ex = e as ApiException
   ui.toast((ex && ex.userMessage) || '这次操作没能完成，请稍后再试。', 'bad')
-}
-
-function todo(name: string) {
-  ui.toast('「' + name + '」正在准备中，请先体验其他功能。', 'warn')
 }
 
 watch(data, function (v: any) {
@@ -77,28 +158,52 @@ function bodyParts(p: PostItem): { text: string; num: boolean }[] {
   ].filter(function (s) { return s.text !== '' })
 }
 
-function toggleLike(p: PostItem) {
-  p.liked = !p.liked
-  p.likes += p.liked ? 1 : -1
+// 互动写操作：提交中防连点 + 幂等键；成功后才更新界面，并持久化到演示数据（刷新保留）
+async function interact(type: 'like' | 'mark' | 'book' | 'follow', id: string, on: boolean): Promise<boolean> {
+  if (busy.value) return false
+  busy.value = type + ':' + id
+  try {
+    await apiPost('/v1/teacher/community/interact', { type: type, id: id, on: on }, newIdempotencyKey('community-' + type))
+    return true
+  } catch (err) {
+    fail(err)
+    return false
+  } finally {
+    busy.value = ''
+  }
 }
 
-function toggleMark(p: PostItem) {
-  p.marked = !p.marked
-  p.marks += p.marked ? 1 : -1
-  ui.toast(p.marked ? '已收藏该话题' : '已取消收藏')
+async function toggleLike(p: PostItem) {
+  const on = !p.liked
+  if (!(await interact('like', p.id, on))) return
+  p.liked = on
+  p.likes += on ? 1 : -1
 }
 
-function book(lv: LivePreview) {
-  lv.booked = !lv.booked
-  ui.toast(lv.booked ? '预约成功，开播前将提醒' : '已取消预约')
+async function toggleMark(p: PostItem) {
+  const on = !p.marked
+  if (!(await interact('mark', p.id, on))) return
+  p.marked = on
+  p.marks += on ? 1 : -1
+  ui.toast(on ? '已收藏该话题' : '已取消收藏')
 }
 
-function follow(m: Mentor) {
-  m.followed = !m.followed
-  ui.toast(m.followed ? '已关注' + m.name : '已取消关注' + m.name)
+async function book(lv: LivePreview) {
+  const on = !lv.booked
+  if (!(await interact('book', lv.id, on))) return
+  lv.booked = on
+  ui.toast(on ? '预约成功，开播前将提醒' : '已取消预约')
+}
+
+async function follow(m: Mentor) {
+  const on = !m.followed
+  if (!(await interact('follow', m.id, on))) return
+  m.followed = on
+  ui.toast(on ? '已关注' + m.name : '已取消关注' + m.name)
 }
 
 async function submit() {
+  if (submitting.value) return
   const e = { title: '', body: '' }
   if (!form.value.title.trim()) e.title = '请填写话题标题'
   if (!form.value.body.trim()) e.body = '请填写正文'
@@ -109,22 +214,11 @@ async function submit() {
     const title = form.value.title.trim()
     const body = form.value.body.trim()
     const category = form.value.category
-    await apiPost('/v1/teacher/community/topics', { title: title, category: category, body: body }, 'topic-' + Date.now())
-    posts.value.unshift({
-      id: 'new-' + Date.now(),
-      category: CATEGORY_KEY[category] || 'lesson',
-      title: title,
-      author: session.user.name,
-      avatar: session.user.avatar,
-      meta: session.user.role + ' · 刚刚',
-      body: body,
-      tags: [category],
-      comments: 0,
-      likes: 0,
-      marks: 0,
-      liked: false,
-      marked: false
-    })
+    const res = await apiPost<PostItem>('/v1/teacher/community/topics', { title: title, category: category, body: body }, newIdempotencyKey('community-topic'))
+    const created = res.data
+    if (created && created.id) {
+      posts.value.unshift(Object.assign({}, created, { category: created.category || CATEGORY_KEY[category] || 'lesson' }))
+    }
     ui.toast('话题已发布')
     open.value = false
     form.value.title = ''
@@ -176,9 +270,6 @@ async function submit() {
         <div class="row row-between row-wrap" style="gap: 12px; margin-bottom: 16px">
           <div class="row row-wrap" style="gap: 8px">
             <Chips v-model="cat" :options="data.chips" />
-            <button class="chip" type="button" @click="todo('更多分类')">
-              更多<Icon name="chev-d" :size="14" />
-            </button>
           </div>
           <button class="btn btn-primary" type="button" @click="router.push('/teacher/live')">
             <Icon name="plus" :size="16" />发布直播
@@ -199,7 +290,7 @@ async function submit() {
 
                 <div class="row row-start" style="gap: 12px">
                   <div v-if="p.figure" style="flex-shrink: 0">
-                    <CoverArt subject="math" ratio="list" label="试卷图位" />
+                    <CoverArt subject="math" ratio="list" label="一次函数单元测试卷" />
                   </div>
                   <p class="post-body grow">
                     <template v-for="(seg, i) in bodyParts(p)" :key="i"><span :class="{ num: seg.num }">{{ seg.text }}</span></template>
@@ -210,19 +301,24 @@ async function submit() {
                   <span v-for="t in p.tags" :key="t" class="tag tag-outline"># {{ t }}</span>
                 </div>
 
-                <button v-if="p.attach" class="post-attach" type="button" @click="todo('附件预览')">
+                <button v-if="p.attach" class="post-attach" type="button" :title="'预览附件：' + p.attach" @click="openAttachment(p)">
                   <Icon name="paperclip" :size="14" />{{ p.attach }}
                 </button>
 
                 <div class="post-foot">
-                  <button type="button" @click="todo('评论列表')">
-                    <Icon name="message" :size="14" /><span class="num">{{ p.comments }}</span>
+                  <button
+                    type="button"
+                    :title="'查看评论并参与讨论（' + commentCount(p) + ' 条）'"
+                    :aria-label="'查看评论，' + commentCount(p) + ' 条'"
+                    @click="openComments(p)"
+                  >
+                    <Icon name="message" :size="14" /><span class="num">{{ commentCount(p) }}</span>
                   </button>
-                  <button type="button" :class="{ 'is-on': p.liked }" :aria-pressed="p.liked" aria-label="点赞" @click="toggleLike(p)">
-                    <Icon name="thumb" :size="14" /><span class="num">{{ p.likes }}</span>
+                  <button type="button" :disabled="!!busy" :class="{ 'is-on': p.liked }" :aria-pressed="p.liked" :aria-label="(p.liked ? '取消点赞 ' : '点赞 ') + p.likes" @click="toggleLike(p)">
+                    <Icon name="thumb" :size="14" /><span class="num" aria-hidden="true">{{ p.likes }}</span>
                   </button>
-                  <button type="button" :class="{ 'is-on': p.marked }" :aria-pressed="p.marked" aria-label="收藏" @click="toggleMark(p)">
-                    <Icon name="bookmark" :size="14" /><span class="num">{{ p.marks }}</span>
+                  <button type="button" :disabled="!!busy" :class="{ 'is-on': p.marked }" :aria-pressed="p.marked" :aria-label="(p.marked ? '取消收藏 ' : '收藏 ') + p.marks" @click="toggleMark(p)">
+                    <Icon name="bookmark" :size="14" /><span class="num" aria-hidden="true">{{ p.marks }}</span>
                   </button>
                 </div>
               </div>
@@ -251,7 +347,7 @@ async function submit() {
                           <span class="avatar avatar-sm">{{ lv.avatar }}</span>
                           <span class="text-sm">{{ lv.speaker }}</span>
                         </span>
-                        <button class="btn btn-sm" :class="{ 'btn-primary': !lv.booked }" type="button" @click="book(lv)">
+                        <button class="btn btn-sm" :class="{ 'btn-primary': !lv.booked }" type="button" :disabled="!!busy" @click="book(lv)">
                           {{ lv.booked ? '已预约' : '预约直播' }}
                         </button>
                       </div>
@@ -274,7 +370,7 @@ async function submit() {
                     <b>{{ m.name }}</b> <small class="muted">{{ m.title }}</small>
                     <div class="hint num">{{ m.shares }} 篇分享</div>
                   </div>
-                  <button class="btn btn-sm" :class="{ 'btn-primary': !m.followed }" type="button" @click="follow(m)">
+                  <button class="btn btn-sm" :class="{ 'btn-primary': !m.followed }" type="button" :disabled="!!busy" @click="follow(m)">
                     {{ m.followed ? '已关注' : '关注' }}
                   </button>
                 </div>
@@ -288,8 +384,17 @@ async function submit() {
         <div class="field">
           <label for="topic-title">话题标题</label>
           <div>
-            <input id="topic-title" v-model="form.title" class="input" :class="{ 'is-error': errors.title }" placeholder="如：【教案分享】…" />
-            <p v-if="errors.title" class="field-error">{{ errors.title }}</p>
+            <input
+              id="topic-title"
+              v-model="form.title"
+              class="input"
+              :class="{ 'is-error': errors.title }"
+              :aria-invalid="errors.title ? 'true' : undefined"
+              :aria-describedby="errors.title ? 'topic-title-err' : undefined"
+              placeholder="如：【教案分享】…"
+              @input="errors.title = ''"
+            />
+            <p v-if="errors.title" id="topic-title-err" class="field-error" role="alert">{{ errors.title }}</p>
           </div>
         </div>
         <div class="field">
@@ -301,15 +406,65 @@ async function submit() {
         <div class="field">
           <label for="topic-body">正文</label>
           <div>
-            <textarea id="topic-body" v-model="form.body" class="input" :class="{ 'is-error': errors.body }" placeholder="分享你的教学设计与思考…" />
-            <p v-if="errors.body" class="field-error">{{ errors.body }}</p>
+            <textarea
+              id="topic-body"
+              v-model="form.body"
+              class="input"
+              :class="{ 'is-error': errors.body }"
+              :aria-invalid="errors.body ? 'true' : undefined"
+              :aria-describedby="errors.body ? 'topic-body-err' : undefined"
+              placeholder="分享你的教学设计与思考…"
+              @input="errors.body = ''"
+            />
+            <p v-if="errors.body" id="topic-body-err" class="field-error" role="alert">{{ errors.body }}</p>
           </div>
         </div>
         <template #foot>
-          <button class="btn" type="button" @click="open = false">取消</button>
+          <button class="btn" type="button" :disabled="submitting" @click="open = false">取消</button>
           <button class="btn btn-primary" type="button" :disabled="submitting" @click="submit">
             {{ submitting ? '发布中…' : '发布' }}
           </button>
+        </template>
+      </Modal>
+
+      <Modal :open="commentsOpen" :title="commentPost ? '教研讨论 · ' + commentPost.title : '教研讨论'" size="md" @close="closeComments">
+        <template v-if="commentPost">
+          <div class="row row-between row-wrap" style="gap: 8px; margin-bottom: 8px">
+            <span class="hint">共 <b class="num">{{ commentCount(commentPost) }}</b> 条讨论 · 新评论保存在本机</span>
+          </div>
+          <div class="comments-list">
+            <div v-for="c in postComments(commentPost)" :key="c.id" class="comment-item">
+              <span class="avatar avatar-sm">{{ c.avatar }}</span>
+              <div class="grow" style="min-width: 0">
+                <div class="row row-between row-wrap" style="gap: 8px"><b>{{ c.author }}</b><span class="hint">{{ c.time }}</span></div>
+                <p style="margin: 4px 0 0; overflow-wrap: anywhere">{{ c.text }}</p>
+              </div>
+            </div>
+          </div>
+          <form class="comment-form" @submit.prevent="submitComment">
+            <label for="community-comment-input" class="hint">发表评论</label>
+            <textarea id="community-comment-input" v-model="commentInput" class="input" rows="3" maxlength="500" placeholder="说说你的看法或教学建议…" :aria-invalid="commentError ? 'true' : undefined" @input="commentError = ''" />
+            <p v-if="commentError" class="field-error" role="alert">{{ commentError }}</p>
+            <div class="row row-end">
+              <button class="btn btn-primary" type="submit">发表评论</button>
+            </div>
+          </form>
+        </template>
+        <template #foot><button class="btn" type="button" @click="closeComments">关闭</button></template>
+      </Modal>
+
+      <Modal :open="attachOpen" :title="attachPost ? attachFileName(attachPost) : '附件预览'" size="md" @close="closeAttachment">
+        <template v-if="attachPost">
+          <div class="row row-wrap" style="gap: 8px; margin-bottom: 12px">
+            <span class="tag tag-info">{{ attachType(attachFileName(attachPost)) }}</span>
+            <span class="tag tag-outline">本地生成的文档预览</span>
+          </div>
+          <h3 style="margin: 0; font-size: calc(20px * var(--font-scale, 1)); line-height: 1.45">{{ attachmentPreview(attachPost).heading }}</h3>
+          <p v-for="(para, i) in attachmentPreview(attachPost).paragraphs" :key="i" class="hint" style="margin: 8px 0 0; line-height: 1.8">{{ para }}</p>
+        </template>
+        <template #foot>
+          <button class="btn" type="button" @click="closeAttachment">关闭</button>
+          <button class="btn btn-primary" type="button" :disabled="!attachPost" @click="attachPost && downloadAttachment(attachPost)"><Icon name="download" :size="14" />下载附件</button>
         </template>
       </Modal>
     </template>
@@ -334,8 +489,13 @@ async function submit() {
   transition: border-color .12s, color .12s;
 }
 .post-attach:hover { border-color: var(--color-primary-300); color: var(--color-primary); }
+.post-attach { font: inherit; }
+.comments-list { display: flex; flex-direction: column; gap: 12px; max-height: 300px; overflow-y: auto; padding-right: 4px; }
+.comment-item { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--color-line); font-size: 14px; line-height: 1.6; }
+.comment-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.comment-form { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-line); }
 .post-foot {
-  display: flex; gap: 16px; padding-top: 12px;
+  display: flex; flex-wrap: wrap; gap: 8px 16px; padding-top: 12px;
   border-top: 1px solid var(--color-line);
   font-size: 12px; color: var(--color-muted);
 }
@@ -345,6 +505,8 @@ async function submit() {
   transition: color .12s;
 }
 .post-foot button:hover { color: var(--color-ink); }
+.post-foot button:disabled { cursor: default; opacity: 1; }
+.post-foot button:disabled:hover { color: inherit; }
 .post-foot button.is-on { color: var(--color-primary); font-weight: 600; }
 .rank-item {
   display: flex; align-items: center; gap: 8px;

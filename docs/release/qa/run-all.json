@@ -1,0 +1,72 @@
+{
+  "time": "2026-12-22T05:23:09.337Z",
+  "webRoot": "/tmp/potatoedu-main/web",
+  "qaDir": "/sdcard/potatoedu/frontend/docs/release/qa",
+  "allOk": true,
+  "steps": [
+    {
+      "name": "unit（vitest 模拟模式 + 真实模式）",
+      "command": "npm run test:unit",
+      "exitCode": 0,
+      "ok": true,
+      "ms": 5775
+    },
+    {
+      "name": "build:demo（演示单文件构建）",
+      "command": "npm run build",
+      "exitCode": 0,
+      "ok": true,
+      "ms": 7321
+    },
+    {
+      "name": "demo-scan",
+      "ok": true,
+      "checks": [
+        {
+          "name": "web/dist/index.html 存在且非空",
+          "ok": true,
+          "detail": "1810037 字符"
+        },
+        {
+          "name": "演示产物包含演示账号（STU12345 / admin12345）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "演示产物包含体验账号/初始密码提示（不含占位或真实密钥）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "演示产物不含真实 AI Key 明文（sk-… 长串）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "演示产物包含故障注入/演示 mock（仅演示构建允许）",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "仓库根 index.html 与 web/dist/index.html 一致",
+          "ok": true,
+          "detail": "root=1810037B dist=1810037B"
+        }
+      ]
+    },
+    {
+      "name": "e2e（全页面/M0/M1+M3/axe+键盘）",
+      "command": "/opt/node/bin/node tests/e2e/run-all.mjs",
+      "exitCode": 0,
+      "ok": true,
+      "ms": 280385
+    },
+    {
+      "name": "prod-scan（正式构建 + dist-prod 扫描）",
+      "command": "/opt/node/bin/node tests/prod-scan.mjs",
+      "exitCode": 0,
+      "ok": true,
+      "ms": 7147
+    }
+  ]
+}

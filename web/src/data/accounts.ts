@@ -1,7 +1,7 @@
 import type { Role } from '@/types'
 
 // 前端演示身份：只负责角色与工作台入口的映射，不做任何身份凭据校验。
-// 真实身份认证待接入后端 / 学校认证服务。
+// 正式环境的身份认证由后端会话服务校验。
 export type AuthRole = Exclude<Role, 'public'>
 
 export const AUTH_ROLES: AuthRole[] = ['student', 'teacher', 'parent', 'admin']

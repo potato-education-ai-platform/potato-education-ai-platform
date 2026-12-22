@@ -1,6 +1,6 @@
 import type { NavItem, Role } from '@/types'
 
-// 四端导航（顺序即视觉顺序）；todo 项为规格书 Q-01～Q-03 的缺页
+// 四端导航（顺序即视觉顺序）
 export const NAV: Record<string, NavItem[]> = {
   student: [
     { key: 'student-home', label: '学习首页', icon: 'home', route: '/student/home' },

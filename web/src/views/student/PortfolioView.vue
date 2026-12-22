@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useAsync } from '@/composables/useAsync'
-import { useUi } from '@/stores/ui'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Chips from '@/components/common/Chips.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
 import FilterEmpty from '@/components/common/FilterEmpty.vue'
+import { useSession } from '@/stores/session'
+import { useUi } from '@/stores/ui'
+import { downloadPortfolio } from '@/utils/exportDocs'
 import Icon from '@/components/common/Icon.vue'
 import Modal from '@/components/common/Modal.vue'
 import CoverArt from '@/components/art/CoverArt.vue'
 
+const session = useSession()
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/student/portfolio')
 const cat = ref('all')
@@ -24,6 +27,20 @@ const detail = ref<any>(null)
 function openRecord(r: any) { detail.value = r }
 function closeRecord() { detail.value = null }
 
+function downloadArchive() {
+  if (!data.value) return
+  const d = data.value
+  const owner = session.user.name || '同学'
+  const ok = downloadPortfolio({
+    owner: owner,
+    term: d.term,
+    metrics: (d.metrics || []).map(function (m: any) { return { label: m.label, value: m.value } }),
+    records: (d.records || []).map(function (r: any) { return { catLabel: r.catLabel, title: r.title, time: r.time } })
+  })
+  if (ok) ui.toast('已生成并下载「' + owner + ' · 成长档案」')
+  else ui.toast('下载没有完成，请稍后再试。', 'bad')
+}
+
 defineOptions({ name: 'student-portfolio-PortfolioView' })
 </script>
 
@@ -31,7 +48,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
   <div>
     <PageHeader title="成长档案" subtitle="珍藏每一份荣誉证书、优秀作品与成长瞬间" hero hero-theme="campus">
       <template #actions>
-        <button class="btn" type="button" @click="ui.toast('已开始生成电子档案')">
+        <button class="btn" type="button" @click="downloadArchive">
           <Icon name="download" :size="16" />下载电子档案
         </button>
       </template>
@@ -51,7 +68,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
         <div class="card-head">
           <Icon name="award" :size="18" style="color: var(--color-accent)" />
           <h3>学期综合素质评价</h3>
-          <span class="tag" style="margin-left: auto">2026 秋季学期</span>
+          <span class="tag" style="margin-left: auto">{{ data.term || '本学期' }}</span>
         </div>
         <div class="card-body">
           <div class="metrics" style="grid-template-columns: repeat(5, minmax(0, 1fr))">
@@ -72,7 +89,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
           v-tilt
           role="button"
           tabindex="0"
-          :aria-label="'查看记录详情：' + r.title"
+          :aria-label="'查看记录详情：' + r.catLabel + ' ' + r.title + ' ' + r.time"
           style="cursor: pointer; overflow: hidden"
           @click="openRecord(r)"
           @keydown.enter.prevent="openRecord(r)"

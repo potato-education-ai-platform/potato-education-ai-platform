@@ -2,9 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { useTeacherAi } from './useTeacherAi'
+import AiResultModal from './components/AiResultModal.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Chips from '@/components/common/Chips.vue'
+import Modal from '@/components/common/Modal.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FilterEmpty from '@/components/common/FilterEmpty.vue'
@@ -13,6 +16,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/question-bank')
+const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 本地可写副本：加入试题篮 / 清空 / 生成试卷都直接更新它
 const questions = ref<any[]>([])
@@ -153,27 +157,49 @@ const levelText = computed(function () {
   return '压轴'
 })
 
-function addToBasket(q: any) {
+const basketBusy = ref(false)
+
+async function addToBasket(q: any) {
+  if (basketBusy.value) return
   if (basket.value.some(function (b: any) { return b.id === q.id })) {
     ui.toast('题目 ' + q.id + ' 已在试题篮中')
     return
   }
-  basket.value.push({ id: q.id, type: basketType(q.type), difficultyValue: q.difficultyValue })
-  ui.toast('已加入试题篮')
+  const next = basket.value.concat([{ id: q.id, type: basketType(q.type), difficultyValue: q.difficultyValue }])
+  basketBusy.value = true
+  try {
+    const res = await apiPost<any>('/v1/teacher/question-bank/basket', { basket: next }, newIdempotencyKey('basket'))
+    basket.value = res.data && Array.isArray(res.data.basket) ? res.data.basket : next
+    ui.toast('已加入试题篮')
+  } catch (e: any) {
+    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+  } finally {
+    basketBusy.value = false
+  }
 }
 
 async function clearBasket() {
+  if (basketBusy.value) return
   const ok = await ui.confirm(
     '清空后将移除试题篮中的全部 ' + basket.value.length + ' 道题，且无法恢复。',
     '清空试题篮'
   )
   if (!ok) return
-  basket.value = []
-  ui.toast('试题篮已清空')
+  basketBusy.value = true
+  try {
+    const res = await apiPost<any>('/v1/teacher/question-bank/basket', { basket: [] }, newIdempotencyKey('basket'))
+    basket.value = res.data && Array.isArray(res.data.basket) ? res.data.basket : []
+    ui.toast('试题篮已清空')
+  } catch (e: any) {
+    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+  } finally {
+    basketBusy.value = false
+  }
 }
 
 const generating = ref(false)
 async function generatePaper() {
+  if (generating.value || basketBusy.value) return
   if (!basket.value.length) {
     ui.toast('试题篮还是空的，先加入几道题吧。', 'warn')
     return
@@ -183,8 +209,8 @@ async function generatePaper() {
     await apiPost('/v1/teacher/question-bank/paper', {
       ids: basket.value.map(function (b: any) { return b.id }),
       difficulty: avgText.value
-    })
-    ui.toast('试卷已生成，可进入编辑')
+    }, newIdempotencyKey('paper'))
+    ui.toast('试卷已生成，可在上方「预览」查看试题篮结构')
   } catch (e: any) {
     ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
   } finally {
@@ -192,17 +218,31 @@ async function generatePaper() {
   }
 }
 
-function aiPaper() {
-  if (isDegraded.value) {
-    ui.toast('智能讲解暂不可用', 'warn')
-    return
-  }
-  ui.toast('AI 已按当前筛选生成组卷草稿')
+// AI 智能组卷：统一走 ai-services 的 aiChat；未配置 / 降级 / 模拟回复都在弹窗内说明
+async function aiPaper() {
+  const typeText = type.value === '全部' ? '全部题型' : type.value + '题'
+  await runAi({
+    title: 'AI 智能组卷',
+    prompt: '请按「' + version.value + ' · ' + grade.value + ' · ' + typeText + ' · 难度' + difficulty.value + '」生成一份七年级数学组卷草稿，列出题型分布、题量、难度结构与建议的讲评重点。',
+    degradedText: 'AI 智能组卷已停用，可继续手动选题加入试题篮并生成试卷。',
+    loadingText: 'AI 正在按当前筛选生成组卷草稿…',
+    pageDegraded: isDegraded.value
+  })
 }
 
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
+/* ---------- 试题篮预览（前端可直接完成：题型分布 + 难度结构） ---------- */
+const previewOpen = ref(false)
+function levelOf(v: number): string {
+  if (v < 0.4) return '基础'
+  if (v <= 0.6) return '中等'
+  return '压轴'
 }
+const basketRows = computed(function () {
+  return basket.value.map(function (b: any, i: number) {
+    const val = Number(b.difficultyValue || 0)
+    return { no: i + 1, id: b.id, type: b.type, level: levelOf(val), difficultyValue: val.toFixed(2) }
+  })
+})
 
 defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
 </script>
@@ -211,8 +251,8 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
   <div>
     <PageHeader title="题库与组卷" subtitle="海量校本与名校真题库，支持 AI 智能一键组卷" hero hero-theme="data">
       <template #actions>
-        <button class="btn btn-primary" type="button" @click="aiPaper">
-          <Icon name="sparkles" :size="16" />AI 智能组卷
+        <button class="btn btn-primary" type="button" :disabled="aiBusy" :aria-busy="aiBusy ? 'true' : 'false'" @click="aiPaper">
+          <Icon name="sparkles" :size="16" />{{ aiBusy ? 'AI 组卷中…' : 'AI 智能组卷' }}
         </button>
       </template>
     </PageHeader>
@@ -244,6 +284,10 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
     </AlertBar>
 
     <template v-else-if="view">
+      <!-- AI 未配置 / 已停用：页内提示条，不报错；手动选题与组卷仍可用 -->
+      <AlertBar v-if="statusUnavailable" tone="info" :title="statusTitle" style="margin-bottom: 16px">
+        AI 智能组卷当前不可用，可继续手动选题加入试题篮并生成试卷。
+      </AlertBar>
       <AlertBar v-if="isDegraded" tone="warn" title="智能讲解暂不可用">
         AI 智能组卷已停用，可继续手动选题加入试题篮并生成试卷。
       </AlertBar>
@@ -327,11 +371,11 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
                     <span v-for="t in c.q.tags" :key="t" class="tag tag-outline">{{ t }}</span>
                   </div>
                 </div>
-                <CoverArt v-if="c.q.figure" ratio="list" label="几何图位" style="flex-shrink: 0" />
+                <CoverArt v-if="c.q.figure" ratio="list" label="几何题配图" style="flex-shrink: 0" />
               </div>
 
               <div class="row row-end" style="margin-top: 12px">
-                <button class="btn btn-primary btn-sm" type="button" @click="addToBasket(c.q)">
+                <button class="btn btn-primary btn-sm" type="button" :disabled="basketBusy" @click="addToBasket(c.q)">
                   <Icon name="plus" :size="14" />加入试题篮
                 </button>
               </div>
@@ -355,6 +399,7 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
               class="more"
               type="button"
               style="background: none; border: 0; cursor: pointer"
+              :disabled="basketBusy"
               @click="clearBasket"
             >
               <Icon name="trash" :size="14" />清空
@@ -369,7 +414,7 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
                   type="button"
                   class="hint"
                   style="background: none; border: 0; cursor: pointer; color: var(--color-primary)"
-                  @click="todo('试题篮预览')"
+                  @click="previewOpen = true"
                 >预览</button>
               </div>
               <div
@@ -395,7 +440,7 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
               </div>
             </div>
             <div class="card-foot">
-              <button class="btn btn-primary btn-block" type="button" :disabled="generating" @click="generatePaper">
+              <button class="btn btn-primary btn-block" type="button" :disabled="generating || basketBusy" @click="generatePaper">
                 {{ generating ? '正在生成…' : '生成试卷' }}<Icon name="chev-r" :size="14" />
               </button>
             </div>
@@ -411,5 +456,51 @@ defineOptions({ name: 'teacher-question-bank-QuestionBankView' })
         </aside>
       </section>
     </template>
+
+    <!-- 试题篮预览：题型与难度结构（前端可直接完成） -->
+    <Modal :open="previewOpen" title="试题篮预览" @close="previewOpen = false">
+      <div class="row row-between row-wrap" style="gap: 8px">
+        <span class="hint">当前试题篮共 <b class="num">{{ basket.length }}</b> 题</span>
+        <span class="hint">预计难度 <b class="num">{{ avgText }}</b>（{{ levelText }}）</span>
+      </div>
+      <div class="table-wrap" style="margin-top: 16px">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>序号</th>
+              <th>题号</th>
+              <th>题型</th>
+              <th>预估难度</th>
+              <th class="r">难度值</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in basketRows" :key="b.id">
+              <td class="num">{{ b.no }}</td>
+              <td class="num">{{ b.id }}</td>
+              <td>{{ b.type }}题</td>
+              <td>{{ b.level }}</td>
+              <td class="r num">{{ b.difficultyValue }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint" style="margin-top: 16px">预览展示试题篮的题型与难度结构；完整题干与排版在生成试卷后查看。</p>
+      <template #foot>
+        <button class="btn" type="button" @click="previewOpen = false">关闭</button>
+      </template>
+    </Modal>
+
+    <AiResultModal
+      :open="aiState.open"
+      :title="aiState.title"
+      :mode="aiState.mode"
+      :reply="aiState.reply"
+      :simulated="aiState.simulated"
+      :message="aiState.message"
+      :degraded-text="aiState.degradedText"
+      :loading-text="aiState.loadingText"
+      @close="closeAi"
+    />
   </div>
 </template>

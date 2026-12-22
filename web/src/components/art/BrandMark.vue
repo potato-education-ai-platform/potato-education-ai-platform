@@ -1,16 +1,33 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import logoMark from '@/assets/logo-mark.png'
+import { readLocal } from '@/utils/localStore'
 
-// 品牌标记：公司官方 logo 的透明抠图（橙皮土豆 + 双绿芽，320×320 RGBA，源自 logo-full.png）。
-// 图形自带橙绿高明度色块，在深色侧栏与浅色页头都能直接辨认；保持透明、不加底托、不改图形。
+// 品牌标记：默认使用官方 logo；管理员在系统设置保存的品牌 Logo（admin.settings.logo）优先显示。
 withDefaults(defineProps<{ size?: number }>(), { size: 40 })
 defineOptions({ name: 'common-art-BrandMark' })
+
+const customLogo = ref('')
+function loadLogo() {
+  const saved = readLocal<{ dataUrl?: string } | null>('admin.settings.logo', null)
+  customLogo.value = saved && typeof saved.dataUrl === 'string' && saved.dataUrl.indexOf('data:image/') === 0 ? saved.dataUrl : ''
+}
+function onLogoEvent() { loadLogo() }
+onMounted(function () {
+  loadLogo()
+  window.addEventListener('mpe-logo-change', onLogoEvent)
+  window.addEventListener('storage', onLogoEvent)
+})
+onBeforeUnmount(function () {
+  window.removeEventListener('mpe-logo-change', onLogoEvent)
+  window.removeEventListener('storage', onLogoEvent)
+})
 </script>
 
 <template>
   <img
     class="brand-mark-logo"
-    :src="logoMark"
+    :src="customLogo || logoMark"
     :width="size"
     :height="size"
     :style="{ width: size + 'px', height: size + 'px' }"

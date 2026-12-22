@@ -1,0 +1,770 @@
+{
+  "time": "2026-12-22T05:21:24.135Z",
+  "scans": 32,
+  "totalNodes": 28,
+  "seriousCriticalNodes": 0,
+  "byImpact": {
+    "moderate": 27,
+    "minor": 1
+  },
+  "results": [
+    {
+      "viewport": "mobile-390",
+      "page": "site-home",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".footer-col:nth-child(1) > h4"
+              ],
+              "html": "<h4 data-v-8269048b=\"\">页面导航</h4>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "login",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "image-redundant-alt",
+          "impact": "minor",
+          "help": "Alternative text of images should not be repeated as text",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/image-redundant-alt?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                "img[width=\"32\"]"
+              ],
+              "html": "<img data-v-edac45ed=\"\" data-v-055e7ee9=\"\" class=\"brand-mark-logo\" src=\"data:image/png;base6...\" width=\"32\" height=\"32\" alt=\"马铃薯教育\" decoding=\"async\" draggable=\"",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "site-home",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".footer-col:nth-child(1) > h4"
+              ],
+              "html": "<h4 data-v-8269048b=\"\">页面导航</h4>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "login",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "student-home",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "student-ai-tutor",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "student-homework",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "teacher-home",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".stack:nth-child(1) > .card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3 data-v-be2f87d3=\"\">今日授课课表</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "teacher-ai",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "teacher-analytics",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3>知识点掌握度分析</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "parent-home",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "parent-children",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3 data-v-4bc85529=\"\">学习时间与权限管理</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "parent-fees",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".layout-main-side > .card > .card-head > h3"
+              ],
+              "html": "<h3 data-v-72456cf3=\"\">订单记录</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "parent-ai",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "admin-dashboard",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card.dashboard-card[data-v-15dd4ec2=\"\"]:nth-child(1) > .card-head[data-v-15dd4ec2=\"\"] > h3"
+              ],
+              "html": "<h3 data-v-15dd4ec2=\"\">每日活跃趋势</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "admin-users",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "admin-settings",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-390",
+      "page": "admin-ai",
+      "total": 0,
+      "seriousCritical": 0,
+      "violations": [],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "student-home",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "student-ai-tutor",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3 data-v-3d756954=\"\">对话历史</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "student-homework",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "teacher-home",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".stack:nth-child(1) > .card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3 data-v-be2f87d3=\"\">今日授课课表</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "teacher-ai",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "teacher-analytics",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3>知识点掌握度分析</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "parent-home",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "parent-children",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card:nth-child(1) > .card-head > h3"
+              ],
+              "html": "<h3 data-v-4bc85529=\"\">学习时间与权限管理</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "parent-fees",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".layout-main-side > .card > .card-head > h3"
+              ],
+              "html": "<h3 data-v-72456cf3=\"\">订单记录</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "parent-ai",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "admin-dashboard",
+      "total": 2,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "help": "Heading levels should only increase by one",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".card.dashboard-card[data-v-15dd4ec2=\"\"]:nth-child(1) > .card-head[data-v-15dd4ec2=\"\"] > h3"
+              ],
+              "html": "<h3 data-v-15dd4ec2=\"\">每日活跃趋势</h3>",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "admin-users",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "admin-settings",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "viewport": "desktop-1440",
+      "page": "admin-ai",
+      "total": 1,
+      "seriousCritical": 0,
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+          "nodes": [
+            {
+              "target": [
+                ".side-resizer"
+              ],
+              "html": "<div data-v-728e8e04=\"\" class=\"side-resizer\" role=\"separator\" aria-orientation=\"vertical\" aria-label=\"拖动调整侧栏宽度\" aria-valuenow=\"236\" aria-valuemin=\"200\" aria-val",
+              "summary": ""
+            }
+          ],
+          "nodeCount": 1
+        }
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    }
+  ]
+}

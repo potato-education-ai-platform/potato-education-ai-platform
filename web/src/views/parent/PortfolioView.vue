@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
+import { downloadPortfolio } from '@/utils/exportDocs'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Chips from '@/components/common/Chips.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
@@ -10,21 +12,32 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import FilterEmpty from '@/components/common/FilterEmpty.vue'
 import Icon from '@/components/common/Icon.vue'
 import CoverArt from '@/components/art/CoverArt.vue'
+import { mergeChildProfile } from './parentLocal'
 
+const router = useRouter()
 const session = useSession()
 const ui = useUi()
 
-// 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
-const params = { childId: session.childId }
+// 接口参数只取已确认孩子的 session.childId（session.child 为空时传空串，接口返回空态负载）
+const currentChildId = computed(function () { return session.child ? session.childId : '' })
+const childName = computed(function () { return session.child ? mergeChildProfile(session.child).name : '' })
+
+const params = { childId: currentChildId.value }
 const { data, loading, error, reload } = useAsync<any>('/v1/parent/portfolio', params)
 
 // 切换「当前孩子」后重新取数
-watch(function () { return session.childId }, function (id) {
+watch(currentChildId, function (id) {
   params.childId = id
   reload()
 })
 
-const showSkeleton = computed(function () { return loading.value && !data.value })
+// 未确认孩子 / 接口空态：不展示任何孩子数据
+const noChild = computed(function () { return !session.child || !!(data.value && data.value.empty) })
+const showSkeleton = computed(function () {
+  if (noChild.value || error.value) return false
+  if (!data.value) return true
+  return data.value.childId !== currentChildId.value
+})
 const isEmpty = computed(function () { return ui.state === 'empty' })
 
 const chip = ref('all')
@@ -48,8 +61,36 @@ const filtered = computed(function () {
   return records.filter(function (r: any) { return r.category === chip.value })
 })
 
+// 电子档案导出：把当前档案数据（综合素质评价 + 全部成长记录）生成本机可打印 HTML 并下载
+const canDownload = computed(function () {
+  const d = data.value
+  if (!d || d.empty || noChild.value) return false
+  const evaluation = Array.isArray(d.evaluation) ? d.evaluation : []
+  const records = Array.isArray(d.records) ? d.records : []
+  return evaluation.length > 0 || records.length > 0
+})
 function downloadArchive() {
-  ui.toast('电子档案打包中，完成后可下载')
+  const d = data.value
+  if (!d || d.empty) return
+  const metrics = (Array.isArray(d.evaluation) ? d.evaluation : []).map(function (it: any) {
+    return { label: it.label, value: it.stars + ' 星' }
+  })
+  const records = (Array.isArray(d.records) ? d.records : []).map(function (r: any) {
+    const isWord = r.category === 'word'
+    const title = r.title || (r.teacher ? r.teacher.name : '成长记录')
+    const desc = isWord
+      ? ((r.teacher ? r.teacher.name + (r.teacher.sub ? ' · ' + r.teacher.sub : '') + '：' : '') + (r.text || ''))
+      : (r.meta || '')
+    return { catLabel: r.catLabel || '记录', title: title, time: r.date || '', desc: desc }
+  })
+  const ok = downloadPortfolio({
+    owner: childName.value || '孩子',
+    term: '本学期',
+    metrics: metrics,
+    records: records
+  })
+  if (ok) ui.toast('成长档案已生成并下载')
+  else ui.toast('没能开始下载，请检查浏览器下载权限', 'bad')
 }
 
 function stars(n: number): number[] {
@@ -65,7 +106,7 @@ defineOptions({ name: 'parent-portfolio-PortfolioView' })
   <div class="pf-page pf-portfolio">
     <PageHeader
       title="成长档案"
-      :subtitle="'珍藏' + session.child.name + '的荣誉证书、优秀作品与成长瞬间'"
+      :subtitle="'珍藏' + (childName || '孩子') + '的荣誉证书、优秀作品与成长瞬间'"
       hero
       hero-theme="campus"
     >
@@ -73,12 +114,24 @@ defineOptions({ name: 'parent-portfolio-PortfolioView' })
         <Icon name="award" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <button class="btn btn-primary pf-download" type="button" @click="downloadArchive">
+        <button v-if="canDownload" class="btn btn-primary pf-download" type="button" @click="downloadArchive">
           <Icon name="download" :size="16" />下载电子档案
         </button>
       </template>
     </PageHeader>
 
+    <!-- 未确认孩子：统一空态，不展示任何孩子数据 -->
+    <div v-if="noChild" class="card pf-state-card">
+      <EmptyState title="还没有已确认的孩子" desc="请先到孩子管理绑定孩子并等待学校确认，确认后这里会展示成长档案。">
+        <template #action>
+          <div class="pf-state-actions">
+            <button class="btn btn-primary" type="button" @click="router.push('/parent/children')">去孩子管理</button>
+          </div>
+        </template>
+      </EmptyState>
+    </div>
+
+    <template v-else>
     <!-- 加载：骨架屏 -->
     <div v-if="showSkeleton" class="pf-skel" aria-hidden="true">
       <div class="pf-filter pf-filter--skel">
@@ -113,7 +166,7 @@ defineOptions({ name: 'parent-portfolio-PortfolioView' })
         <template #action>
           <div class="pf-state-actions">
             <button class="btn btn-primary" type="button" @click="ui.setState('default')">回到默认状态</button>
-            <button class="btn" type="button" @click="downloadArchive">下载电子档案</button>
+            <button v-if="canDownload" class="btn" type="button" @click="downloadArchive">下载电子档案</button>
           </div>
         </template>
       </EmptyState>
@@ -256,6 +309,7 @@ defineOptions({ name: 'parent-portfolio-PortfolioView' })
           <FilterEmpty />
         </div>
       </section>
+    </template>
     </template>
   </div>
 </template>

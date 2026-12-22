@@ -1,0 +1,362 @@
+{
+  "time": "2026-12-22T05:49:02.585Z",
+  "dist": "/tmp/potatoedu-main/web/dist-prod",
+  "passed": 40,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "产物包含多个 JS 文件（分块构建，非单文件内联）",
+      "ok": true,
+      "detail": "87 个 JS 文件"
+    },
+    {
+      "name": "产物包含独立 CSS 文件",
+      "ok": true,
+      "detail": "56 个 CSS 文件"
+    },
+    {
+      "name": "index.html 引用外部 JS（<script src>）",
+      "ok": true,
+      "detail": "./assets/index-BLIeMz0O.js"
+    },
+    {
+      "name": "index.html 引用外部 CSS（<link rel=stylesheet>）",
+      "ok": true,
+      "detail": "./assets/index-D7XOt5c4.css"
+    },
+    {
+      "name": "index.html 无大段内联应用脚本（内联脚本最长 < 4KB）",
+      "ok": true,
+      "detail": "最长内联脚本 0 字符；总内联脚本 0 段"
+    },
+    {
+      "name": "引用资源存在：./assets/index-BLIeMz0O.js",
+      "ok": true,
+      "detail": "assets/index-BLIeMz0O.js"
+    },
+    {
+      "name": "引用资源存在：./assets/index-D7XOt5c4.css",
+      "ok": true,
+      "detail": "assets/index-D7XOt5c4.css"
+    },
+    {
+      "name": "不含演示账号（STU12345 / TEA12345 / PAR12345）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示初始密码（admin12345 / 12345678 / 1234567）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含「本地演示账号」文案",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含「演示账号」文案（正式构建无演示账号提示）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 AI Key 明文示例（sk-… 形态）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含故障注入关键字「故障注入」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含故障注入关键字「__MPE_FAULT__」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含故障注入关键字「__FAULT_INJECTION__」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含故障注入关键字「setFault」（若仅作为正式构建空实现存在，需与 pm 确认后再决定是否允许）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「no resolver」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「mpe-mock-db-v1:」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「setupStudentApi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「setupAiApi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「setupTeacherApi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「setupParentApi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「setupAdminApi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「resetMockDb」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「mockDbGet」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「mockDbSet」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「mockAi」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含 mock/演示数据特征「模拟测试通过」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "产物文件名不含 mock/demo 模块名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示数据人名「马小薯」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示数据人名「马小小」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示数据人名「马妈妈」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示数据人名「王老师」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "不含演示数据人名「张校长」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "包含真实登录接口 /v1/auth/login",
+      "ok": true,
+      "detail": "/v1/auth/login 出现 1 次"
+    },
+    {
+      "name": "包含真实会话接口 /v1/auth/me",
+      "ok": true,
+      "detail": "/v1/auth/me 出现 2 次"
+    },
+    {
+      "name": "包含真实 AI 接口路径（至少一项）",
+      "ok": true,
+      "detail": "命中：/v1/ai/chat, /v1/ai/status"
+    },
+    {
+      "name": "包含真实 fetch 请求实现（credentials include）",
+      "ok": true,
+      "detail": "credentials include 37 次"
+    },
+    {
+      "name": "包含 Idempotency-Key 请求头",
+      "ok": true,
+      "detail": "Idempotency-Key 出现 1 次"
+    },
+    {
+      "name": "不包含 mock 默认提示「no resolver」的兜底分支（真实模式走 fetch）",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "credentialFindings": [],
+  "demoCopyFindings": [],
+  "faultFindings": [],
+  "mockFindings": [],
+  "files": [
+    "assets/AccountSetupView-B8na-dX0.css",
+    "assets/AccountSetupView-xEO0T61O.js",
+    "assets/AdminPager-CWzgFo2s.css",
+    "assets/AdminPager-RWfPAnpu.js",
+    "assets/AiAssistantView-BQLTk1_h.js",
+    "assets/AiAssistantView-BRlwvwVn.css",
+    "assets/AiAvatar-BozBx9jl.css",
+    "assets/AiAvatar-Do0s3tSO.js",
+    "assets/AiResultModal-COBzA6Di.css",
+    "assets/AiResultModal-b-yco4Ey.js",
+    "assets/AiTutorView-CUvAhykP.js",
+    "assets/AiTutorView-vVJ5UAr1.css",
+    "assets/AlertBar.vue_vue_type_script_setup_true_lang--pP4Km4E.js",
+    "assets/AnalyticsView-3tq3c9oA.js",
+    "assets/AvatarEditor-BkDZouQ0.js",
+    "assets/AvatarEditor-DP7n4QI5.css",
+    "assets/BarChart.vue_vue_type_script_setup_true_lang-C5I1XaWY.js",
+    "assets/ChildView-42UlcfxC.js",
+    "assets/ChildView-Ch0X48ES.css",
+    "assets/Chips.vue_vue_type_script_setup_true_lang-BaPYOBFS.js",
+    "assets/ClassView-6p9dtcHc.css",
+    "assets/ClassView-BmAcDOgC.css",
+    "assets/ClassView-DseTmmQ4.js",
+    "assets/ClassView-OYvrvZWv.js",
+    "assets/ClassroomView-BnEhvzHt.js",
+    "assets/ClassroomView-lJagxOXs.css",
+    "assets/CommunityView-Ch9t7ltR.js",
+    "assets/CommunityView-CsNVjaOW.css",
+    "assets/CommunityView-DfGoVD3G.js",
+    "assets/CommunityView-iex5Jffy.css",
+    "assets/CourseDetailView-B3DZ-i5h.css",
+    "assets/CourseDetailView-CAJhNqrK.js",
+    "assets/CoursesView-Bj2d1d-e.js",
+    "assets/CoursesView-DIXcEGhl.css",
+    "assets/CoursesView-DVjAA3vb.js",
+    "assets/CoursesView-Dpc4lggX.css",
+    "assets/CoverArt-BA_idBwH.js",
+    "assets/CoverArt-DDrNk2n6.css",
+    "assets/DashboardView-C2X7f9RC.js",
+    "assets/DashboardView-Dc8JZxiY.css",
+    "assets/DonutChart.vue_vue_type_script_setup_true_lang-CUmHZmyE.js",
+    "assets/EducationView-BP-UrKCm.js",
+    "assets/EducationView-C2bbjD2d.css",
+    "assets/EmptyState.vue_vue_type_script_setup_true_lang-oT6F4MkJ.js",
+    "assets/ExploreView-CmySMN1f.css",
+    "assets/ExploreView-CwicwiY9.js",
+    "assets/FeesView-D4IjwFLB.css",
+    "assets/FeesView-DE-ZqvWs.js",
+    "assets/FilterEmpty.vue_vue_type_script_setup_true_lang-C3lHamEB.js",
+    "assets/FinanceView-4L3qur-P.js",
+    "assets/FinanceView-CheefDrj.css",
+    "assets/GrowthView-BRABFDoq.js",
+    "assets/HealthView-CGyxGgCD.css",
+    "assets/HealthView-tRVc2z0r.js",
+    "assets/HomeView-B1mRskr1.js",
+    "assets/HomeView-BLc7WXmR.js",
+    "assets/HomeView-BoZ3XHtr.css",
+    "assets/HomeView-DA-dMQ2z.js",
+    "assets/HomeView-DztgEKga.css",
+    "assets/HomeView-pCd1GCd_.css",
+    "assets/HomeworkSubmitView-BIMYSGJQ.js",
+    "assets/HomeworkSubmitView-BXJatkMn.css",
+    "assets/HomeworkView-B5Ce0Bu6.js",
+    "assets/HomeworkView-C56-fhZF.css",
+    "assets/HomeworkView-CFPuoUIo.js",
+    "assets/LessonsView-B0-D-SK7.css",
+    "assets/LessonsView-DNB6UINM.js",
+    "assets/LineChart.vue_vue_type_script_setup_true_lang-DB2gl1Pe.js",
+    "assets/LiveView-CAczvXw6.css",
+    "assets/LiveView-CIrCtzh2.js",
+    "assets/LiveView-Re1QdhTT.js",
+    "assets/LiveView-st15pqJS.css",
+    "assets/LoginView-BGnOU5PM.css",
+    "assets/LoginView-bNJ2BCcR.js",
+    "assets/MascotArt-CDKw1TOW.js",
+    "assets/MascotArt-Dt4h-CD3.css",
+    "assets/MessageView-BNCboUSd.css",
+    "assets/MessageView-BNT6NHpQ.js",
+    "assets/MessageView-Cxf-R0u4.css",
+    "assets/MessageView-D-_v70SG.js",
+    "assets/MessageView-DDcjARh3.css",
+    "assets/MessageView-DS-YPCu5.js",
+    "assets/MetricGroup.vue_vue_type_script_setup_true_lang-BLZzTX9q.js",
+    "assets/Modal.vue_vue_type_script_setup_true_lang-BBERTl8k.js",
+    "assets/PageHeader-Dhgf07wM.css",
+    "assets/PageHeader.vue_vue_type_script_setup_true_lang-bsU6Mzvb.js",
+    "assets/PlaceholderView-Cwb_2otU.js",
+    "assets/PortfolioView-BiO14ce9.css",
+    "assets/PortfolioView-CLFQjX4B.js",
+    "assets/PortfolioView-CMtcrSOa.js",
+    "assets/PotatoAvatar-B3HVcwBj.css",
+    "assets/PotatoAvatar-GPQAb_8E.js",
+    "assets/PracticeView-B32GT3W1.css",
+    "assets/PracticeView-COxq03KM.js",
+    "assets/ProfileView-9XBB2Ff0.css",
+    "assets/ProfileView-BQKYN8AK.js",
+    "assets/ProfileView-BjYts4_E.css",
+    "assets/ProfileView-Cn96GMSn.js",
+    "assets/ProfileView-CsIDccQk.js",
+    "assets/ProfileView-DCBPVyoF.css",
+    "assets/QuestionBankView-BNmZIXmm.js",
+    "assets/RadarChart-DacJY_1G.css",
+    "assets/RadarChart-DcLdDiiJ.js",
+    "assets/ReportView-5NgYdAk4.js",
+    "assets/ReportView-BUmUatok.css",
+    "assets/ReviewView-BDhA1pxt.css",
+    "assets/ReviewView-BO5-bpY7.js",
+    "assets/SafetyView-B9QI60d1.css",
+    "assets/SafetyView-Cjlzoqnd.js",
+    "assets/SceneArt-5zEj7pXP.js",
+    "assets/SceneArt-d1nmeys2.css",
+    "assets/ScheduleView-DGdhnodU.js",
+    "assets/ScheduleView-DSmkxwoS.js",
+    "assets/ScheduleView-DbByBWqc.css",
+    "assets/Segmented.vue_vue_type_script_setup_true_lang-Dse5CqTS.js",
+    "assets/SettingsView-De5QFpcw.js",
+    "assets/SettingsView-Jf0ASuMI.css",
+    "assets/SiteHomeView-C2awbLSQ.css",
+    "assets/SiteHomeView-CutXEAik.js",
+    "assets/StatCard.vue_vue_type_script_setup_true_lang-YXb12JsJ.js",
+    "assets/Tabs.vue_vue_type_script_setup_true_lang-CaeWB321.js",
+    "assets/TeachersView-BBlKp__C.css",
+    "assets/TeachersView-BsMedlGl.js",
+    "assets/ToolsView-DdYKvmKB.css",
+    "assets/ToolsView-sXsatTDA.js",
+    "assets/UsersView-Ba32nSPP.js",
+    "assets/UsersView-DjnQVNzc.css",
+    "assets/VerticalTabs.vue_vue_type_script_setup_true_lang-KzglsxxY.js",
+    "assets/ai-cat-Ds1JFWXX.jpg",
+    "assets/ai-room-CSA1zb0c.jpg",
+    "assets/aiConfig-CULlyBSw.js",
+    "assets/date-CkUUMPJE.js",
+    "assets/exportDocs-DUklR_dk.js",
+    "assets/index-BLIeMz0O.js",
+    "assets/index-D7XOt5c4.css",
+    "assets/login-4LxHl7-n.css",
+    "assets/login-D2IHjsEZ.js",
+    "assets/logo-mark-CMWljU7g.png",
+    "assets/mascot-cat-CbCykuC9.js",
+    "assets/mascot-cat-DC6mAkaQ.jpg",
+    "assets/parentLocal-IAvMOxrV.js",
+    "assets/pixel-C18Id-vS.js",
+    "assets/upload-DtIZHSsR.js",
+    "assets/useAiStatus-BM0EgMM2.js",
+    "assets/useChat-B8i6U8Lk.js",
+    "assets/useFullscreen-BpI08oiT.js",
+    "assets/useTeacherAi-DUK3Fcv-.js",
+    "index.html"
+  ]
+}

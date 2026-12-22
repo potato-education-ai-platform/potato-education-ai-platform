@@ -1,0 +1,76 @@
+/* 主题方案：html[data-theme] 覆盖主色与侧栏 + 侧栏品牌标 */
+/* =========================================================
+   主题方案（面向中小学生：花哨、单纯、可爱）
+   通过 html[data-theme] 覆盖主色与侧栏，切换即时生效并本地持久化
+   ========================================================= */
+.theme-row { display: flex; gap: 10px; padding: 2px 12px 10px; }
+.theme-dot {
+  width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent;
+  cursor: pointer; padding: 0; position: relative;
+  box-shadow: inset 0 0 0 1px rgba(16, 23, 40, .12);
+  transition: transform 160ms var(--ease-out), border-color 160ms;
+}
+.theme-dot:hover { transform: translateY(-2px); }
+.theme-dot.is-active { border-color: var(--color-ink); }
+.theme-dot.is-active::after {
+  content: ""; position: absolute; inset: 0; margin: auto;
+  width: 8px; height: 4px; border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+
+/* 薄荷：青绿 + 奶黄 */
+html[data-theme="mint"] {
+  --color-primary: #0E9F8E; --color-primary-50: #E4F8F3; --color-primary-100: #C9F1E8;
+  --color-primary-200: #A3E7DB; --color-primary-300: #6FD5C5; --color-primary-400: #3FBFAD;
+  --color-primary-500: #16AC99; --color-primary-600: #0E9F8E; --color-primary-700: #0A7F72;
+  --color-primary-800: #075F56; --color-primary-900: #054640;
+  --color-accent: #F7B733; --color-accent-50: #FFF7E3; --color-accent-100: #FDEBC0;
+  --color-canvas: #F3FAF8; --color-side: #0C3B37; --color-side-2: #062724;
+}
+/* 蜜桃：玫粉 + 橙 */
+html[data-theme="peach"] {
+  --color-primary: #EC5D86; --color-primary-50: #FDECF1; --color-primary-100: #FBD8E3;
+  --color-primary-200: #F8B6C9; --color-primary-300: #F38FAB; --color-primary-400: #EF7095;
+  --color-primary-500: #EE6690; --color-primary-600: #EC5D86; --color-primary-700: #C44168;
+  --color-primary-800: #9B2F50; --color-primary-900: #72203A;
+  --color-accent: #FF9F45; --color-accent-50: #FFF3E6; --color-accent-100: #FFE3C6;
+  --color-canvas: #FFF6F8; --color-side: #4A1830; --color-side-2: #300F20;
+}
+/* 柠檬：明黄 + 天蓝 */
+html[data-theme="lemon"] {
+  --color-primary: #D89A0F; --color-primary-50: #FFF8E3; --color-primary-100: #FDEEC0;
+  --color-primary-200: #FADF92; --color-primary-300: #F5CB5C; --color-primary-400: #ECB62E;
+  --color-primary-500: #E0A21B; --color-primary-600: #D89A0F; --color-primary-700: #AE7907;
+  --color-primary-800: #825A05; --color-primary-900: #5C3F03;
+  --color-accent: #37A6E0; --color-accent-50: #E8F6FE; --color-accent-100: #CCEBFB;
+  --color-canvas: #FFFBF0; --color-side: #3B2E06; --color-side-2: #251C02;
+}
+/* 晴空：天蓝 + 云白 */
+html[data-theme="sky"] {
+  --color-primary: #1B84DC; --color-primary-50: #E8F4FE; --color-primary-100: #CFE9FC;
+  --color-primary-200: #A8D8F8; --color-primary-300: #79C2F2; --color-primary-400: #47A9E8;
+  --color-primary-500: #2593E2; --color-primary-600: #1B84DC; --color-primary-700: #1268B3;
+  --color-primary-800: #0C4D85; --color-primary-900: #07355C;
+  --color-accent: #FFC94D; --color-accent-50: #FFF8E4; --color-accent-100: #FFEEC0;
+  --color-canvas: #F3F9FF; --color-side: #0B2E4D; --color-side-2: #061E33;
+}
+/* 葡萄：紫罗兰 + 薄荷 */
+html[data-theme="grape"] {
+  --color-primary: #7451D8; --color-primary-50: #F1ECFD; --color-primary-100: #E3DAFB;
+  --color-primary-200: #CBBBF6; --color-primary-300: #AE96EF; --color-primary-400: #9375E6;
+  --color-primary-500: #7F5FDC; --color-primary-600: #7451D8; --color-primary-700: #5A3AB0;
+  --color-primary-800: #422A85; --color-primary-900: #2E1D5E;
+  --color-accent: #34D3B5; --color-accent-50: #E6FBF7; --color-accent-100: #C6F5EC;
+  --color-canvas: #F8F5FF; --color-side: #2A1B54; --color-side-2: #1A1036;
+}
+
+
+/* 侧栏品牌标：公司 logo 抠图，透明底、无金边 */
+.brand-mark-img {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35));
+}

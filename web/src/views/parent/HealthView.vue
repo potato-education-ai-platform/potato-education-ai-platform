@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
@@ -14,31 +15,52 @@ import BarChart from '@/components/charts/BarChart.vue'
 import DonutChart from '@/components/charts/DonutChart.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
 
+const router = useRouter()
 const session = useSession()
 const ui = useUi()
 
-// 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
-const params = { childId: session.childId }
+// 接口参数只取已确认孩子的 session.childId（session.child 为空时传空串，接口返回空态负载）
+const currentChildId = computed(function () { return session.child ? session.childId : '' })
+const childName = computed(function () { return session.child ? session.child.name : '' })
+
+const params = { childId: currentChildId.value }
 const { data, loading, error, reload } = useAsync<any>('/v1/parent/health', params)
 
 // 切换「当前孩子」后重新取数
-watch(function () { return session.childId }, function (id) {
+watch(currentChildId, function (id) {
   params.childId = id
   reload()
+  counselOpen.value = false
 })
 
-const showSkeleton = computed(function () { return loading.value && !data.value })
+// 未确认孩子 / 接口空态：不展示任何孩子数据
+const noChild = computed(function () { return !session.child || !!(data.value && data.value.empty) })
+const showSkeleton = computed(function () {
+  if (noChild.value || error.value) return false
+  if (!data.value) return true
+  return data.value.childId !== currentChildId.value
+})
 const isEmpty = computed(function () { return ui.state === 'empty' })
+
+// 已持久化的预约记录（刷新后仍显示最近一次预约）
+const latestBooking = computed(function () {
+  if (!data.value || data.value.empty) return null
+  const list = data.value.counselBookings || []
+  return list.length ? list[0] : null
+})
 
 // ---- 预约心理老师弹窗 ----
 const counselOpen = ref(false)
 const submitting = ref(false)
-const booked = ref('')
 const counselForm = reactive({ time: '', note: '' })
 const counselErrors = ref<Record<string, string>>({})
 
 function openCounsel() {
-  const times = data.value ? data.value.counselTimes : []
+  if (noChild.value) {
+    router.push('/parent/children')
+    return
+  }
+  const times = data.value && data.value.counselTimes ? data.value.counselTimes : []
   counselForm.time = times[0] || ''
   counselForm.note = ''
   counselErrors.value = {}
@@ -46,20 +68,24 @@ function openCounsel() {
 }
 
 async function submitCounsel() {
+  if (submitting.value) return
   const e: Record<string, string> = {}
+  const times = data.value && data.value.counselTimes ? data.value.counselTimes : []
   if (!counselForm.time) e.time = '请选择预约时间'
+  else if (times.indexOf(counselForm.time) < 0) e.time = '请选择有效的预约时间'
+  if (counselForm.note.length > 200) e.note = '想说的话请控制在 200 字以内'
   counselErrors.value = e
   if (Object.keys(e).length > 0) return
   submitting.value = true
   try {
     await apiPost('/v1/parent/health/counsel', {
-      childId: session.childId,
+      childId: currentChildId.value,
       time: counselForm.time,
       note: counselForm.note.trim()
-    })
-    booked.value = counselForm.time
-    ui.toast('预约已提交，心理老师确认后会通过家校沟通通知您')
+    }, newIdempotencyKey())
     counselOpen.value = false
+    ui.toast('预约已记录，可在本页查看预约信息')
+    reload()
   } catch (err: any) {
     ui.toast(err.userMessage || '这次预约没能完成，请稍后再试一次。', 'bad')
   } finally {
@@ -74,7 +100,7 @@ defineOptions({ name: 'parent-health-HealthView' })
   <div class="pf-page pf-health">
     <PageHeader
       title="身心健康"
-      :subtitle="'关注' + session.child.name + '的体能发展、用眼健康与情绪状态'"
+      :subtitle="'关注' + (childName || '孩子') + '的体能发展、用眼健康与情绪状态'"
       hero
       hero-theme="campus"
     >
@@ -85,6 +111,16 @@ defineOptions({ name: 'parent-health-HealthView' })
       </template>
     </PageHeader>
 
+    <!-- 未确认孩子：统一空态，不展示任何孩子数据 -->
+    <div v-if="noChild" class="card pf-state-card">
+      <EmptyState title="还没有已确认的孩子" desc="请先到孩子管理绑定孩子并等待学校确认，确认后这里会显示体测、屏幕时长与情绪状态。">
+        <template #action>
+          <button class="btn btn-primary" type="button" @click="router.push('/parent/children')">去孩子管理</button>
+        </template>
+      </EmptyState>
+    </div>
+
+    <template v-else>
     <!-- 加载：骨架屏 -->
     <div v-if="showSkeleton" class="pf-skel" aria-hidden="true">
       <section class="pf-stats-skel">
@@ -224,8 +260,8 @@ defineOptions({ name: 'parent-health-HealthView' })
                 <button class="btn btn-primary pf-mood-btn" type="button" @click="openCounsel">
                   <Icon name="calendar" :size="16" />{{ data.mood.actionLabel }}
                 </button>
-                <p v-if="booked" class="pf-booked num">
-                  已预约：{{ booked }}（待心理老师确认）
+                <p v-if="latestBooking" class="pf-booked num">
+                  已预约：{{ latestBooking.time }}（{{ latestBooking.status }}）
                 </p>
               </div>
             </div>
@@ -233,16 +269,17 @@ defineOptions({ name: 'parent-health-HealthView' })
         </section>
       </div>
     </template>
+    </template>
 
     <!-- 预约心理老师 -->
     <Modal :open="counselOpen" title="预约心理老师" size="sm" @close="counselOpen = false">
       <div class="field">
         <label for="ph-counsel-time">预约时间</label>
         <div class="field-stack">
-          <select id="ph-counsel-time" v-model="counselForm.time" class="select">
+          <select id="ph-counsel-time" v-model="counselForm.time" class="select" :disabled="submitting" :aria-invalid="!!counselErrors.time" :aria-describedby="counselErrors.time ? 'ph-counsel-time-err' : undefined">
             <option v-for="t in (data && data.counselTimes) || []" :key="t" :value="t">{{ t }}</option>
           </select>
-          <p v-if="counselErrors.time" class="field-error">{{ counselErrors.time }}</p>
+          <p v-if="counselErrors.time" id="ph-counsel-time-err" class="field-error">{{ counselErrors.time }}</p>
         </div>
       </div>
       <div class="field">
@@ -251,8 +288,13 @@ defineOptions({ name: 'parent-health-HealthView' })
           id="ph-counsel-note"
           v-model="counselForm.note"
           class="input"
+          :disabled="submitting"
           placeholder="可简单描述想聊的话题（选填）"
+          :class="{ 'is-error': counselErrors.note }"
+          :aria-invalid="!!counselErrors.note"
+          :aria-describedby="counselErrors.note ? 'ph-counsel-note-err' : undefined"
         />
+        <p v-if="counselErrors.note" id="ph-counsel-note-err" class="field-error">{{ counselErrors.note }}</p>
       </div>
       <p class="hint">{{ data ? data.counselHint : '' }}</p>
       <template #foot>

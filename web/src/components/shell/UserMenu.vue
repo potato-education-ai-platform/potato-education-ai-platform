@@ -7,6 +7,7 @@ import type { AuthRole } from '@/data/accounts'
 import Icon from '@/components/common/Icon.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { THEMES, applyTheme, currentTheme } from '@/composables/useTheme'
+import { appLogout } from '@/api/auth'
 import '@/styles/mobile-menu.css'
 
 const session = useSession()
@@ -17,6 +18,7 @@ const router = useRouter()
 const open = ref(false)
 const isMobile = ref(false)
 const confirmLogout = ref(false)
+const loggingOut = ref(false)
 const trigger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const closeBtn = ref<HTMLButtonElement | null>(null)
@@ -94,6 +96,7 @@ function onDocKey(e: KeyboardEvent) {
   if (!open.value) return
   if (e.key === 'Escape') {
     e.preventDefault(); e.stopPropagation()
+    if (loggingOut.value) return
     if (confirmLogout.value) cancelLogout(); else closeMenu()
     return
   }
@@ -143,8 +146,16 @@ function goProfile() { closeMenu(false); router.push(profileRoute.value) }
 function goAccountSettings() { closeMenu(false); router.push({ path: '/account-setup', query: { role: session.role, from: 'account' } }) }
 function requestLogout() { confirmLogout.value = true; nextTick(function () { const el = panel.value?.querySelector<HTMLButtonElement>('.um-confirm-cancel'); el?.focus() }) }
 function cancelLogout() { confirmLogout.value = false; nextTick(function () { closeBtn.value?.focus() }) }
-function performLogout() {
-  try { session.logout() } finally {
+// 登出统一走 core-auth 的 appLogout()：先等待 provider.logout()（正式模式调后端），再清理本地会话。
+async function performLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await appLogout()
+  } catch (e) {
+    // appLogout 内部已兜底清理本地会话；这里仅保证界面不卡在确认态
+  } finally {
+    loggingOut.value = false
     open.value = false; confirmLogout.value = false; lockBackground(false)
     router.replace({ path: '/login', query: { loggedOut: '1' } })
   }
@@ -182,7 +193,7 @@ defineOptions({ name: 'common-shell-UserMenu' })
       :aria-expanded="open"
       aria-haspopup="dialog"
       aria-controls="user-menu-panel"
-      :aria-label="'打开账号菜单，当前登录：' + roleLabel + '，' + session.user.name"
+      title="账号菜单"
       @click="toggle"
     >
       <UserAvatar :role="session.role as AuthRole" :name="session.user.name" size="sm" dark />
@@ -317,8 +328,8 @@ defineOptions({ name: 'common-shell-UserMenu' })
               <span><Icon name="lock" :size="15" />需要重新输入密码验证身份</span>
             </div>
             <div class="um-confirm-actions">
-              <button class="btn um-confirm-cancel" type="button" @click="cancelLogout">取消</button>
-              <button class="btn btn-primary um-confirm-ok" type="button" @click="performLogout"><Icon name="logout" :size="16" />退出并重新登录</button>
+              <button class="btn um-confirm-cancel" type="button" :disabled="loggingOut" @click="cancelLogout">取消</button>
+              <button class="btn btn-primary um-confirm-ok" type="button" :disabled="loggingOut" :aria-busy="loggingOut" @click="performLogout"><Icon name="logout" :size="16" aria-hidden="true" />{{ loggingOut ? '退出中…' : '退出并重新登录' }}</button>
             </div>
           </div>
         </section>

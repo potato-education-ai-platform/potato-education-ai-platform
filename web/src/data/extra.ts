@@ -28,10 +28,10 @@ export const parentProfile = {
     { id: 'k2', name: '马小豆', klass: '三年级 1 班', avatar: '豆', main: false, tags: ['已开通成长档案'] }
   ],
   settings: [
-    { key: 'notice', label: '作业与考勤提醒', desc: '作业截止、到校考勤、异常离校', on: true },
-    { key: 'report', label: '每周学情周报', desc: '每周日 20:00 推送本周学习概览', on: true },
-    { key: 'fee', label: '缴费到期提醒', desc: '订单到期前 3 天提醒', on: true },
-    { key: 'marketing', label: '课程推荐消息', desc: '接收新课程与活动推荐', on: false }
+    { key: 'notice', label: '作业与考勤提醒', desc: '首页展示作业截止、到校考勤与异常离校信息', on: true },
+    { key: 'report', label: '每周学情周报', desc: '每周日生成上周学习概览', on: true },
+    { key: 'fee', label: '缴费到期提醒', desc: '订单到期前 3 天在首页提示', on: true },
+    { key: 'marketing', label: '课程推荐消息', desc: '展示新课程与活动推荐', on: false }
   ],
   services: [
     { label: '绑定新孩子', icon: 'users', desc: '使用孩子学号与学校编码绑定' },

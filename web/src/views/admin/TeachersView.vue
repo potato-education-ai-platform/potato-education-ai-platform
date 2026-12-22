@@ -2,7 +2,8 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { readLocal, writeLocal, downloadText, safeFilename } from '@/utils/localStore'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -27,6 +28,12 @@ const view = computed(function () { return data.value || last.value })
 const showSkeleton = computed(function () { return loading.value && !view.value })
 const subjectOptions = computed(function () { return (view.value && view.value.subjectOptions) || [] })
 const titleOptions = computed(function () { return (view.value && view.value.titleOptions) || [] })
+
+function errorText(e: any, fallback: string): string {
+  if (e && typeof e.userMessage === 'string' && e.userMessage) return e.userMessage
+  if (e && typeof e.message === 'string' && e.message && e.message.indexOf('MPE-') !== 0) return e.message
+  return fallback
+}
 
 const chip = ref('all')
 const keyword = ref('')
@@ -61,19 +68,29 @@ const pageRows = computed(function () {
 
 watch([chip, keyword], function () { page.value = 1 })
 
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
-}
-
+// 导出教师名单：同步 guard + loading 文案 + 每次操作新的幂等键
 const exporting = ref(false)
+function csvCell(v: unknown) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"' }
+function exportDate() {
+  const d = new Date()
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+}
 async function exportTeachers() {
   if (exporting.value) return
   exporting.value = true
   try {
-    await apiPost('/v1/admin/teachers/export', { subject: chip.value })
-    ui.toast('教师名单导出任务已创建')
+    await apiPost<any>('/v1/admin/teachers/export', { subject: chip.value }, newIdempotencyKey())
+    const lines = []
+    lines.push(['姓名', '职称', '任教学科与班级', '本学期课时', '学生评分', '状态'].map(csvCell).join(','))
+    filtered.value.forEach(function (r) {
+      lines.push([r.name, titleText(r.titles), r.subject + ' / ' + r.classes, String(r.hours), String(r.score), r.status].map(csvCell).join(','))
+    })
+    const ok = downloadText(safeFilename('教师名单-' + exportDate() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+    if (ok) ui.toast('教师名单已导出到本机（CSV）')
+    else ui.toast('教师名单生成失败，请稍后再试。', 'bad')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     exporting.value = false
   }
@@ -120,18 +137,24 @@ function maskPhone(p: string): string {
 }
 
 async function submitAdd() {
+  if (addSubmitting.value) return
   if (!validateAdd()) return
   addSubmitting.value = true
   try {
-    await apiPost('/v1/admin/teachers/create', {
-      name: addForm.name.trim(),
-      subject: addForm.subject,
-      title: addForm.title,
-      phone: addForm.phone.trim()
-    })
+    const res = await apiPost<any>(
+      '/v1/admin/teachers/create',
+      {
+        name: addForm.name.trim(),
+        subject: addForm.subject,
+        title: addForm.title,
+        phone: addForm.phone.trim()
+      },
+      newIdempotencyKey()
+    )
     const name = addForm.name.trim()
-    rows.value.unshift({
-      id: 't-' + Date.now(),
+    const saved = res.data && res.data.teacher
+    const row = saved || {
+      id: 't-' + Date.now().toString(36),
       name: name,
       avatar: name.slice(0, 1),
       titles: [{ text: addForm.title }],
@@ -141,12 +164,13 @@ async function submitAdd() {
       hours: 0,
       score: '—',
       status: '认证中'
-    })
+    }
+    rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
     ui.toast('教师账号创建成功，待资质审核')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     addSubmitting.value = false
   }
@@ -179,6 +203,167 @@ function cleanClasses(text: string): string {
 }
 function titleText(titles: any[]): string {
   return (titles || []).map(function (t: any) { return t.text }).join('、') || '—'
+}
+
+/* ---------- 排课 / 考核：本机持久化（admin.teachers.schedule / admin.teachers.appraisal） ---------- */
+interface TeacherSchedule { id: string; date: string; time: string; klass: string; course: string; at: string }
+interface TeacherAppraisal { id: string; period: string; item: string; score: string; comment: string; at: string }
+const SCHEDULE_KEY = 'admin.teachers.schedule'
+const APPRAISAL_KEY = 'admin.teachers.appraisal'
+const schedules = ref<Record<string, TeacherSchedule[]>>({})
+const appraisals = ref<Record<string, TeacherAppraisal[]>>({})
+
+function sanitizeMap<T extends { at: string }>(raw: unknown): Record<string, T[]> {
+  const out: Record<string, T[]> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const src = raw as Record<string, unknown>
+  Object.keys(src).forEach(function (teacherId) {
+    const list = src[teacherId]
+    if (Array.isArray(list)) {
+      out[teacherId] = list.filter(function (x: any) { return x && typeof x === 'object' }) as T[]
+    }
+  })
+  return out
+}
+
+function loadRecords() {
+  schedules.value = sanitizeMap<TeacherSchedule>(readLocal<unknown>(SCHEDULE_KEY, {}))
+  appraisals.value = sanitizeMap<TeacherAppraisal>(readLocal<unknown>(APPRAISAL_KEY, {}))
+}
+loadRecords()
+
+function latestSchedule(teacherId: string): TeacherSchedule | null {
+  const list = schedules.value[teacherId]
+  return list && list.length ? list[0] : null
+}
+function latestAppraisal(teacherId: string): TeacherAppraisal | null {
+  const list = appraisals.value[teacherId]
+  return list && list.length ? list[0] : null
+}
+function formatRecordAt(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
+}
+
+const scheduleOpen = ref(false)
+const scheduleTarget = ref<any>(null)
+const scheduleForm = reactive({ date: '', time: '', klass: '', course: '' })
+const scheduleErrors = ref<Record<string, string>>({})
+const scheduleSaving = ref(false)
+
+const appraisalOpen = ref(false)
+const appraisalTarget = ref<any>(null)
+const appraisalForm = reactive({ period: '', item: '', score: '', comment: '' })
+const appraisalErrors = ref<Record<string, string>>({})
+const appraisalSaving = ref(false)
+
+function openSchedule(row: any) {
+  const d = new Date()
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  scheduleTarget.value = row
+  scheduleForm.date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+  scheduleForm.time = ''
+  scheduleForm.klass = ''
+  scheduleForm.course = ''
+  scheduleErrors.value = {}
+  scheduleOpen.value = true
+}
+
+function openAppraisal(row: any) {
+  appraisalTarget.value = row
+  appraisalForm.period = ''
+  appraisalForm.item = ''
+  appraisalForm.score = ''
+  appraisalForm.comment = ''
+  appraisalErrors.value = {}
+  appraisalOpen.value = true
+}
+
+function clearScheduleError(key: string) {
+  if (!scheduleErrors.value[key]) return
+  const next: Record<string, string> = {}
+  Object.keys(scheduleErrors.value).forEach(function (k) { if (k !== key) next[k] = scheduleErrors.value[k] })
+  scheduleErrors.value = next
+}
+function clearAppraisalError(key: string) {
+  if (!appraisalErrors.value[key]) return
+  const next: Record<string, string> = {}
+  Object.keys(appraisalErrors.value).forEach(function (k) { if (k !== key) next[k] = appraisalErrors.value[k] })
+  appraisalErrors.value = next
+}
+
+function submitSchedule() {
+  if (scheduleSaving.value) return
+  const target = scheduleTarget.value
+  if (!target) return
+  const e: Record<string, string> = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduleForm.date) || isNaN(new Date(scheduleForm.date + 'T00:00:00').getTime())) e.date = '请选择排课日期'
+  if (!scheduleForm.time.trim()) e.time = '请填写时间或节次'
+  if (!scheduleForm.klass.trim()) e.klass = '请填写班级'
+  if (!scheduleForm.course.trim()) e.course = '请填写课程或备注'
+  scheduleErrors.value = e
+  if (Object.keys(e).length) return
+  scheduleSaving.value = true
+  try {
+    const item: TeacherSchedule = {
+      id: 'sch-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000),
+      date: scheduleForm.date,
+      time: scheduleForm.time.trim().slice(0, 20),
+      klass: scheduleForm.klass.trim().slice(0, 30),
+      course: scheduleForm.course.trim().slice(0, 80),
+      at: new Date().toISOString()
+    }
+    const next: Record<string, TeacherSchedule[]> = {}
+    Object.keys(schedules.value).forEach(function (k) { next[k] = schedules.value[k] })
+    next[target.id] = [item].concat(next[target.id] || []).slice(0, 20)
+    if (!writeLocal(SCHEDULE_KEY, next)) {
+      ui.toast('本机存储不可用，排课记录没能保存。', 'bad')
+      return
+    }
+    schedules.value = next
+    scheduleOpen.value = false
+    ui.toast('排课记录已保存')
+  } finally {
+    scheduleSaving.value = false
+  }
+}
+
+function submitAppraisal() {
+  if (appraisalSaving.value) return
+  const target = appraisalTarget.value
+  if (!target) return
+  const e: Record<string, string> = {}
+  if (!appraisalForm.period.trim()) e.period = '请填写考核周期'
+  if (!appraisalForm.item.trim()) e.item = '请填写考核项目'
+  if (!appraisalForm.score.trim()) e.score = '请填写评分或等级'
+  if (!appraisalForm.comment.trim()) e.comment = '请填写评语'
+  appraisalErrors.value = e
+  if (Object.keys(e).length) return
+  appraisalSaving.value = true
+  try {
+    const item: TeacherAppraisal = {
+      id: 'apr-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000),
+      period: appraisalForm.period.trim().slice(0, 40),
+      item: appraisalForm.item.trim().slice(0, 40),
+      score: appraisalForm.score.trim().slice(0, 20),
+      comment: appraisalForm.comment.trim().slice(0, 300),
+      at: new Date().toISOString()
+    }
+    const next: Record<string, TeacherAppraisal[]> = {}
+    Object.keys(appraisals.value).forEach(function (k) { next[k] = appraisals.value[k] })
+    next[target.id] = [item].concat(next[target.id] || []).slice(0, 20)
+    if (!writeLocal(APPRAISAL_KEY, next)) {
+      ui.toast('本机存储不可用，考核记录没能保存。', 'bad')
+      return
+    }
+    appraisals.value = next
+    appraisalOpen.value = false
+    ui.toast('考核记录已保存')
+  } finally {
+    appraisalSaving.value = false
+  }
 }
 
 defineOptions({ name: 'admin-teachers-TeachersView' })
@@ -246,18 +431,17 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             <Chips v-model="chip" :options="chipOptions" />
             <input
               v-model="keyword"
-              class="input"
+              class="input search-input"
               type="search"
-              style="width: auto; min-width: 216px"
               placeholder="搜索教师、学科或班级…"
               aria-label="搜索教师"
             />
           </div>
         </div>
 
-        <!-- 表格 -->
+        <!-- 表格（手机端在 .table-wrap 内横向滚动） -->
         <div class="table-wrap">
-          <table class="table">
+          <table class="table teachers-table">
             <thead>
               <tr>
                 <th>教师姓名</th>
@@ -270,7 +454,8 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
               </tr>
             </thead>
             <tbody v-if="pageRows.length">
-              <tr v-for="row in pageRows" :key="row.id">
+              <template v-for="row in pageRows" :key="row.id">
+              <tr>
                 <td>
                   <div class="cell-user">
                     <span class="avatar avatar-sm">{{ row.avatar }}</span>
@@ -301,12 +486,27 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
                 <td><span class="tag" :class="statusTone(row.status)">{{ row.status }}</span></td>
                 <td class="r">
                   <div class="ops" style="justify-content: flex-end">
-                    <button type="button" @click="todo('教师排课')">排课</button>
-                    <button type="button" @click="todo('教师考核')">考核</button>
+                    <button type="button" @click="openSchedule(row)">排课</button>
+                    <button type="button" @click="openAppraisal(row)">考核</button>
                     <button type="button" @click="openDetail(row, $event)">详情</button>
                   </div>
                 </td>
               </tr>
+              <tr v-if="latestSchedule(row.id) || latestAppraisal(row.id)" class="record-row">
+                <td colspan="7">
+                  <div class="record-list">
+                    <span v-if="latestSchedule(row.id)" class="record-item num">
+                      最近排课：{{ latestSchedule(row.id)?.date }} {{ latestSchedule(row.id)?.time }} · {{ latestSchedule(row.id)?.klass }} · {{ latestSchedule(row.id)?.course }}
+                      <small class="hint">（记录于 {{ formatRecordAt(latestSchedule(row.id)?.at || '') }}）</small>
+                    </span>
+                    <span v-if="latestAppraisal(row.id)" class="record-item">
+                      最近考核：{{ latestAppraisal(row.id)?.period }} · {{ latestAppraisal(row.id)?.item }} · {{ latestAppraisal(row.id)?.score }}
+                      <small class="hint">（记录于 {{ formatRecordAt(latestAppraisal(row.id)?.at || '') }}）</small>
+                    </span>
+                  </div>
+                </td>
+              </tr>
+              </template>
             </tbody>
             <tbody v-else>
               <tr>
@@ -339,10 +539,12 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             v-model="addForm.name"
             class="input"
             :class="{ 'is-error': addErrors.name }"
+            :aria-invalid="!!addErrors.name"
+            :aria-describedby="addErrors.name ? 'ta-name-error' : undefined"
             placeholder="请输入教师姓名"
             @input="clearAddError('name')"
           />
-          <p v-if="addErrors.name" class="field-error">{{ addErrors.name }}</p>
+          <p v-if="addErrors.name" id="ta-name-error" class="field-error" role="alert">{{ addErrors.name }}</p>
         </div>
       </div>
       <div class="field">
@@ -353,11 +555,13 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             v-model="addForm.subject"
             class="select"
             :class="{ 'is-error': addErrors.subject }"
+            :aria-invalid="!!addErrors.subject"
+            :aria-describedby="addErrors.subject ? 'ta-subject-error' : undefined"
             @change="clearAddError('subject')"
           >
             <option v-for="s in subjectOptions" :key="s" :value="s">{{ s }}</option>
           </select>
-          <p v-if="addErrors.subject" class="field-error">{{ addErrors.subject }}</p>
+          <p v-if="addErrors.subject" id="ta-subject-error" class="field-error" role="alert">{{ addErrors.subject }}</p>
         </div>
       </div>
       <div class="field">
@@ -368,11 +572,13 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             v-model="addForm.title"
             class="select"
             :class="{ 'is-error': addErrors.title }"
+            :aria-invalid="!!addErrors.title"
+            :aria-describedby="addErrors.title ? 'ta-title-error' : undefined"
             @change="clearAddError('title')"
           >
             <option v-for="t in titleOptions" :key="t" :value="t">{{ t }}</option>
           </select>
-          <p v-if="addErrors.title" class="field-error">{{ addErrors.title }}</p>
+          <p v-if="addErrors.title" id="ta-title-error" class="field-error" role="alert">{{ addErrors.title }}</p>
         </div>
       </div>
       <div class="field">
@@ -383,12 +589,14 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
             v-model="addForm.phone"
             class="input num"
             :class="{ 'is-error': addErrors.phone }"
+            :aria-invalid="!!addErrors.phone"
+            :aria-describedby="addErrors.phone ? 'ta-phone-error' : undefined"
             inputmode="numeric"
             maxlength="11"
             placeholder="用于登录与通知"
             @input="clearAddError('phone')"
           />
-          <p v-if="addErrors.phone" class="field-error">{{ addErrors.phone }}</p>
+          <p v-if="addErrors.phone" id="ta-phone-error" class="field-error" role="alert">{{ addErrors.phone }}</p>
         </div>
       </div>
       <p class="hint">提交后进入资质认证流程，认证通过前仅可查看部分信息。</p>
@@ -457,6 +665,169 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
         <button ref="detailClose" class="btn" type="button" @click="closeDetail">关闭</button>
       </template>
     </Modal>
+
+    <!-- 教师排课 -->
+    <Modal :open="scheduleOpen" :title="scheduleTarget ? '排课 · ' + scheduleTarget.name : '排课'" @close="scheduleOpen = false">
+      <div class="field">
+        <label for="ts-date">日期</label>
+        <div class="field-stack">
+          <input
+            id="ts-date"
+            v-model="scheduleForm.date"
+            class="input"
+            type="date"
+            :class="{ 'is-error': scheduleErrors.date }"
+            :aria-invalid="scheduleErrors.date ? 'true' : undefined"
+            :aria-describedby="scheduleErrors.date ? 'ts-date-err' : undefined"
+            @input="clearScheduleError('date')"
+          />
+          <p v-if="scheduleErrors.date" id="ts-date-err" class="field-error" role="alert">{{ scheduleErrors.date }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ts-time">时间 / 节次</label>
+        <div class="field-stack">
+          <input
+            id="ts-time"
+            v-model="scheduleForm.time"
+            class="input"
+            type="text"
+            maxlength="20"
+            placeholder="如：14:00 或 第 3 节"
+            :class="{ 'is-error': scheduleErrors.time }"
+            :aria-invalid="scheduleErrors.time ? 'true' : undefined"
+            :aria-describedby="scheduleErrors.time ? 'ts-time-err' : undefined"
+            @input="clearScheduleError('time')"
+          />
+          <p v-if="scheduleErrors.time" id="ts-time-err" class="field-error" role="alert">{{ scheduleErrors.time }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ts-klass">班级</label>
+        <div class="field-stack">
+          <input
+            id="ts-klass"
+            v-model="scheduleForm.klass"
+            class="input"
+            type="text"
+            maxlength="30"
+            placeholder="如：七年级2班"
+            :class="{ 'is-error': scheduleErrors.klass }"
+            :aria-invalid="scheduleErrors.klass ? 'true' : undefined"
+            :aria-describedby="scheduleErrors.klass ? 'ts-klass-err' : undefined"
+            @input="clearScheduleError('klass')"
+          />
+          <p v-if="scheduleErrors.klass" id="ts-klass-err" class="field-error" role="alert">{{ scheduleErrors.klass }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ts-course">课程 / 备注</label>
+        <div class="field-stack">
+          <input
+            id="ts-course"
+            v-model="scheduleForm.course"
+            class="input"
+            type="text"
+            maxlength="80"
+            placeholder="如：一次函数图像与性质"
+            :class="{ 'is-error': scheduleErrors.course }"
+            :aria-invalid="scheduleErrors.course ? 'true' : undefined"
+            :aria-describedby="scheduleErrors.course ? 'ts-course-err' : undefined"
+            @input="clearScheduleError('course')"
+          />
+          <p v-if="scheduleErrors.course" id="ts-course-err" class="field-error" role="alert">{{ scheduleErrors.course }}</p>
+        </div>
+      </div>
+      <p class="hint">保存后会记录在本机，并在教师行下方展示最近排课。</p>
+      <template #foot>
+        <button class="btn" type="button" :disabled="scheduleSaving" @click="scheduleOpen = false">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="scheduleSaving" :aria-busy="scheduleSaving" @click="submitSchedule">
+          {{ scheduleSaving ? '保存中…' : '保存排课' }}
+        </button>
+      </template>
+    </Modal>
+
+    <!-- 教师考核 -->
+    <Modal :open="appraisalOpen" :title="appraisalTarget ? '考核 · ' + appraisalTarget.name : '考核'" @close="appraisalOpen = false">
+      <div class="field">
+        <label for="ta2-period">考核周期</label>
+        <div class="field-stack">
+          <input
+            id="ta2-period"
+            v-model="appraisalForm.period"
+            class="input"
+            type="text"
+            maxlength="40"
+            placeholder="如：2026 秋季学期"
+            :class="{ 'is-error': appraisalErrors.period }"
+            :aria-invalid="appraisalErrors.period ? 'true' : undefined"
+            :aria-describedby="appraisalErrors.period ? 'ta2-period-err' : undefined"
+            @input="clearAppraisalError('period')"
+          />
+          <p v-if="appraisalErrors.period" id="ta2-period-err" class="field-error" role="alert">{{ appraisalErrors.period }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ta2-item">考核项目</label>
+        <div class="field-stack">
+          <input
+            id="ta2-item"
+            v-model="appraisalForm.item"
+            class="input"
+            type="text"
+            maxlength="40"
+            placeholder="如：教学质量 / 班级管理"
+            :class="{ 'is-error': appraisalErrors.item }"
+            :aria-invalid="appraisalErrors.item ? 'true' : undefined"
+            :aria-describedby="appraisalErrors.item ? 'ta2-item-err' : undefined"
+            @input="clearAppraisalError('item')"
+          />
+          <p v-if="appraisalErrors.item" id="ta2-item-err" class="field-error" role="alert">{{ appraisalErrors.item }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ta2-score">评分或等级</label>
+        <div class="field-stack">
+          <input
+            id="ta2-score"
+            v-model="appraisalForm.score"
+            class="input"
+            type="text"
+            maxlength="20"
+            placeholder="如：95 分 / 优秀"
+            :class="{ 'is-error': appraisalErrors.score }"
+            :aria-invalid="appraisalErrors.score ? 'true' : undefined"
+            :aria-describedby="appraisalErrors.score ? 'ta2-score-err' : undefined"
+            @input="clearAppraisalError('score')"
+          />
+          <p v-if="appraisalErrors.score" id="ta2-score-err" class="field-error" role="alert">{{ appraisalErrors.score }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ta2-comment">评语</label>
+        <div class="field-stack">
+          <textarea
+            id="ta2-comment"
+            v-model="appraisalForm.comment"
+            class="input"
+            maxlength="300"
+            placeholder="填写本学期教学表现与改进建议"
+            :class="{ 'is-error': appraisalErrors.comment }"
+            :aria-invalid="appraisalErrors.comment ? 'true' : undefined"
+            :aria-describedby="appraisalErrors.comment ? 'ta2-comment-err' : undefined"
+            @input="clearAppraisalError('comment')"
+          />
+          <p v-if="appraisalErrors.comment" id="ta2-comment-err" class="field-error" role="alert">{{ appraisalErrors.comment }}</p>
+        </div>
+      </div>
+      <p class="hint">保存后会记录在本机，并在教师行下方展示最近考核。</p>
+      <template #foot>
+        <button class="btn" type="button" :disabled="appraisalSaving" @click="appraisalOpen = false">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="appraisalSaving" :aria-busy="appraisalSaving" @click="submitAppraisal">
+          {{ appraisalSaving ? '保存中…' : '保存考核' }}
+        </button>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -466,4 +837,12 @@ defineOptions({ name: 'admin-teachers-TeachersView' })
 .detail-list > div { min-width: 0; }
 .detail-list dt { margin: 0; }
 .detail-list dd { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--color-ink); overflow-wrap: anywhere; }
+.search-input { width: auto; min-width: 216px; }
+.teachers-table { min-width: 900px; }
+.record-row td { background: var(--color-surface-2); padding-top: 8px; padding-bottom: 8px; }
+.record-list { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--color-ink-2); }
+.record-item { line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .search-input { flex: 1 1 100%; min-width: 0; width: 100%; }
+}
 </style>

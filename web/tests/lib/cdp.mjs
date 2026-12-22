@@ -7,7 +7,35 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const CHROME = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'
+// 跨平台 Chromium 定位：优先 CHROME_PATH 环境变量，其次各平台常见安装路径与 Playwright 缓存。
+function resolveChrome() {
+  const fromEnv = process.env.CHROME_PATH
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv
+  const candidates = []
+  if (process.platform === 'darwin') {
+    candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium')
+  } else if (process.platform === 'win32') {
+    candidates.push(
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
+    )
+  } else {
+    candidates.push('/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/snap/bin/chromium')
+  }
+  try {
+    const cache = path.join(os.homedir(), '.cache', 'ms-playwright')
+    for (const dir of fs.readdirSync(cache)) {
+      if (!dir.startsWith('chromium-')) continue
+      candidates.push(path.join(cache, dir, 'chrome-linux', 'chrome'), path.join(cache, dir, 'chrome-linux64', 'chrome'))
+    }
+  } catch (e) { /* 无 Playwright 缓存时忽略 */ }
+  for (const c of candidates) { try { if (fs.existsSync(c)) return c } catch (e) { /* 忽略 */ } }
+  return fromEnv || candidates[0]
+}
+
+export const CHROME = resolveChrome()
 export const ROOT = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -189,4 +217,3 @@ export class CdpPage {
   async storage() { return this.eval('JSON.stringify({local: {...localStorage}, session: {...sessionStorage}}).replace(/data:image[^"}]+/g, m => m.slice(0, 40) + "…")').then(JSON.parse) }
   clearErrors() { this.consoleErrors.length = 0; this.pageErrors.length = 0 }
 }
-

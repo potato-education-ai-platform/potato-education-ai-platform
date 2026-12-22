@@ -8,7 +8,8 @@ defineOptions({ name: 'common-ui-ToastHost' })
 
 <template>
   <Teleport to="body">
-    <div class="toast-wrap" aria-label="操作提示">
+    <!-- 容器用 region + aria-label 提供地标名称；单条提示自带 role=status/alert 与 aria-live，避免重复播报 -->
+    <div class="toast-wrap" role="region" aria-label="操作提示">
       <div
         v-for="t in ui.toasts"
         :key="t.id"

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
 import { useSession } from '@/stores/session'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -133,23 +133,19 @@ function validateNotice(): boolean {
   return true
 }
 
-function nowText(): string {
-  const d = new Date()
-  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
-}
-
 async function submitNotice() {
+  if (noticeSubmitting.value) return
   if (!validateNotice()) return
   noticeSubmitting.value = true
   try {
     const title = noticeForm.title.trim()
-    await apiPost('/v1/teacher/classes/notice', {
+    const res = await apiPost<any>('/v1/teacher/classes/notice', {
       klass: session.klass,
       title: title,
       body: noticeForm.body.trim()
-    })
-    notices.value.unshift({ id: 'n-' + Date.now(), title: title, time: nowText() })
+    }, newIdempotencyKey('notice'))
+    const saved = res.data
+    if (saved && saved.id) notices.value.unshift({ id: saved.id, title: saved.title || title, time: saved.time || '' })
     noticeOpen.value = false
     ui.toast('班级公告已发布')
   } catch (e: any) {
@@ -346,10 +342,12 @@ defineOptions({ name: 'teacher-class-ClassView' })
             v-model="noticeForm.title"
             class="input"
             :class="{ 'is-error': noticeErrors.title }"
+            :aria-invalid="noticeErrors.title ? 'true' : undefined"
+            :aria-describedby="noticeErrors.title ? 'tn-notice-title-err' : undefined"
             placeholder="如：本周五家长会通知"
             @input="clearNoticeError('title')"
           />
-          <p v-if="noticeErrors.title" class="field-error">{{ noticeErrors.title }}</p>
+          <p v-if="noticeErrors.title" id="tn-notice-title-err" class="field-error" role="alert">{{ noticeErrors.title }}</p>
         </div>
       </div>
       <div class="field">
@@ -360,15 +358,17 @@ defineOptions({ name: 'teacher-class-ClassView' })
             v-model="noticeForm.body"
             class="input"
             :class="{ 'is-error': noticeErrors.body }"
+            :aria-invalid="noticeErrors.body ? 'true' : undefined"
+            :aria-describedby="noticeErrors.body ? 'tn-notice-body-err' : undefined"
             placeholder="请输入公告内容…"
             @input="clearNoticeError('body')"
           />
-          <p v-if="noticeErrors.body" class="field-error">{{ noticeErrors.body }}</p>
+          <p v-if="noticeErrors.body" id="tn-notice-body-err" class="field-error" role="alert">{{ noticeErrors.body }}</p>
         </div>
       </div>
-      <p class="hint">发布后将推送给「{{ session.klass }}」的全部家长。</p>
+      <p class="hint">发布后将显示在「{{ session.klass }}」的班级公告中，并保存在本机。</p>
       <template #foot>
-        <button class="btn" type="button" @click="noticeOpen = false">取消</button>
+        <button class="btn" type="button" :disabled="noticeSubmitting" @click="noticeOpen = false">取消</button>
         <button class="btn btn-primary" type="button" :disabled="noticeSubmitting" @click="submitNotice">
           {{ noticeSubmitting ? '正在发布…' : '发布' }}
         </button>

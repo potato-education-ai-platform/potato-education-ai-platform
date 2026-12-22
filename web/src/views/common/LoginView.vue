@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
-import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
-import { DEFAULT_ACCOUNTS, hasCustomLocalAccount, readLocalAccount, verifyLocalAccount } from '@/utils/localAuth'
+import { isAuthRole, type AuthRole } from '@/data/accounts'
+import { authProvider } from '@/api/auth'
 import { safeRedirectForRole } from '@/utils/authRedirect'
 import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
 import '@/styles/login.css'
+
+// 本地体验模式开关：编译期常量；正式构建为 false，体验账号与说明文字均不进入产物。
+const demoMode = __DEMO_MODE__
+const currentYear = new Date().getFullYear()
 
 const route = useRoute()
 const router = useRouter()
@@ -21,37 +25,31 @@ interface LoginRoleOption {
   icon: string
   lead: string
   desc: string
-  persona: string
-  personaSub: string
   button: string
   scope: string[]
 }
 
-// 四个端各自独立的登录入口；只用前端内存中的体验身份，不校验、不保存任何账号密码。
+// 四个端各自独立的登录入口：账号是否有效由认证适配器校验（本地体验模式为本机校验，正式模式走服务端会话）。
 const roleOptions: LoginRoleOption[] = [
   {
     key: 'student', label: '学生', tab: '学生端登录', title: '学生登录', icon: 'graduation',
     lead: '继续今天的学习', desc: '进入学生端学习空间，继续课程、作业、练习与成长记录。',
-    persona: '马小薯', personaSub: '七年级 2 班 · 学生', button: '登录学生端',
-    scope: ['课程中心', '作业考试', '成长报告']
+    button: '登录学生端', scope: ['课程中心', '作业考试', '成长报告']
   },
   {
     key: 'teacher', label: '教师', tab: '教师端登录', title: '教师登录', icon: 'presentation',
     lead: '安排今天的教学', desc: '进入教师工作台，开展备课、作业反馈、学情分析与班级管理。',
-    persona: '王老师', personaSub: '七年级数学 · 教师', button: '登录教师端',
-    scope: ['课程与备课', '作业与测评', '学情分析']
+    button: '登录教师端', scope: ['课程与备课', '作业与测评', '学情分析']
   },
   {
     key: 'parent', label: '家长', tab: '家长端登录', title: '家长登录', icon: 'heart',
     lead: '了解孩子的近况', desc: '进入家长端成长空间，查看学情报告、成长档案并与老师沟通。',
-    persona: '马妈妈', personaSub: '马小薯的家长', button: '登录家长端',
-    scope: ['学情报告', '成长档案', '家校沟通']
+    button: '登录家长端', scope: ['学情报告', '成长档案', '家校沟通']
   },
   {
     key: 'admin', label: '管理员', tab: '管理员登录', title: '管理员登录', icon: 'shield-check',
     lead: '查看学校运营全貌', desc: '进入学校管理后台，查看课程、班级、教师、内容审核与运营数据。',
-    persona: '张校长', personaSub: '学校管理员', button: '进入管理后台',
-    scope: ['教务管理', '内容审核', '运营大盘']
+    button: '进入管理后台', scope: ['教务管理', '内容审核', '运营大盘']
   }
 ]
 
@@ -59,48 +57,69 @@ function roleFromQuery(): AuthRole {
   const raw = route.query.role
   return typeof raw === 'string' && isAuthRole(raw) ? raw : 'student'
 }
+function demoAccountFor(role: AuthRole) {
+  if (!demoMode) return null
+  return authProvider.demoAccounts.find(function (a) { return a.role === role }) || null
+}
 const activeRole = ref<AuthRole>(roleFromQuery())
-watch(function () { return route.query.role }, function () {
-  const next = roleFromQuery()
-  if (next !== activeRole.value) activeRole.value = next
-})
 const activeOption = computed<LoginRoleOption>(function () {
   return roleOptions.find(function (item) { return item.key === activeRole.value }) || roleOptions[0]
 })
+const demoCurrentAccount = computed(function () { return demoAccountFor(activeRole.value) })
 const accountCopy: Record<AuthRole, { label: string; placeholder: string }> = {
   student: { label: '学号 / 学生账号', placeholder: '请输入学号或学生账号' },
   teacher: { label: '工号 / 教师账号', placeholder: '请输入工号或教师账号' },
   parent: { label: '手机号 / 家长账号', placeholder: '请输入手机号或家长账号' },
   admin: { label: '管理员账号', placeholder: '请输入管理员账号' }
 }
-const initialAccount = typeof route.query.account === 'string' ? route.query.account : DEFAULT_ACCOUNTS[activeRole.value].account
-const account = ref(initialAccount)
+function initialAccountFor(role: AuthRole): string {
+  const fromQuery = route.query.account
+  if (typeof fromQuery === 'string' && fromQuery.trim()) return fromQuery
+  const demoAcc = demoAccountFor(role)
+  return demoAcc ? demoAcc.account : ''
+}
+const account = ref(initialAccountFor(activeRole.value))
 const password = ref('')
-const errorMsg = ref('')
+const fieldErrors = reactive<{ account: string; password: string }>({ account: '', password: '' })
+const formError = ref('')
 const submitting = ref(false)
 const showPassword = ref(false)
+
 function pageNotice(): string {
+  if (route.query.expired === '1') return '登录已过期，请重新登录'
   if (route.query.loggedOut === '1') return '已退出当前账号，请选择所属端并重新输入账号和密码登录。'
   if (typeof route.query.setup === 'string') return '账号初始设置成功，请输入刚设置的密码登录。'
   return ''
 }
 const notice = ref(pageNotice())
-watch(activeRole, function (next) {
-  account.value = DEFAULT_ACCOUNTS[next].account
-  password.value = ''
-  showPassword.value = false
-  errorMsg.value = ''
-  notice.value = pageNotice()
-})
-watch(function () { return route.query.loggedOut }, function () { notice.value = pageNotice() })
 
 const helpMode = ref<'' | 'recovery' | 'service'>('')
 function toggleHelp(mode: 'recovery' | 'service') {
   helpMode.value = helpMode.value === mode ? '' : mode
 }
 
+// 角色切换（含浏览器前进后退 / tab 切换）：重置表单字段错误、帮助面板与预填账号。
+watch(activeRole, function (next) {
+  account.value = initialAccountFor(next)
+  password.value = ''
+  showPassword.value = false
+  fieldErrors.account = ''
+  fieldErrors.password = ''
+  formError.value = ''
+  notice.value = pageNotice()
+  helpMode.value = ''
+})
+watch(function () { return route.query.role }, function () {
+  const next = roleFromQuery()
+  if (next !== activeRole.value) activeRole.value = next
+})
+watch(function () { return [route.query.expired, route.query.loggedOut, route.query.setup] }, function () {
+  notice.value = pageNotice()
+})
+
 function choose(role: AuthRole) {
   if (activeRole.value === role || submitting.value) return
+  helpMode.value = ''
   activeRole.value = role
   const query: Record<string, string> = { role: role }
   if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
@@ -128,33 +147,38 @@ function focusInvalidField(target: 'account' | 'password') {
   })
 }
 
-// 本地登录：校验账号与密码摘要；通过后进入对应工作台。未设置的本端账号需先做初始设置。
+// 登录：校验账号与密码（本地体验模式为本地校验，正式模式向服务端登录并建立 Cookie 会话）。
 async function enter() {
   if (submitting.value) return
-  errorMsg.value = ''
+  formError.value = ''
   notice.value = ''
+  fieldErrors.account = ''
+  fieldErrors.password = ''
   const role = activeRole.value
   const acc = account.value.trim()
-  if (!acc || !password.value) {
-    errorMsg.value = '请输入账号和密码。'
-    focusInvalidField(!acc ? 'account' : 'password')
+  if (!acc) fieldErrors.account = '请输入' + accountCopy[role].label + '。'
+  if (!password.value) fieldErrors.password = '请输入登录密码。'
+  if (fieldErrors.account || fieldErrors.password) {
+    focusInvalidField(fieldErrors.account ? 'account' : 'password')
     return
   }
   submitting.value = true
   try {
-    const result = await verifyLocalAccount(role, acc, password.value)
+    const result = await authProvider.login(role, acc, password.value)
     if (activeRole.value !== role) return
-    if (result === 'missing') {
-      errorMsg.value = '未找到该端的登录账号，请确认所属端或联系学校管理员。'
+    if (result.status === 'missing') {
+      fieldErrors.account = result.message || '未找到该端的登录账号，请确认所属端或联系学校管理员。'
       focusInvalidField('account')
       return
     }
-    if (result !== 'ok') { errorMsg.value = '账号或密码不正确，请重试。'; focusInvalidField('password'); return }
-    const savedAcc = await readLocalAccount(role)
-    if (activeRole.value !== role) return
-    if (savedAcc) session.setDisplayName(role, savedAcc.name)
+    if (result.status === 'bad') {
+      formError.value = result.message || '账号或密码不正确，请重试。'
+      focusInvalidField('password')
+      return
+    }
+    if (result.name) session.setDisplayName(role, result.name)
     // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
-    if (!hasCustomLocalAccount(role)) {
+    if (result.status === 'first-login') {
       session.beginFirstPasswordSetup(role)
       const query: Record<string, string> = { role: role, first: '1' }
       if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
@@ -164,7 +188,7 @@ async function enter() {
     session.signIn(role)
     await router.replace(safeRedirectForRole(route.query.redirect, role))
   } catch (e) {
-    errorMsg.value = '登录校验没有完成，请稍后重试。'
+    formError.value = '登录校验没有完成，请稍后重试。'
   } finally {
     submitting.value = false
   }
@@ -179,7 +203,7 @@ defineOptions({ name: 'common-view-LoginView' })
       <span class="story-orb story-orb--a" aria-hidden="true"></span>
       <span class="story-orb story-orb--b" aria-hidden="true"></span>
 
-      <router-link class="story-brand" to="/" aria-label="返回马铃薯教育官网">
+      <router-link class="story-brand" to="/">
         <BrandMark :size="40" />
         <span class="story-brand-text">
           <strong>马铃薯教育</strong>
@@ -221,7 +245,8 @@ defineOptions({ name: 'common-view-LoginView' })
         <h1 id="login-title">登录马铃薯教育</h1>
         <p class="login-lead">
           先选择所属的端，再进入你的工作台。
-          <span class="login-lead-note">当前为单文件前端登录体验：账号与密码仅在本机浏览器校验，不发送或上传到服务器；正式认证、权限与跨设备登录需接入学校统一认证服务。</span>
+          <span v-if="demoMode" class="login-lead-note">本应用为纯前端体验环境，数据保存在本机浏览器。</span>
+          <span v-else class="login-lead-note">请使用学校统一认证账号登录；身份与权限由服务端校验，登录状态通过安全 Cookie 维持。</span>
         </p>
 
         <div class="role-tabs" role="tablist" aria-label="选择所属端登录">
@@ -263,29 +288,31 @@ defineOptions({ name: 'common-view-LoginView' })
           <form class="login-form" @submit.prevent="enter" novalidate>
             <div class="login-field">
               <label for="login-account">{{ accountCopy[activeRole].label }}</label>
-              <input id="login-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountCopy[activeRole].placeholder" maxlength="40" :disabled="submitting" :aria-invalid="!!errorMsg" aria-describedby="login-form-status" />
+              <input id="login-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountCopy[activeRole].placeholder" maxlength="40" :disabled="submitting" :aria-invalid="!!fieldErrors.account" :aria-describedby="fieldErrors.account ? 'login-account-error login-form-status' : 'login-form-status'" />
+              <p v-if="fieldErrors.account" id="login-account-error" class="login-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.account }}</p>
             </div>
             <div class="login-field">
               <label for="login-password">登录密码</label>
               <div class="login-password">
-                <input id="login-password" ref="passwordInput" v-model="password" :type="showPassword ? 'text' : 'password'" name="password" autocomplete="current-password" placeholder="请输入登录密码" maxlength="64" :disabled="submitting" :aria-invalid="!!errorMsg" aria-describedby="login-form-status" />
+                <input id="login-password" ref="passwordInput" v-model="password" :type="showPassword ? 'text' : 'password'" name="password" autocomplete="current-password" placeholder="请输入登录密码" maxlength="64" :disabled="submitting" :aria-invalid="!!fieldErrors.password" :aria-describedby="fieldErrors.password ? 'login-password-error login-form-status' : 'login-form-status'" />
                 <button class="login-eye" type="button" :aria-label="showPassword ? '隐藏密码' : '显示密码'" :aria-pressed="showPassword" :disabled="submitting" @click="showPassword = !showPassword">
                   <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
                 </button>
               </div>
+              <p v-if="fieldErrors.password" id="login-password-error" class="login-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.password }}</p>
             </div>
             <div id="login-form-status" class="login-status" aria-live="polite">
-              <p v-if="errorMsg" class="login-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ errorMsg }}</p>
-              <p v-if="notice" class="login-notice" role="status"><Icon name="check-circle" :size="16" />{{ notice }}</p>
+              <p v-if="formError" class="login-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ formError }}</p>
+              <p v-if="notice" class="login-notice" :class="{ 'is-expired': route.query.expired === '1' }" role="status"><Icon :name="route.query.expired === '1' ? 'info' : 'check-circle'" :size="16" />{{ notice }}</p>
             </div>
             <button class="btn btn-primary login-submit" type="submit" :disabled="submitting" :aria-busy="submitting">
               {{ submitting ? '正在验证账号…' : activeOption.button }}<Icon v-if="!submitting" name="arrow-r" :size="16" />
             </button>
           </form>
 
-          <div class="login-assist">
-            <span>内置账号 <b>{{ DEFAULT_ACCOUNTS[activeRole].account }}</b> · 初始密码 <b>{{ DEFAULT_ACCOUNTS[activeRole].password }}</b></span>
-            <span>首次用内置账号登录后，会直接进入设置新密码页面，设置完成后自动进入工作台；忘记密码请联系学校管理员或班主任。</span>
+          <div v-if="demoMode && demoCurrentAccount" class="login-assist">
+            <span>体验账号 <b>{{ demoCurrentAccount.account }}</b> · 初始密码 <b>{{ demoCurrentAccount.password }}</b></span>
+            <span>首次用初始密码登录后需设置新密码，保存后原初始密码失效；忘记密码请联系学校管理员或班主任。</span>
           </div>
 
           <div class="login-recovery">
@@ -303,18 +330,18 @@ defineOptions({ name: 'common-view-LoginView' })
           <div v-if="helpMode === 'service'" id="login-service-panel" class="recovery-panel">
             <h3>联系客服</h3>
             <p>如账号或密码无法找回，请联系学校管理员或班主任协助；由学校按身份核验流程处理。</p>
-            <p class="recovery-small">在线客服 / 工单系统待接入；当前为本地体验环境。</p>
+            <p class="recovery-small">也可以携带学生姓名与班级到学校教务处现场办理。</p>
           </div>
 
-          <p class="login-card-note">
+          <p v-if="!demoMode" class="login-card-note">
             <Icon name="shield-check" :size="16" />
-            <span>本页为单文件前端的本地登录体验：账号与密码摘要仅保存在当前浏览器，不发送到服务器；真实账号与权限由学校统一认证服务管理，待后端接入后生效。</span>
+            <span>登录状态由服务端安全 Cookie 维持，本页不保存明文密码；如遇登录问题请联系学校管理员或班主任。</span>
           </p>
         </div>
       </section>
 
       <footer class="login-foot-bar">
-        <span>© <span class="num">2026</span> 马铃薯教育</span>
+        <span>© <span class="num">{{ currentYear }}</span> 马铃薯教育</span>
         <span class="foot-tagline">从课堂到家庭，连接每一次教与学</span>
       </footer>
     </main>
@@ -818,4 +845,9 @@ defineOptions({ name: 'common-view-LoginView' })
 .recovery-results b { color: var(--color-ink); font-weight: 700; }
 .recovery-results .btn { flex-shrink: 0; }
 
+
+/* M1-4 字段级错误提示；?expired=1 使用提醒色 */
+.login-field-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--color-danger); font-size: 12px; line-height: 1.6; }
+.login-field-error .ico { flex-shrink: 0; margin-top: 2px; }
+.login-notice.is-expired { background: var(--color-warn-bg); color: var(--color-warn); }
 </style>

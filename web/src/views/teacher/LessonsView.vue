@@ -2,7 +2,10 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { readLocal, writeLocal } from '@/utils/localStore'
+import { useTeacherAi } from './useTeacherAi'
+import AiResultModal from './components/AiResultModal.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Tabs from '@/components/common/Tabs.vue'
 import Segmented from '@/components/common/Segmented.vue'
@@ -15,6 +18,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/lessons')
+const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 空态 / AI 降级：同一骨架只换数据分支
 const isEmpty = computed(function () { return ui.state === 'empty' })
@@ -54,7 +58,166 @@ watch(data, function (v) {
   courseOptions.value = v.courseOptions || []
   chapterOptions.value = v.chapterOptions || []
   grade.value = gradeOptions.value.indexOf(ALL_GRADE) >= 0 ? ALL_GRADE : (gradeOptions.value[0] || '')
+  loadPreps()
 })
+
+/* ---------- 备课与预览：本机持久化 teacher.lessonPrep.<id> ---------- */
+interface LessonLike {
+  id: string
+  title: string
+  subject: string
+  coverLabel: string
+  kind: string
+  status: { text: string; tone?: string }
+  collab?: boolean
+  shared?: number
+  chapters?: string
+  duration?: string
+  updated: string
+  created: string
+  grade: string
+  subjectName: string
+  previewLabel: string
+}
+interface LessonPrep { objectives: string; keyPoints: string; process: string; updatedAt: string }
+
+const preps = ref<Record<string, LessonPrep>>({})
+const previewLesson = ref<LessonLike | null>(null)
+const prepOpen = ref(false)
+const prepTarget = ref<LessonLike | null>(null)
+const prepForm = reactive({ objectives: '', keyPoints: '', process: '' })
+const prepErrors = ref<Record<string, string>>({})
+const prepSaving = ref(false)
+
+function prepKey(id: string): string { return 'teacher.lessonPrep.' + id }
+
+function defaultPrep(l: LessonLike): LessonPrep {
+  const scope = l.chapters ? '章节进度：' + l.chapters : (l.duration ? '时长：' + l.duration : '按课时推进')
+  return {
+    objectives: '理解「' + l.title + '」的核心知识，能运用所学解决基础与变式问题。',
+    keyPoints: '重点：' + l.title + ' 的核心概念与常用方法；难点：知识迁移与综合应用。',
+    process: '课堂导入 → 新知探究 → 例题精讲 → 分层练习 → 课堂小结（' + scope + '）',
+    updatedAt: ''
+  }
+}
+
+function loadPreps() {
+  const map: Record<string, LessonPrep> = {}
+  lessons.value.forEach(function (l: any) {
+    const saved = readLocal<LessonPrep | null>(prepKey(l.id), null)
+    if (saved && typeof saved.objectives === 'string' && typeof saved.keyPoints === 'string' && typeof saved.process === 'string') {
+      map[l.id] = saved
+    }
+  })
+  preps.value = map
+}
+
+function prepOf(l: LessonLike): LessonPrep {
+  return preps.value[l.id] || defaultPrep(l)
+}
+
+function formatPrepTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
+}
+
+function openPreview(l: LessonLike) {
+  previewLesson.value = l
+}
+
+function openPrep(l: LessonLike) {
+  const base = prepOf(l)
+  prepForm.objectives = base.objectives
+  prepForm.keyPoints = base.keyPoints
+  prepForm.process = base.process
+  prepErrors.value = {}
+  prepTarget.value = l
+  previewLesson.value = null
+  prepOpen.value = true
+}
+
+function clearPrepError(key: string) {
+  if (!prepErrors.value[key]) return
+  const next: Record<string, string> = {}
+  Object.keys(prepErrors.value).forEach(function (k) { if (k !== key) next[k] = prepErrors.value[k] })
+  prepErrors.value = next
+}
+
+function validatePrep(): boolean {
+  const e: Record<string, string> = {}
+  if (!prepForm.objectives.trim()) e.objectives = '请填写教学目标'
+  if (!prepForm.keyPoints.trim()) e.keyPoints = '请填写教学重难点'
+  if (!prepForm.process.trim()) e.process = '请填写教学流程'
+  prepErrors.value = e
+  const order = [
+    { key: 'objectives', id: 'tn-prep-objectives' },
+    { key: 'keyPoints', id: 'tn-prep-keypoints' },
+    { key: 'process', id: 'tn-prep-process' }
+  ]
+  const first = order.find(function (o) { return !!e[o.key] })
+  if (first) {
+    const target = first
+    nextTick(function () {
+      const el = document.getElementById(target.id)
+      if (el) el.focus()
+    })
+    return false
+  }
+  return true
+}
+
+function submitPrep() {
+  if (prepSaving.value) return
+  const target = prepTarget.value
+  if (!target) return
+  if (!validatePrep()) return
+  prepSaving.value = true
+  try {
+    const value: LessonPrep = {
+      objectives: prepForm.objectives.trim(),
+      keyPoints: prepForm.keyPoints.trim(),
+      process: prepForm.process.trim(),
+      updatedAt: new Date().toISOString()
+    }
+    const next: Record<string, LessonPrep> = {}
+    Object.keys(preps.value).forEach(function (k) { next[k] = preps.value[k] })
+    next[target.id] = value
+    if (!writeLocal(prepKey(target.id), value)) {
+      ui.toast('本机存储不可用，请检查浏览器存储权限后再保存。', 'bad')
+      return
+    }
+    preps.value = next
+    prepOpen.value = false
+    ui.toast('备课内容已保存')
+  } finally {
+    prepSaving.value = false
+  }
+}
+
+function lessonForRow(r: any): LessonLike {
+  const found = lessons.value.find(function (l: any) { return l.title === r.title || l.id === r.id })
+  if (found) return found as LessonLike
+  const isChinese = String(r.title || '').indexOf('语文') >= 0 || String(r.title || '').indexOf('古诗') >= 0
+  return {
+    id: r.id,
+    title: r.title,
+    subject: isChinese ? 'chinese' : 'math',
+    coverLabel: '教案封面',
+    kind: 'course',
+    status: r.tag || { text: '' },
+    collab: false,
+    chapters: '',
+    duration: '',
+    updated: r.sub || '',
+    created: '',
+    grade: '七年级',
+    subjectName: isChinese ? '语文' : '数学',
+    previewLabel: '预览课件'
+  }
+}
 
 const showSkeleton = computed(function () { return loading.value && !data.value })
 
@@ -106,16 +269,15 @@ const currentList = computed(function () {
 })
 const currentMeta = computed(function () { return LIST_META[tab.value] || LIST_META.mine })
 
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
-}
-
-function aiGenerate() {
-  if (isDegraded.value) {
-    ui.toast('智能讲解暂不可用', 'warn')
-    return
-  }
-  ui.toast('AI 正在根据教学进度生成课件')
+// AI 一键生成课件：统一走 ai-services 的 aiChat；未配置 / 停用 / 降级都在弹窗内说明，不伪造成功
+async function aiGenerate() {
+  await runAi({
+    title: 'AI 一键生成课件',
+    prompt: '请根据七年级数学教学进度，为「一次函数图像与性质」生成一份课件大纲，包含情境导入、探究新知、例题精讲、分层练习与课堂小结，并给出板书要点。',
+    degradedText: 'AI 一键生成课件已暂停；新建教案、进入备课与预览课件等非智能路径仍可正常使用。',
+    loadingText: 'AI 正在根据教学进度生成课件…',
+    pageDegraded: isDegraded.value
+  })
 }
 
 // 新建教案
@@ -165,47 +327,22 @@ function validateCreate(): boolean {
   return true
 }
 
-function todayDots(): string {
-  const d = new Date()
-  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
-  return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate())
-}
-
 async function submitCreate() {
+  if (createSubmitting.value) return
   if (!validateCreate()) return
   createSubmitting.value = true
   try {
     const name = createForm.name.trim()
-    await apiPost('/v1/teacher/lessons/create', {
+    const res = await apiPost<any>('/v1/teacher/lessons/create', {
       course: createForm.course,
       chapter: createForm.chapter,
       name: name
-    })
-    const today = todayDots()
-    const isChinese = createForm.course.indexOf('语文') >= 0
-    lessons.value.unshift({
-      id: 'l-' + Date.now(),
-      title: name,
-      subject: isChinese ? 'chinese' : 'math',
-      coverLabel: '教案位',
-      kind: 'course',
-      status: { text: '备课中', tone: 'warn' },
-      collab: false,
-      chapters: '0 节',
-      updated: today,
-      created: today,
-      grade: createForm.course.slice(0, 3),
-      subjectName: isChinese ? '语文' : '数学',
-      previewLabel: '预览课件'
-    })
-    mine.value.unshift({
-      id: 'm-' + Date.now(),
-      title: name,
-      sub: '最近编辑 ' + today,
-      tag: { text: '备课中', tone: 'warn' }
-    })
+    }, newIdempotencyKey('lesson'))
+    const created = res.data || {}
+    if (created.lesson) lessons.value.unshift(Object.assign({}, created.lesson))
+    if (created.mine) mine.value.unshift(Object.assign({}, created.mine))
     const mineTab = tabs.value.find(function (t: any) { return t.key === 'mine' })
-    if (mineTab && typeof mineTab.count === 'number') mineTab.count += 1
+    if (mineTab) mineTab.count = mine.value.length
     page.value = 1
     createOpen.value = false
     ui.toast('教案已创建，可开始备课')
@@ -226,8 +363,8 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
         <button class="btn btn-primary" type="button" @click="openCreate">
           <Icon name="plus" :size="16" />新建教案
         </button>
-        <button class="btn" type="button" @click="aiGenerate">
-          <Icon name="sparkles" :size="16" />AI 一键生成课件
+        <button class="btn" type="button" :disabled="aiBusy" :aria-busy="aiBusy ? 'true' : 'false'" @click="aiGenerate">
+          <Icon name="sparkles" :size="16" />{{ aiBusy ? 'AI 生成中…' : 'AI 一键生成课件' }}
         </button>
       </template>
     </PageHeader>
@@ -266,6 +403,10 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
     </AlertBar>
 
     <template v-else-if="data">
+      <!-- AI 未配置 / 已停用：页内提示条，不报错、不伪造生成结果 -->
+      <AlertBar v-if="statusUnavailable" tone="info" :title="statusTitle" style="margin-bottom: 16px">
+        AI 一键生成课件当前不可用，新建教案、进入备课与预览课件等仍可正常使用。
+      </AlertBar>
       <!-- AI 降级：明示能力不可用，保留非智能路径 -->
       <AlertBar v-if="isDegraded" tone="warn" title="智能讲解暂不可用" style="margin-bottom: 16px">
         AI 一键生成课件已暂停；新建教案、进入备课与预览课件等非智能路径仍可正常使用。
@@ -325,10 +466,13 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
                       {{ l.chapters ? '章节：' + l.chapters : '时长：' + l.duration }}
                     </div>
                     <div class="hint num">最后编辑：{{ l.updated }}</div>
+                    <div v-if="preps[l.id]" class="hint prep-saved">已备课 · 更新于 {{ formatPrepTime(preps[l.id].updatedAt) }}：{{ preps[l.id].objectives }}</div>
                     <div class="row row-end row-wrap" style="margin-top: 12px; gap: 8px">
-                      <button class="btn btn-sm" type="button" @click="todo(l.previewLabel)">{{ l.previewLabel }}</button>
-                      <button class="btn btn-primary btn-sm" type="button" @click="todo('进入备课')">
-                        进入备课<Icon name="chev-r" :size="14" />
+                      <button class="btn btn-sm" type="button" @click="openPreview(l)">
+                        {{ l.previewLabel }}
+                      </button>
+                      <button class="btn btn-primary btn-sm" type="button" @click="openPrep(l)">
+                        进入备课
                       </button>
                     </div>
                   </div>
@@ -388,18 +532,22 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
       <!-- 我的备课本 / 校本资源库 / 草稿箱 -->
       <section v-else class="card" style="margin-top: 16px">
         <div v-if="currentList.length" class="card-body card-body-flush">
-          <a
+          <div
             v-for="r in currentList"
             :key="r.id"
-            class="list-item"
-            @click="todo(currentMeta.label)"
+            class="list-item prep-row"
           >
             <div class="li-main">
               <div class="li-title">{{ r.title }}</div>
               <div class="li-sub num">{{ r.sub }}</div>
+              <div v-if="preps[r.id]" class="li-sub prep-saved">已备课 · 更新于 {{ formatPrepTime(preps[r.id].updatedAt) }}</div>
             </div>
             <span class="tag" :class="r.tag.tone ? 'tag-' + r.tag.tone : ''">{{ r.tag.text }}</span>
-          </a>
+            <span class="row row-wrap prep-row-ops" style="gap: 8px">
+              <button class="btn btn-sm" type="button" @click="openPreview(lessonForRow(r))">预览</button>
+              <button class="btn btn-primary btn-sm" type="button" @click="openPrep(lessonForRow(r))">{{ tab === 'draft' ? '继续备课' : '进入备课' }}</button>
+            </span>
+          </div>
         </div>
         <div v-else class="card-body">
           <EmptyState :title="currentMeta.title" :desc="currentMeta.desc">
@@ -432,11 +580,13 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
             v-model="createForm.course"
             class="select"
             :class="{ 'is-error': createErrors.course }"
+            :aria-invalid="createErrors.course ? 'true' : undefined"
+            :aria-describedby="createErrors.course ? 'tn-lesson-course-err' : undefined"
             @change="clearCreateError('course')"
           >
             <option v-for="c in courseOptions" :key="c" :value="c">{{ c }}</option>
           </select>
-          <p v-if="createErrors.course" class="field-error">{{ createErrors.course }}</p>
+          <p v-if="createErrors.course" id="tn-lesson-course-err" class="field-error" role="alert">{{ createErrors.course }}</p>
         </div>
       </div>
       <div class="field">
@@ -447,11 +597,13 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
             v-model="createForm.chapter"
             class="select"
             :class="{ 'is-error': createErrors.chapter }"
+            :aria-invalid="createErrors.chapter ? 'true' : undefined"
+            :aria-describedby="createErrors.chapter ? 'tn-lesson-chapter-err' : undefined"
             @change="clearCreateError('chapter')"
           >
             <option v-for="c in chapterOptions" :key="c" :value="c">{{ c }}</option>
           </select>
-          <p v-if="createErrors.chapter" class="field-error">{{ createErrors.chapter }}</p>
+          <p v-if="createErrors.chapter" id="tn-lesson-chapter-err" class="field-error" role="alert">{{ createErrors.chapter }}</p>
         </div>
       </div>
       <div class="field">
@@ -462,13 +614,15 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
             v-model="createForm.name"
             class="input"
             :class="{ 'is-error': createErrors.name }"
+            :aria-invalid="createErrors.name ? 'true' : undefined"
+            :aria-describedby="createErrors.name ? 'tn-lesson-name-err' : undefined"
             placeholder="如：一次函数的应用教案"
             @input="clearCreateError('name')"
           />
-          <p v-if="createErrors.name" class="field-error">{{ createErrors.name }}</p>
+          <p v-if="createErrors.name" id="tn-lesson-name-err" class="field-error" role="alert">{{ createErrors.name }}</p>
         </div>
       </div>
-      <p class="hint">创建后进入备课编辑器，可使用 AI 一键生成课件。</p>
+      <p class="hint">创建后会加入「我的备课本」，并立即显示在课程列表，可随时进入备课。</p>
       <template #foot>
         <button class="btn" type="button" @click="createOpen = false">取消</button>
         <button class="btn btn-primary" type="button" :disabled="createSubmitting" @click="submitCreate">
@@ -476,11 +630,112 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
         </button>
       </template>
     </Modal>
+
+    <AiResultModal
+      :open="aiState.open"
+      :title="aiState.title"
+      :mode="aiState.mode"
+      :reply="aiState.reply"
+      :simulated="aiState.simulated"
+      :message="aiState.message"
+      :degraded-text="aiState.degradedText"
+      :loading-text="aiState.loadingText"
+      @close="closeAi"
+    />
+
+    <!-- 预览：展示该教案 / 课件的目标、重难点与教学流程 -->
+    <Modal :open="!!previewLesson" :title="previewLesson ? previewLesson.title : '预览'" size="lg" @close="previewLesson = null">
+      <template v-if="previewLesson">
+        <div class="row row-wrap" style="gap: 8px; align-items: center">
+          <span class="tag" :class="previewLesson.status.tone ? 'tag-' + previewLesson.status.tone : ''">{{ previewLesson.status.text }}</span>
+          <span class="tag tag-outline">{{ previewLesson.grade }}{{ previewLesson.subjectName }}</span>
+          <span class="hint num">{{ previewLesson.chapters ? '章节：' + previewLesson.chapters : '时长：' + (previewLesson.duration || '—') }}</span>
+          <span class="hint num">最后编辑：{{ previewLesson.updated }}</span>
+        </div>
+        <section class="prep-section">
+          <h4>教学目标</h4>
+          <p>{{ prepOf(previewLesson).objectives }}</p>
+        </section>
+        <section class="prep-section">
+          <h4>教学重难点</h4>
+          <p>{{ prepOf(previewLesson).keyPoints }}</p>
+        </section>
+        <section class="prep-section">
+          <h4>教学流程</h4>
+          <p class="prep-process">{{ prepOf(previewLesson).process }}</p>
+        </section>
+        <p v-if="preps[previewLesson.id]" class="hint">备课内容已保存在本机 · 更新于 {{ formatPrepTime(preps[previewLesson.id].updatedAt) }}</p>
+        <p v-else class="hint">当前展示的是根据课程信息生成的默认备课提纲，点击「进入备课」可编辑并保存。</p>
+      </template>
+      <template #foot>
+        <button class="btn" type="button" @click="previewLesson = null">关闭</button>
+        <button class="btn btn-primary" type="button" @click="previewLesson && openPrep(previewLesson)">进入备课</button>
+      </template>
+    </Modal>
+
+    <!-- 备课编辑：教学目标 / 重难点 / 教学流程 -->
+    <Modal :open="prepOpen" :title="prepTarget ? '备课 · ' + prepTarget.title : '备课'" size="lg" @close="prepOpen = false">
+      <div class="field">
+        <label for="tn-prep-objectives">教学目标</label>
+        <div class="field-stack">
+          <textarea
+            id="tn-prep-objectives"
+            v-model="prepForm.objectives"
+            class="input"
+            :class="{ 'is-error': prepErrors.objectives }"
+            :aria-invalid="prepErrors.objectives ? 'true' : undefined"
+            :aria-describedby="prepErrors.objectives ? 'tn-prep-objectives-err' : undefined"
+            placeholder="如：理解一次函数的图像与性质，能根据图像解决简单问题"
+            @input="clearPrepError('objectives')"
+          />
+          <p v-if="prepErrors.objectives" id="tn-prep-objectives-err" class="field-error" role="alert">{{ prepErrors.objectives }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="tn-prep-keypoints">教学重难点</label>
+        <div class="field-stack">
+          <textarea
+            id="tn-prep-keypoints"
+            v-model="prepForm.keyPoints"
+            class="input"
+            :class="{ 'is-error': prepErrors.keyPoints }"
+            :aria-invalid="prepErrors.keyPoints ? 'true' : undefined"
+            :aria-describedby="prepErrors.keyPoints ? 'tn-prep-keypoints-err' : undefined"
+            placeholder="如：重点是一次函数图像性质；难点是数形结合"
+            @input="clearPrepError('keyPoints')"
+          />
+          <p v-if="prepErrors.keyPoints" id="tn-prep-keypoints-err" class="field-error" role="alert">{{ prepErrors.keyPoints }}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="tn-prep-process">教学流程</label>
+        <div class="field-stack">
+          <textarea
+            id="tn-prep-process"
+            v-model="prepForm.process"
+            class="input"
+            :class="{ 'is-error': prepErrors.process }"
+            :aria-invalid="prepErrors.process ? 'true' : undefined"
+            :aria-describedby="prepErrors.process ? 'tn-prep-process-err' : undefined"
+            placeholder="如：情境导入 → 新知探究 → 例题精讲 → 分层练习 → 课堂小结"
+            @input="clearPrepError('process')"
+          />
+          <p v-if="prepErrors.process" id="tn-prep-process-err" class="field-error" role="alert">{{ prepErrors.process }}</p>
+        </div>
+      </div>
+      <p class="hint">保存后会写入本机存储，刷新页面后仍可在预览与列表中查看。</p>
+      <template #foot>
+        <button class="btn" type="button" :disabled="prepSaving" @click="prepOpen = false">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="prepSaving" :aria-busy="prepSaving" @click="submitPrep">
+          {{ prepSaving ? '保存中…' : '保存备课' }}
+        </button>
+      </template>
+    </Modal>
   </div>
 </template>
 
 <style scoped>
-/* 备课卡：封面位 200×150，状态标 / 协作头像组叠在封面上 */
+/* 备课卡：封面 200×150，状态标 / 协作头像组叠在封面上 */
 .lesson-row { gap: 16px; }
 .lesson-cover { position: relative; width: 200px; flex-shrink: 0; }
 .lesson-status { position: absolute; left: 8px; top: 8px; }
@@ -494,8 +749,16 @@ defineOptions({ name: 'teacher-lessons-LessonsView' })
 .lesson-collab { position: absolute; right: 8px; bottom: 8px; }
 /* 「共享 N 人」复用全局 .art-label 的底色与字色，这里只改位置与间距 */
 .lesson-shared { position: static; margin-left: 6px; padding: 2px 6px; }
+.prep-saved { color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.prep-section { margin-top: 16px; }
+.prep-section h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--color-muted); }
+.prep-section p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.prep-process { padding: 10px 12px; border-radius: 8px; background: var(--color-surface-2); border: 1px solid var(--color-line); }
 @media (max-width: 768px) {
   .lesson-row { flex-direction: column; align-items: stretch; }
   .lesson-cover { width: 100%; }
+  .prep-row { flex-wrap: wrap; }
+  .prep-row .li-main { flex: 1 1 100%; }
+  .prep-row-ops { margin-left: auto; }
 }
 </style>

@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { PageState } from '@/types'
-import { setFault, type Fault } from '@/api/client'
 
-// 界面状态：Toast、确认框、演示控制台（状态 / 故障注入）
+// 界面状态：Toast、确认框与页面演示状态（状态机 default/empty/error/...）
 export interface ToastItem { id: number; text: string; tone: 'default' | 'warn' | 'bad' }
 
 export const useUi = defineStore('ui', function () {
@@ -14,10 +13,8 @@ export const useUi = defineStore('ui', function () {
     open: false, text: '', action: '', resolve: null
   })
 
-  // 演示控制台：页面状态与故障注入（开发 / 演示用，不属于产品功能）
-  const demoOpen = ref<boolean>(false)
+  // 页面状态（default / empty / error / loading / degraded / paid / locked），由验收钩子或页面自身切换。
   const state = ref<PageState>('default')
-  const fault = ref<Fault>('none')
 
   function toast(text: string, tone: ToastItem['tone'] = 'default') {
     const id = seq++
@@ -40,7 +37,6 @@ export const useUi = defineStore('ui', function () {
   }
 
   function setState(s: PageState) { state.value = s }
-  function setFaultMode(f: Fault) { fault.value = f; setFault(f) }
 
-  return { toasts, toast, confirmState, confirm, confirmResolve, demoOpen, state, fault, setState, setFaultMode }
+  return { toasts, toast, confirmState, confirm, confirmResolve, state, setState }
 })

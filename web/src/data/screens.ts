@@ -47,10 +47,10 @@ export const SCREENS: ScreenDef[] = [
   { id: 'teacher-ai', path: '/teacher/ai', role: 'teacher', title: 'AI 教学助手', subtitle: '备课、批改建议与学情诊断', hero: true, heroTheme: 'data', layout: 'C' },
   { id: 'teacher-profile', path: '/teacher/profile', role: 'teacher', title: '个人中心', layout: 'C' },
 
-  { id: 'parent-home', path: '/parent/home', role: 'parent', title: '家长首页', subtitle: '随时掌握马小薯的学习与成长动态', hero: true, heroTheme: 'campus', layout: 'A' },
-  { id: 'parent-report', path: '/parent/report', role: 'parent', title: '学情报告', subtitle: '全方位洞察马小薯的学情掌握与进步趋势', hero: true, heroTheme: 'data', layout: 'A' },
+  { id: 'parent-home', path: '/parent/home', role: 'parent', title: '家长首页', subtitle: '随时掌握孩子的学习与成长动态', hero: true, heroTheme: 'campus', layout: 'A' },
+  { id: 'parent-report', path: '/parent/report', role: 'parent', title: '学情报告', subtitle: '全方位洞察孩子的学情掌握与进步趋势', hero: true, heroTheme: 'data', layout: 'A' },
   { id: 'parent-schedule', path: '/parent/schedule', role: 'parent', title: '课表与考勤', subtitle: '查看孩子的每周课程安排与每日到校、直播考勤记录', hero: true, heroTheme: 'campus', layout: 'B' },
-  { id: 'parent-portfolio', path: '/parent/portfolio', role: 'parent', title: '成长档案', subtitle: '珍藏马小薯的荣誉证书、优秀作品与成长瞬间', hero: true, heroTheme: 'campus', layout: 'E' },
+  { id: 'parent-portfolio', path: '/parent/portfolio', role: 'parent', title: '成长档案', subtitle: '珍藏孩子的荣誉证书、优秀作品与成长瞬间', hero: true, heroTheme: 'campus', layout: 'E' },
   { id: 'parent-message', path: '/parent/messages', role: 'parent', title: '家校沟通', subtitle: '与老师保持沟通，及时了解孩子在校情况', layout: 'D' },
   { id: 'parent-fees', path: '/parent/fees', role: 'parent', title: '服务与缴费', subtitle: '便捷管理课程订单、校园服务与电子发票', hero: true, heroTheme: 'campus', states: ['default', 'paid'], layout: 'A' },
   { id: 'parent-health', path: '/parent/health', role: 'parent', title: '身心健康', subtitle: '关注孩子体能发展、用眼健康与情绪状态', hero: true, heroTheme: 'campus', layout: 'A' },

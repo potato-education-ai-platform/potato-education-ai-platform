@@ -6,9 +6,17 @@
   "description": "马铃薯教育 AI 学习平台 · 前端（Vue 3 + TypeScript）",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --mode demo",
+    "build:demo": "vite build --mode demo",
+    "build:prod": "vite build --mode production",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit"
+    "preview:prod": "vite preview --outDir dist-prod",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run && vitest run --config vitest.real.config.ts",
+    "test:unit": "vitest run && vitest run --config vitest.real.config.ts",
+    "test:e2e": "node tests/e2e/run-all.mjs",
+    "test:prod-scan": "node tests/prod-scan.mjs",
+    "test:all": "node tests/run-all.mjs"
   },
   "dependencies": {
     "pinia": "^3.0.1",
@@ -19,10 +27,15 @@
     "@tailwindcss/vite": "^4.0.9",
     "@types/node": "^22.13.5",
     "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/test-utils": "^2.6.0",
+    "axe-core": "^4.14.1",
+    "happy-dom": "^17.6.3",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4.0.9",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
     "vite-plugin-singlefile": "^2.0.2",
+    "vitest": "^3.2.7",
     "vue-tsc": "^2.2.4"
   }
 }

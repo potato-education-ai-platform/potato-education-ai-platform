@@ -15,8 +15,8 @@ defineOptions({ name: 'common-view-PlaceholderView' })
     <div class="card">
       <div class="empty">
         <SceneArt scene="empty" :size="132" />
-        <b class="mt-16">这一屏还在实现中</b>
-        <p class="hint">按规格书第 1.3 节，该屏版式为 {{ screen && screen.layout }}，组件与状态见规格书第 2、3 章。</p>
+        <b class="mt-16">没有找到这个页面</b>
+        <p class="hint">请从侧栏重新选择要访问的页面。</p>
       </div>
     </div>
   </div>

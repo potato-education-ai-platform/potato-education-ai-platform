@@ -1,0 +1,83 @@
+/* =========================================================
+   设计令牌（@theme）：主色 / 点缀 / 中性 / 语义 / 侧栏 / 圆角 / 投影 / 字体 / 缓动
+   ========================================================= */
+/* =========================================================
+   设计令牌 · 依据《系统详细设计》
+   主色墨绿 #3457E0 / 点缀赭金 #F5A524
+   正文 14 · 注释 12 · 标题 20 / 24 · 栅格 12 列 · 间距 8 的倍数
+   卡片圆角 8 · 投影仅一级
+   ========================================================= */
+@theme {
+  /* 主色：靛蓝（自信、学术、科技感） */
+  --color-primary: #3457E0;
+  --color-primary-50: #EFF3FF;
+  --color-primary-100: #E0E8FF;
+  --color-primary-200: #C5D3FF;
+  --color-primary-300: #9FB4FF;
+  --color-primary-400: #6E8CFF;
+  --color-primary-500: #4A6CF7;
+  --color-primary-600: #3457E0;
+  --color-primary-700: #2A46B8;
+  --color-primary-800: #1F358F;
+  --color-primary-900: #172769;
+  --color-primary-ink: #101B47;
+  --color-primary-glow: color-mix(in srgb, var(--color-primary) 26%, transparent);
+
+  /* 点缀：琥珀（强调、峰值、徽标） */
+  --color-accent: #F5A524;
+  --color-accent-50: #FFF8E8;
+  --color-accent-100: #FEEFC8;
+  --color-accent-200: #FDDF9A;
+  --color-accent-300: #F8CB63;
+  --color-accent-400: #F6B641;
+  --color-accent-500: #F5A524;
+  --color-accent-600: #D98A12;
+  --color-accent-700: #9A5F08;
+
+  /* 中性：冷灰 */
+  --color-ink: #101728;
+  --color-ink-2: #36425A;
+  --color-muted: #5B6880;
+  --color-faint: #667085;
+  --color-line: #E6EAF2;
+  --color-line-2: #D5DBE7;
+  --color-canvas: #F4F6FB;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F8FAFD;
+  --color-surface-3: #EFF2F8;
+
+  /* 语义 */
+  --color-success: #0F7A46;
+  --color-success-bg: #E4F6EC;
+  --color-warn: #9A5B00;
+  --color-warn-bg: #FFF2D9;
+  --color-danger: #C62F2A;
+  --color-danger-bg: #FDEBEA;
+  --color-info: #0A6C9E;
+  --color-info-bg: #E4F1F9;
+
+  /* 侧栏：深海军蓝 */
+  --color-side: #141D38;
+  --color-side-2: #0A1024;
+  --color-side-line: rgba(255, 255, 255, .09);
+  --color-side-text: rgba(255, 255, 255, .94);
+  --color-side-muted: rgba(255, 255, 255, .55);
+
+  /* 圆角 */
+  --radius-card: 12px;
+  --radius-ctl: 9px;
+  --radius-overlay: 16px;
+  --radius-pill: 999px;
+
+  /* 投影：三层，越高层越弥散 */
+  --shadow-1: 0 1px 2px rgba(16, 23, 40, .035), 0 14px 30px -22px rgba(16, 23, 40, .24);
+  --shadow-2: 0 2px 4px rgba(16, 23, 40, .05), 0 18px 40px -20px rgba(16, 23, 40, .28);
+  --shadow-3: 0 4px 8px rgba(16, 23, 40, .06), 0 32px 64px -28px rgba(16, 23, 40, .36);
+
+  --font-sans: "Helvetica Neue", Helvetica, Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
+    "MiSans", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(.22, .75, .24, 1);
+  --ease-spring: cubic-bezier(.34, 1.26, .44, 1);
+}

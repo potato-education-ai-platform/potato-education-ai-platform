@@ -5,6 +5,8 @@ import { useAsync } from '@/composables/useAsync'
 import { apiGet } from '@/api/client'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
+import { useAiStatus } from '@/composables/useAiStatus'
+import { downloadReport } from '@/utils/exportDocs'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Segmented from '@/components/common/Segmented.vue'
@@ -15,10 +17,16 @@ import Icon from '@/components/common/Icon.vue'
 import BarChart from '@/components/charts/BarChart.vue'
 import RadarChart from '@/components/charts/RadarChart.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
+import { mergeChildProfile } from './parentLocal'
 
 const router = useRouter()
 const session = useSession()
 const ui = useUi()
+const ai = useAiStatus('parent')
+
+// 接口参数只取已确认孩子的 session.childId（session.child 为空时传空串，接口返回空态负载）
+const currentChildId = computed(function () { return session.child ? session.childId : '' })
+const childName = computed(function () { return session.child ? mergeChildProfile(session.child).name : '' })
 
 // 时间范围 + 当前孩子都是取数参数：切换后重新取数，切换中保留旧内容
 const range = ref('term')
@@ -28,22 +36,68 @@ const rangeOptions = [
   { key: 'term', label: '本学期' }
 ]
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
-const params = { childId: session.childId, range: range.value }
+const params = { childId: currentChildId.value, range: range.value }
 const { data, loading, error, reload } = useAsync<any>('/v1/parent/report', params)
 
 // 切换「当前孩子」或时间范围后重新取数
-watch(function () { return session.childId + ':' + range.value }, function () {
-  params.childId = session.childId
+watch(function () { return currentChildId.value + ':' + range.value }, function () {
+  params.childId = currentChildId.value
   params.range = range.value
   reload()
+  examsOpen.value = false
 })
 
-const showSkeleton = computed(function () { return loading.value && !data.value })
+// 未确认孩子 / 接口空态：不展示任何孩子数据
+const noChild = computed(function () { return !session.child || !!(data.value && data.value.empty) })
+const showSkeleton = computed(function () {
+  if (noChild.value || error.value) return false
+  if (!data.value) return true
+  return data.value.childId !== currentChildId.value
+})
 const isEmpty = computed(function () { return ui.state === 'empty' })
 const degraded = computed(function () { return ui.state === 'degraded' })
 
+// AI 入口状态：未配置 / 关闭时给出提示并使用模板建议，不报错
+const aiUnavailable = computed(function () {
+  return !!ai.status.value && !ai.available.value
+})
+const adviceText = computed(function () {
+  if (!data.value) return ''
+  return (degraded.value || aiUnavailable.value) ? data.value.adviceFallback : data.value.advice
+})
+
+// 导出报告：把当前时间范围的报告数据生成可打印 HTML 并下载
+const canExport = computed(function () { return !noChild.value && !!data.value && !data.value.empty })
 function exportReport() {
-  ui.toast('报告导出中，完成后可在消息中心下载')
+  const d = data.value
+  if (!d || d.empty) return
+  const hit = rangeOptions.find(function (o) { return o.key === range.value })
+  const rangeLabel = hit ? hit.label : '本学期'
+  const metrics = (Array.isArray(d.stats) ? d.stats : []).map(function (s: any) {
+    return { label: s.label, value: String(s.value) + (s.unit || '') }
+  })
+  const subjects = (Array.isArray(d.bars) ? d.bars : []).map(function (b: any) {
+    return { name: b.label, score: b.text !== undefined && b.text !== null ? String(b.text) : String(b.value) }
+  })
+  const sections = [
+    { title: 'AI 家长伴学建议', lines: [adviceText.value].filter(Boolean) },
+    {
+      title: '近期测评',
+      lines: (Array.isArray(d.exams) ? d.exams : []).map(function (e: any) {
+        return e.date + ' ' + e.name + '：' + e.score + '（班级均分 ' + e.avg + '）' + (e.comment ? ' · ' + e.comment : '')
+      })
+    }
+  ]
+  const ok = downloadReport({
+    childName: childName.value || '孩子',
+    title: '学情报告',
+    rangeLabel: rangeLabel,
+    metrics: metrics,
+    subjects: subjects,
+    sections: sections
+  })
+  if (ok) ui.toast('学情报告已生成并下载')
+  else ui.toast('没能开始下载，请检查浏览器下载权限', 'bad')
 }
 
 // ---- 全部测评：弹窗内可切换时间范围，查看该范围的全部测评及班均对比 ----
@@ -74,10 +128,15 @@ async function loadExams() {
   const seq = ++examsSeq
   examsLoading.value = true
   examsError.value = ''
+  if (!currentChildId.value) {
+    examsList.value = []
+    examsLoading.value = false
+    return
+  }
   try {
-    const res = await apiGet<any>('/v1/parent/report', { childId: session.childId, range: examsRange.value })
+    const res = await apiGet<any>('/v1/parent/report', { childId: currentChildId.value, range: examsRange.value })
     if (seq !== examsSeq) return
-    examsList.value = res.data.exams || []
+    examsList.value = (res.data && !res.data.empty && res.data.exams) || []
   } catch (e: any) {
     if (seq !== examsSeq) return
     examsList.value = []
@@ -88,6 +147,7 @@ async function loadExams() {
 }
 
 function openExams(e: Event) {
+  if (noChild.value) return
   examsTrigger = e.currentTarget as HTMLElement
   examsRange.value = range.value
   examsOpen.value = true
@@ -110,6 +170,9 @@ function pickExamsRange(key: string) {
   examsRange.value = key
   loadExams()
 }
+function goExamsFallback() {
+  closeExams()
+}
 
 defineOptions({ name: 'parent-report-ReportView' })
 </script>
@@ -118,7 +181,7 @@ defineOptions({ name: 'parent-report-ReportView' })
   <div>
     <PageHeader
       title="学情报告"
-      :subtitle="'全方位洞察' + session.child.name + '的学情掌握与进步趋势'"
+      :subtitle="'全方位洞察' + (childName || '孩子') + '的学情掌握与进步趋势'"
       hero
       hero-theme="data"
     >
@@ -127,12 +190,22 @@ defineOptions({ name: 'parent-report-ReportView' })
       </template>
       <template #actions>
         <Segmented v-model="range" :options="rangeOptions" />
-        <button class="btn" type="button" @click="exportReport">
+        <button v-if="!noChild" class="btn" type="button" :disabled="!canExport" @click="exportReport">
           <Icon name="download" :size="16" />导出报告
         </button>
       </template>
     </PageHeader>
 
+    <!-- 未确认孩子：统一空态，不展示任何孩子数据 -->
+    <div v-if="noChild" class="card">
+      <EmptyState title="还没有已确认的孩子" desc="请先到孩子管理绑定孩子并等待学校确认，确认后这里会展示学情报告。">
+        <template #action>
+          <button class="btn btn-primary" type="button" @click="router.push('/parent/children')">去孩子管理</button>
+        </template>
+      </EmptyState>
+    </div>
+
+    <template v-else>
     <!-- 加载：骨架屏 -->
     <div v-if="showSkeleton">
       <section class="stats">
@@ -205,15 +278,19 @@ defineOptions({ name: 'parent-report-ReportView' })
           <div class="card-head">
             <Icon name="sparkles" :size="18" style="color: var(--color-accent)" />
             <h3>AI 家长伴学建议</h3>
+            <span v-if="aiUnavailable" class="tag tag-outline" style="margin-left: auto">模板建议</span>
           </div>
           <div class="card-body">
+            <AlertBar v-if="aiUnavailable" tone="info" title="当前展示通用学习建议" style="margin-bottom: 8px">
+              当前展示的是通用学习建议，AI 个性化建议暂不可用。
+            </AlertBar>
             <AlertBar v-if="degraded" tone="warn" title="智能讲解暂不可用">
-              先用模板文案给出本阶段要点，智能服务恢复后会自动更新。
+              先用模板文案给出本阶段要点。
             </AlertBar>
             <div class="row row-start" style="gap: 16px; margin-top: 8px">
               <MascotArt mood="think" :size="72" />
               <div class="grow">
-                <div class="bubble">{{ degraded ? data.adviceFallback : data.advice }}</div>
+                <div class="bubble">{{ adviceText }}</div>
               </div>
             </div>
             <div class="row row-end" style="margin-top: 16px">
@@ -260,12 +337,13 @@ defineOptions({ name: 'parent-report-ReportView' })
         </div>
       </div>
     </template>
+    </template>
 
     <!-- 全部测评 -->
     <Modal :open="examsOpen" title="全部测评" size="md" @close="closeExams">
       <div ref="examsPanel" tabindex="-1" class="exams-panel">
         <div class="row row-between row-wrap" style="gap: 8px">
-          <span class="hint">当前孩子：<b>{{ session.child.name }}</b></span>
+          <span class="hint">当前孩子：<b>{{ childName }}</b></span>
           <Segmented :model-value="examsRange" :options="rangeOptions" small @update:model-value="pickExamsRange" />
         </div>
 
@@ -284,7 +362,7 @@ defineOptions({ name: 'parent-report-ReportView' })
           <EmptyState title="这个时间范围还没有测评记录" desc="可以切换其他时间范围，或查看本学期全部测评。">
             <template #action>
               <button v-if="examsRange !== 'term'" class="btn btn-primary btn-sm" type="button" @click="pickExamsRange('term')">查看本学期</button>
-              <button v-else class="btn btn-sm" type="button" @click="closeExams">返回学情报告</button>
+              <button v-else class="btn btn-sm" type="button" @click="goExamsFallback">返回学情报告</button>
             </template>
           </EmptyState>
         </div>

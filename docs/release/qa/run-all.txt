@@ -1,0 +1,36 @@
+马铃薯教育前端 · 全量验收（test:all）
+时间：2026-12-22T05:18:08.643Z（本地 2026/12/22 13:18:08）
+工作副本：/tmp/potatoedu-main/web
+证据目录：/sdcard/potatoedu/frontend/docs/release/qa
+
+========== unit（vitest 模拟模式 + 真实模式） ==========
+$ npm run test:unit
+[unit（vitest 模拟模式 + 真实模式）] PASS exit=0（5.8s）
+
+========== build:demo（演示单文件构建） ==========
+$ npm run build
+[build:demo（演示单文件构建）] PASS exit=0（7.3s）
+
+========== demo 构建产物扫描 ==========
+PASS web/dist/index.html 存在且非空 | 1810037 字符
+PASS 演示产物包含演示账号（STU12345 / admin12345）
+PASS 演示产物包含体验账号/初始密码提示（不含占位或真实密钥）
+PASS 演示产物不含真实 AI Key 明文（sk-… 长串）
+PASS 演示产物包含故障注入/演示 mock（仅演示构建允许）
+PASS 仓库根 index.html 与 web/dist/index.html 一致 | root=1810037B dist=1810037B
+
+========== e2e（全页面/M0/M1+M3/axe+键盘） ==========
+$ /opt/node/bin/node tests/e2e/run-all.mjs
+[e2e（全页面/M0/M1+M3/axe+键盘）] PASS exit=0（280.4s）
+
+========== prod-scan（正式构建 + dist-prod 扫描） ==========
+$ /opt/node/bin/node tests/prod-scan.mjs
+[prod-scan（正式构建 + dist-prod 扫描）] PASS exit=0（7.1s）
+
+========== test:all 汇总（301s）==========
+PASS unit（vitest 模拟模式 + 真实模式）
+PASS build:demo（演示单文件构建）
+PASS demo-scan
+PASS e2e（全页面/M0/M1+M3/axe+键盘）
+PASS prod-scan（正式构建 + dist-prod 扫描）
+RESULT: PASS

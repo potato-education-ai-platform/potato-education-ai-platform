@@ -1,0 +1,214 @@
+/* V3 修补：页头稳健化 / 侧栏海报背景与宽度可调 / 弹窗居中 / 移动端底导避让 / 侧栏状态 / 移动端页头 / list-item 冲突 */
+/* 移动端：小屏隐藏页头插画后，必须收回为它预留的 280px 右侧留白，否则标题被压成竖排 */
+@media (max-width: 1024px) {
+  .page-head.has-hero { padding-right: 0 !important; }
+  .page-head.has-hero > .hero-art { display: none; }
+}
+
+/* 页头稳健化：操作区允许换行、文字区可收缩。
+   此前 .page-head 不换行 + 操作区很宽时，标题会被挤成竖排（教师端学情分析最明显）。 */
+.page-head { flex-wrap: wrap; row-gap: 12px; }
+.page-head > .ph-text, .page-head > div:first-child { flex: 1 1 280px; min-width: 0; }
+.page-head .actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: 8px; max-width: 100%; }
+.page-head h1 { word-break: break-word; }
+/* 只有真正有插画且屏幕足够宽时才为其留白 */
+@media (min-width: 1201px) { .page-head.has-hero { padding-right: 280px; } }
+@media (max-width: 1200px) { .page-head.has-hero { padding-right: 0; } }
+
+/* 侧栏背景重做：编辑式海报语言（几何色带 + 细网格 + 超大字号水印）
+   全部跟随主题令牌，切换主题时强调色一起变。 */
+.sidebar { position: sticky; }
+.sidebar::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    linear-gradient(118deg, transparent 0 58%, color-mix(in srgb, var(--color-accent) 20%, transparent) 58% 64%, transparent 64%),
+    linear-gradient(118deg, transparent 0 66%, color-mix(in srgb, var(--color-primary) 26%, transparent) 66% 71%, transparent 71%),
+    repeating-linear-gradient(90deg, transparent 0 27px, rgba(255, 255, 255, .05) 27px 28px),
+    repeating-linear-gradient(0deg, transparent 0 27px, rgba(255, 255, 255, .035) 27px 28px);
+}
+.sidebar::after {
+  content: "MLS";
+  position: absolute; right: -6px; bottom: 40px; z-index: 0; pointer-events: none;
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  font-size: 148px; font-weight: 800; line-height: .8; letter-spacing: -.08em;
+  color: #fff; opacity: .045; user-select: none;
+}
+.sidebar > .brand, .sidebar > .side-nav, .sidebar > .side-foot { position: relative; z-index: 1; }
+/* 顶部强调段落：给品牌区一条硬朗的色块 */
+.sidebar > .brand { position: relative; }
+.sidebar > .brand::after {
+  content: ""; position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, var(--color-accent) 0%, color-mix(in srgb, var(--color-accent) 0%, transparent) 100%);
+}
+
+/* 侧栏宽度可调：由 AppShell 写入 --side-w，范围 200–400 */
+@media (min-width: 1025px) {
+  .app { grid-template-columns: var(--side-w, 236px) minmax(0, 1fr); }
+  .app.is-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
+}
+.app.is-resizing { transition: none; }
+.side-resizer {
+  position: fixed; top: 0; bottom: 0; left: var(--side-w, 236px);
+  width: 14px; margin-left: -7px; z-index: 45;
+  display: flex; justify-content: center;
+  cursor: col-resize; touch-action: none;
+}
+.side-resizer span {
+  width: 2px; height: 100%; border-radius: 2px; background: transparent;
+  transition: background 140ms var(--ease-out);
+}
+.side-resizer:hover span, .side-resizer:focus-visible span, .side-resizer.is-dragging span {
+  background: color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+.side-resizer:focus-visible { outline: none; }
+.app.is-collapsed .side-resizer { display: none; }
+@media (max-width: 1024px) { .side-resizer { display: none; } }
+
+/* 弹窗居中：不再依赖 transform 定位（入场动画会覆盖 transform 导致偏到右下） */
+.dialog {
+  left: 0; right: 0; top: 0; bottom: 0;
+  margin: auto;
+  transform: none;
+  height: fit-content;
+  animation: mpe-dlg-in 180ms var(--ease-out);
+}
+@keyframes mpe-dlg-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* =========================================================
+   V2 · 移动端底部导航避让（P0-2）
+   ≤768 的学生 / 家长 H5：.bottom-nav 原为 position:fixed 覆盖层（z-index 30），
+   页面在文档流里滚动，首屏与滚动中的控件会滑到导航条下面被盖住
+   （390×900 实测：作业「去完成」命中 nav.bottom-nav；个人中心「保存修改」命中
+   底导激活项 a.is-active；安全守护滑块命中底导「家校沟通」图标 svg.ico）。
+   修法：外壳改为视口高两行网格——.shell 独占第 1 行并成为唯一纵向滚动容器，
+   .bottom-nav 回到文档流独占第 2 行，内容与导航条在几何上永不重叠。
+   ========================================================= */
+@media (max-width: 768px) {
+  .app.has-bottom-nav {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app.has-bottom-nav .shell {
+    grid-row: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  .app.has-bottom-nav .bottom-nav {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    z-index: 30;
+    width: 100%;
+    height: calc(66px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+  }
+  /* 底导已不覆盖内容，页面只需常规留白（原先 80px 的“垫高”不足以防遮挡） */
+  .app.has-bottom-nav .page { padding-bottom: 24px; }
+  /* 激活胶囊 ::before 是定位元素，会画在静态文字 span 之上把激活项文字盖掉半截；
+     给文字补定位层级，胶囊退回 0 层垫底 */
+  .app.has-bottom-nav .bottom-nav a > span { position: relative; z-index: 1; }
+  .app.has-bottom-nav .bottom-nav a.is-active::before { z-index: 0; }
+}
+
+/* =========================================================
+   V2 · 侧栏状态（分组导航重写配套，P0-2 同批）
+   这些规则跨 .app 状态根选择 .sidebar 内部节点，不能写在 Sidebar.vue 的 scoped 样式里
+   （Vue 会把 `:global(.app…) .后代` 的后代丢掉，曾导致 .app 被编译成 display:none）。
+   ========================================================= */
+@media (min-width: 1025px) {
+  .app.is-collapsed .sidebar .brand { padding: 16px 8px; gap: 0; justify-content: center; }
+  .app.is-collapsed .sidebar .brand-text { display: none; }
+  .app.is-collapsed .sidebar .nav-label,
+  .app.is-collapsed .sidebar .todo-flag { display: none; }
+  .app.is-collapsed .sidebar .side-nav { padding: 8px 8px 12px; }
+  .app.is-collapsed .sidebar .side-group + .side-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .06); }
+  .app.is-collapsed .sidebar .side-group-label { display: none; }
+  .app.is-collapsed .sidebar .nav-item { height: 42px; min-height: 42px; padding: 0; justify-content: center; gap: 0; }
+  .app.is-collapsed .sidebar .nav-item.is-active::before { left: 0; top: 10px; bottom: 10px; }
+  .app.is-collapsed .sidebar .side-collapse { justify-content: center; padding: 0; }
+  .app.is-collapsed .sidebar .side-collapse .ico { margin-left: 0; }
+}
+@media (max-width: 1024px) {
+  /* 学生 / 家长 H5：≤768 也保留侧栏作为汉堡抽屉（默认移出屏外，.is-nav-open 时滑入） */
+  .app.has-bottom-nav .sidebar { display: flex; }
+  /* 桌面「收起」偏好带到窄屏时，抽屉仍显示完整标签，不继承收起态 */
+  .app.is-collapsed .sidebar .brand { padding: 16px; gap: 8px; justify-content: flex-start; }
+  .app.is-collapsed .sidebar .brand-text { display: flex; }
+  .app.is-collapsed .sidebar .side-nav { padding: 8px 12px 16px; }
+  .app.is-collapsed .sidebar .side-group + .side-group { margin-top: 4px; padding-top: 0; border-top: 0; }
+  .app.is-collapsed .sidebar .nav-item { min-height: 44px; padding: 8px 12px; justify-content: flex-start; gap: 8px; }
+  .app.is-collapsed .sidebar .nav-label,
+  .app.is-collapsed .sidebar .todo-flag { display: inline; }
+  .app.is-collapsed .sidebar .nav-item.is-active::before { left: 0; top: 8px; bottom: 8px; }
+}
+
+/* =========================================================
+   V2 · 移动端页头收口（P1-2 页头插画随 390 验收）
+   ① 旧规则 `.page-head > .ph-text { flex: 1 1 280px }` 在 ≤768 `.page-head` 改成纵向 flex 后
+      被当作高度：教师 / 管理端 .ph-text 实测 280px 高，页头多出约 250px 空白。
+      ≤768 重置为 flex:0 0 auto（不参与纵向伸缩）。
+   ② 页头像素插画此前 ≤1024 一律 display:none，390 看不到 HeroArt / 吉祥物。
+      ≤768 给紧凑位：专业端排在操作区下方居中 160×64（= 2px/栅格，crispEdges 整数对齐）；
+      消费端缩为标题 / 操作右侧 64×72 小吉祥物（跨两行，不挤压标题与操作）。
+   ========================================================= */
+@media (max-width: 768px) {
+  .page-head { row-gap: 8px; }
+  .page-head > .ph-text,
+  .page-head > div:first-child { flex: 0 0 auto; }
+  .page-head.has-hero { row-gap: 8px; }
+  /* 专业端（教师 / 管理）：插画排在标题、操作之后，居中成 160×64 的紧凑徽标 */
+  .page-head.has-hero > .hero-art {
+    display: grid;
+    position: relative;
+    right: auto;
+    top: auto;
+    order: 3;
+    align-self: center;
+    width: 160px;
+    height: 64px;
+    margin: 0;
+  }
+  /* 消费端（学生 / 家长）：文字 / 操作两行 + 右侧小吉祥物 */
+  .app[data-end="student"] .page-head.has-hero,
+  .app[data-end="parent"] .page-head.has-hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "text art" "actions art";
+    column-gap: 8px;
+    row-gap: 8px;
+    align-items: center;
+    padding: 16px;
+  }
+  .app[data-end="student"] .page-head .ph-text,
+  .app[data-end="parent"] .page-head .ph-text { grid-area: text; }
+  .app[data-end="student"] .page-head .actions,
+  .app[data-end="parent"] .page-head .actions { grid-area: actions; justify-self: start; }
+  .app[data-end="student"] .page-head.has-hero > .hero-art,
+  .app[data-end="parent"] .page-head.has-hero > .hero-art {
+    display: grid;
+    grid-area: art;
+    position: relative;
+    width: 64px;
+    height: 72px;
+    justify-self: end;
+    align-self: center;
+  }
+}
+
+/* =========================================================
+   V3 · 组件类与 Tailwind 工具类同名冲突
+   Tailwind 4 扫描到 .list-item 会生成 utilities 层的 `.list-item{display:list-item}`；
+   共享组件的 `.list-item{display:flex}` 写在 @layer components 内，层级更低被覆盖，
+   导致 <a>/<div> 列表项退化成带圆点的块（parent-safety 异常提醒等实测 listStyleType:disc）。
+   这里用未分层的同名规则压过 utilities，恢复 flex 布局并显式去掉列表符号。
+   ========================================================= */
+.list-item,
+.list .list-item { display: flex; align-items: center; gap: 12px; list-style: none; }

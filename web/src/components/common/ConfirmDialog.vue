@@ -22,10 +22,10 @@ defineOptions({ name: 'common-ui-ConfirmDialog' })
 <template>
   <Teleport to="body">
     <div v-if="ui.confirmState.open">
-      <div class="overlay-backdrop" @click="ui.confirmResolve(false)" />
+      <div class="overlay-backdrop confirm-backdrop" @click="ui.confirmResolve(false)" />
       <div
         ref="dialog"
-        class="dialog dialog-sm"
+        class="dialog dialog-sm confirm-dialog"
         role="alertdialog"
         aria-modal="true"
         :aria-labelledby="titleId"

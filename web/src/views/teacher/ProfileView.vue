@@ -2,8 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost, ApiException } from '@/api/client'
+import { apiPost, newIdempotencyKey, ApiException } from '@/api/client'
 import type { Profile } from '@/data/teacher'
+import { useTeacherAi } from './useTeacherAi'
 import PageHeader from '@/components/common/PageHeader.vue'
 import VerticalTabs from '@/components/common/VerticalTabs.vue'
 import MetricGroup from '@/components/common/MetricGroup.vue'
@@ -17,6 +18,7 @@ defineOptions({ name: 'teacher-profile-ProfileView' })
 
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/profile')
+const { statusTitle, statusUnavailable } = useTeacherAi()
 
 // teacher.ts 的 Profile 未提供这两项：页签与降级模板文案（示例数据）
 const TABS = [
@@ -61,6 +63,7 @@ const assistantText = computed(function () {
   if (!profile.value) return ''
   return isDegraded.value ? ASSISTANT_TEMPLATE : profile.value.assistant
 })
+const assistantNotice = computed(function () { return isDegraded.value || statusUnavailable.value })
 
 watch(data, function (v: any) {
   if (!v) return
@@ -143,7 +146,7 @@ function onUp() {
 }
 
 function onRemind() {
-  ui.toast(liveRemind.value ? '直播提醒已开启' : '直播提醒已关闭')
+  ui.toast(liveRemind.value ? '直播提醒已开启，保存后生效' : '直播提醒已关闭，保存后生效')
 }
 
 // 编辑资料：切到本屏已定义的「基本信息」面板并聚焦姓名，不新增弹窗 / 字段
@@ -166,6 +169,7 @@ function cancel() {
 }
 
 async function save() {
+  if (saving.value) return
   const e = { name: '', subject: '' }
   if (!form.value.name.trim()) e.name = '请填写姓名'
   if (!form.value.subject.trim()) e.subject = '请填写任教学科'
@@ -180,7 +184,7 @@ async function save() {
       subject: subject,
       liveRemind: liveRemind.value,
       signature: hasInk.value ? 'handwritten' : ''
-    }, 'profile-' + Date.now())
+    }, newIdempotencyKey('profile'))
     if (profile.value) {
       profile.value.realName = name
       profile.value.subject = subject
@@ -256,15 +260,33 @@ async function save() {
                   <div class="field">
                     <label for="pf-name">姓名</label>
                     <div>
-                      <input id="pf-name" v-model="form.name" class="input" :class="{ 'is-error': errors.name }" placeholder="请输入姓名" />
-                      <p v-if="errors.name" class="field-error">{{ errors.name }}</p>
+                      <input
+                        id="pf-name"
+                        v-model="form.name"
+                        class="input"
+                        :class="{ 'is-error': errors.name }"
+                        :aria-invalid="errors.name ? 'true' : undefined"
+                        :aria-describedby="errors.name ? 'pf-name-err' : undefined"
+                        placeholder="请输入姓名"
+                        @input="errors.name = ''"
+                      />
+                      <p v-if="errors.name" id="pf-name-err" class="field-error" role="alert">{{ errors.name }}</p>
                     </div>
                   </div>
                   <div class="field">
                     <label for="pf-subject">任教学科</label>
                     <div>
-                      <input id="pf-subject" v-model="form.subject" class="input" :class="{ 'is-error': errors.subject }" placeholder="请输入任教学科" />
-                      <p v-if="errors.subject" class="field-error">{{ errors.subject }}</p>
+                      <input
+                        id="pf-subject"
+                        v-model="form.subject"
+                        class="input"
+                        :class="{ 'is-error': errors.subject }"
+                        :aria-invalid="errors.subject ? 'true' : undefined"
+                        :aria-describedby="errors.subject ? 'pf-subject-err' : undefined"
+                        placeholder="请输入任教学科"
+                        @input="errors.subject = ''"
+                      />
+                      <p v-if="errors.subject" id="pf-subject-err" class="field-error" role="alert">{{ errors.subject }}</p>
                     </div>
                   </div>
                   <div class="field">
@@ -315,28 +337,25 @@ async function save() {
                 </div>
 
                 <div v-else-if="tab === 'classes'">
-                  <div v-for="c in profile.classes" :key="c.label" class="field">
-                    <label>{{ c.label }}</label>
-                    <input class="input num" readonly :value="c.value" />
+                  <div v-for="(c, i) in profile.classes" :key="c.label" class="field">
+                    <label :for="'pf-class-' + i">{{ c.label }}</label>
+                    <input :id="'pf-class-' + i" class="input num" readonly :value="c.value" />
                   </div>
-                  <p class="hint">更多信息待完善。</p>
-                </div>
+                                  </div>
 
                 <div v-else-if="tab === 'honors'">
-                  <div v-for="h in profile.honors" :key="h.label" class="field">
-                    <label>{{ h.label }}</label>
-                    <input class="input num" readonly :value="h.value" />
+                  <div v-for="(h, i) in profile.honors" :key="h.label" class="field">
+                    <label :for="'pf-honor-' + i">{{ h.label }}</label>
+                    <input :id="'pf-honor-' + i" class="input num" readonly :value="h.value" />
                   </div>
-                  <p class="hint">更多信息待完善。</p>
-                </div>
+                                  </div>
 
                 <div v-else>
-                  <div v-for="a in profile.account" :key="a.label" class="field">
-                    <label>{{ a.label }}</label>
-                    <input class="input num" readonly :value="a.value" />
+                  <div v-for="(a, i) in profile.account" :key="a.label" class="field">
+                    <label :for="'pf-account-' + i">{{ a.label }}</label>
+                    <input :id="'pf-account-' + i" class="input num" readonly :value="a.value" />
                   </div>
-                  <p class="hint">更多信息待完善。</p>
-                </div>
+                                  </div>
               </div>
             </div>
           </div>
@@ -361,7 +380,10 @@ async function save() {
                 <AlertBar v-if="isDegraded" tone="warn" title="智能讲解暂不可用">
                   小助手文案已切换为模板，资料保存等非智能功能仍可使用。
                 </AlertBar>
-                <div class="bubble" :style="isDegraded ? 'margin-top: 8px' : ''">{{ assistantText }}</div>
+                <AlertBar v-if="statusUnavailable" tone="info" :title="statusTitle" :style="isDegraded ? 'margin-top: 8px' : ''">
+                  当前小助手文案为模板内容；AI 个性化提醒当前不可用，可继续使用模板内容。
+                </AlertBar>
+                <div class="bubble" :style="assistantNotice ? 'margin-top: 8px' : ''">{{ assistantText }}</div>
                 <div class="row row-end" style="margin-top: 12px">
                   <MascotArt mood="wave" :size="72" />
                 </div>

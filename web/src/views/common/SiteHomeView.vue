@@ -66,7 +66,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
   <div id="site-top" class="site">
     <header class="site-head">
       <div class="site-wrap head-inner">
-        <router-link class="brand-link" to="/" aria-label="马铃薯教育官网首页">
+        <router-link class="brand-link" to="/">
           <BrandMark :size="40" />
           <span class="brand-copy">
             <strong>马铃薯教育</strong>
@@ -108,7 +108,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
             <div class="hero-actions">
               <router-link v-if="authedRole" class="site-btn site-btn--primary site-btn--lg" :to="session.home">进入我的工作台<Icon name="arrow-r" :size="18" /></router-link>
               <router-link v-else class="site-btn site-btn--primary site-btn--lg" to="/login">登录<Icon name="arrow-r" :size="18" /></router-link>
-              <button type="button" class="site-btn site-btn--ghost site-btn--lg" @click="scrollTo('platform')">看看平台能做什么<Icon name="chev-d" :size="16" /></button>
+              <button type="button" class="site-btn site-btn--ghost site-btn--lg" @click="scrollTo('roles')">看看平台能做什么<Icon name="chev-d" :size="16" /></button>
             </div>
             <p v-if="authedCard" class="hero-session" role="status">
               <Icon name="shield-check" :size="16" />
@@ -212,7 +212,6 @@ defineOptions({ name: 'common-view-SiteHomeView' })
               class="role-card"
               :class="'role-card--' + role.tone"
               :to="roleCardTo(role)"
-              :aria-label="roleCardAria(role)"
               @click="onRoleClick($event, role)"
             >
               <span class="role-top">
@@ -352,7 +351,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
     <footer class="site-footer">
       <div class="site-wrap footer-main">
         <div class="footer-brand">
-          <router-link class="brand-link" to="/" aria-label="马铃薯教育官网首页">
+          <router-link class="brand-link" to="/">
             <BrandMark :size="40" />
             <span class="brand-copy"><strong>马铃薯教育</strong><small>K12 智慧学习平台</small></span>
           </router-link>
@@ -573,7 +572,7 @@ defineOptions({ name: 'common-view-SiteHomeView' })
 .role-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tone) 36%, var(--color-line)); box-shadow: 0 24px 40px -32px color-mix(in srgb, var(--color-primary-900) 36%, transparent); }
 .role-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 16px; margin-bottom: 24px; }
 .role-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--tone-soft); color: var(--tone); }
-.role-no { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--color-faint); }
+.role-no { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--color-ink-2); }
 .role-card h3 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 700; letter-spacing: -.01em; color: var(--color-ink); }
 .role-sub { margin: 8px 0 0; font-size: 14px; font-weight: 600; line-height: 1.6; color: var(--color-ink-2); }
 .role-desc { margin: 8px 0 24px; font-size: 12px; line-height: 1.8; color: var(--color-muted); }

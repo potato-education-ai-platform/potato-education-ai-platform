@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -16,7 +16,7 @@ import AdminPager from './components/AdminPager.vue'
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/admin/users')
 
-// 本地可写副本：行操作（禁用 / 启用、新增）直接更新它
+// 本地可写副本：行操作（禁用 / 启用、新增、编辑）成功后用服务端返回值同步
 const rows = ref<any[]>([])
 const last = ref<any>(null)
 watch(data, function (v) {
@@ -28,6 +28,12 @@ const view = computed(function () { return data.value || last.value })
 const showSkeleton = computed(function () { return loading.value && !view.value })
 const grades = computed(function () { return (view.value && view.value.grades) || [] })
 const roleOptions = computed(function () { return (view.value && view.value.roleOptions) || ['学生', '家长'] })
+
+function errorText(e: any, fallback: string): string {
+  if (e && typeof e.userMessage === 'string' && e.userMessage) return e.userMessage
+  if (e && typeof e.message === 'string' && e.message && e.message.indexOf('MPE-') !== 0) return e.message
+  return fallback
+}
 
 // 筛选：chips 立即生效；下拉点「查询」后生效，「重置」清空
 const chip = ref('all')
@@ -83,30 +89,33 @@ function resetFilters() {
   ui.toast('已重置筛选')
 }
 
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
-}
+// 行操作（M0-1）：每行独立 submitting 状态，同步置位 + 禁用；每次用户操作生成新的 Idempotency-Key
+const rowBusy = reactive<Record<string, boolean>>({})
 
-// 行操作：禁用 / 启用（危险操作二次确认，文案含对象名）
-const busyId = ref('')
 async function toggleStatus(row: any) {
-  const disable = row.status !== 'disabled'
-  const ok = await ui.confirm(
-    disable
-      ? '确定禁用「' + row.name + '」的账号？禁用后该账号将无法登录，可随时恢复。'
-      : '确定启用「' + row.name + '」的账号？启用后该账号可正常登录。',
-    disable ? '禁用账号' : '启用账号'
-  )
-  if (!ok) return
-  busyId.value = row.id
+  if (rowBusy[row.id]) return
+  rowBusy[row.id] = true
   try {
-    await apiPost('/v1/admin/users/status', { id: row.id, status: disable ? 'disabled' : 'ok' })
-    row.status = disable ? 'disabled' : 'ok'
-    ui.toast(disable ? '已禁用「' + row.name + '」的账号' : '已启用「' + row.name + '」的账号')
+    const disable = row.status !== 'disabled'
+    const ok = await ui.confirm(
+      disable
+        ? '确定禁用「' + row.name + '」的账号？禁用后该账号将无法登录，可随时恢复。'
+        : '确定启用「' + row.name + '」的账号？启用后该账号可正常登录。',
+      disable ? '禁用账号' : '启用账号'
+    )
+    if (!ok) return
+    const res = await apiPost<any>(
+      '/v1/admin/users/status',
+      { id: row.id, status: disable ? 'disabled' : 'ok' },
+      newIdempotencyKey()
+    )
+    const next = res.data && res.data.status ? res.data.status : (disable ? 'disabled' : 'ok')
+    row.status = next
+    ui.toast(next === 'disabled' ? '已禁用「' + row.name + '」的账号' : '已启用「' + row.name + '」的账号')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
-    busyId.value = ''
+    rowBusy[row.id] = false
   }
 }
 
@@ -171,55 +180,125 @@ function maskPhone(p: string): string {
 }
 
 async function submitAdd() {
+  if (addSubmitting.value) return
   if (!validateAdd()) return
   addSubmitting.value = true
   try {
-    await apiPost('/v1/admin/users/create', {
-      role: addForm.role,
-      name: addForm.name.trim(),
-      grade: addForm.grade,
-      phone: addForm.phone.trim()
-    })
-    const meta = ROLE_META[addForm.role] || ROLE_META['学生']
+    const res = await apiPost<any>(
+      '/v1/admin/users/create',
+      {
+        role: addForm.role,
+        name: addForm.name.trim(),
+        grade: addForm.grade,
+        phone: addForm.phone.trim()
+      },
+      newIdempotencyKey()
+    )
     const name = addForm.name.trim()
-    rows.value.unshift({
-      id: 'u-' + Date.now(),
+    const saved = res.data && res.data.user
+    const row = saved || {
+      id: 'u-' + Date.now().toString(36),
       name: name,
       avatar: name.slice(0, 1),
-      role: meta.role,
+      role: (ROLE_META[addForm.role] || ROLE_META['学生']).role,
       roleLabel: addForm.role,
-      roleTone: meta.tone,
+      roleTone: (ROLE_META[addForm.role] || ROLE_META['学生']).tone,
       grade: addForm.grade,
       className: addForm.grade,
       phone: maskPhone(addForm.phone),
       status: 'ok',
       lastLogin: '—'
-    })
+    }
+    rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    ui.toast('用户创建成功，初始密码已通过短信发送')
+    ui.toast('用户创建成功，请线下告知用户登录信息')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     addSubmitting.value = false
+  }
+}
+
+// 编辑用户（前端可补齐：修改姓名与年级班级并持久化）
+const editOpen = ref(false)
+const editTarget = ref<any>(null)
+const editForm = reactive({ name: '', grade: '' })
+const editErrors = ref<Record<string, string>>({})
+const editSubmitting = ref(false)
+
+function openEdit(row: any) {
+  editTarget.value = row
+  editForm.name = row.name || ''
+  editForm.grade = row.grade || grades.value[0] || ''
+  editErrors.value = {}
+  editOpen.value = true
+}
+
+async function submitEdit() {
+  const target = editTarget.value
+  if (!target || editSubmitting.value) return
+  const e: Record<string, string> = {}
+  if (!editForm.name.trim()) e.name = '请输入真实姓名'
+  if (!editForm.grade) e.grade = '请选择年级班级'
+  editErrors.value = e
+  if (Object.keys(e).length) return
+  editSubmitting.value = true
+  try {
+    const res = await apiPost<any>(
+      '/v1/admin/users/update',
+      { id: target.id, name: editForm.name.trim(), grade: editForm.grade },
+      newIdempotencyKey()
+    )
+    const saved = res.data && res.data.user
+    if (saved) Object.assign(target, saved)
+    else {
+      target.name = editForm.name.trim()
+      target.avatar = target.name.slice(0, 1)
+      target.grade = editForm.grade
+      target.className = editForm.grade
+    }
+    editOpen.value = false
+    ui.toast('用户信息已更新')
+  } catch (err: any) {
+    ui.toast(errorText(err, '这次操作没能完成，请稍后再试一次。'), 'bad')
+  } finally {
+    editSubmitting.value = false
   }
 }
 
 // 批量导入
 const importOpen = ref(false)
 const importFile = ref('')
+const importRawFile = ref<File | null>(null)
 const importError = ref('')
 const importSubmitting = ref(false)
 
 function openImport() {
   importFile.value = ''
+  importRawFile.value = null
   importError.value = ''
   importOpen.value = true
 }
 
+const MAX_IMPORT_FILE = 2 * 1024 * 1024
 function pickFile(f: File | null | undefined) {
   if (!f) return
-  importFile.value = f.name
+  const name = String(f.name || '')
+  if (!/\.csv$/i.test(name)) {
+    importError.value = '仅支持 CSV 文件（UTF-8 编码），Excel 请另存为 CSV 后上传'
+    importFile.value = ''
+    importRawFile.value = null
+    return
+  }
+  if (f.size > MAX_IMPORT_FILE) {
+    importError.value = 'CSV 文件不能超过 2MB，请拆分后再上传'
+    importFile.value = ''
+    importRawFile.value = null
+    return
+  }
+  importFile.value = name
+  importRawFile.value = f
   importError.value = ''
 }
 
@@ -232,21 +311,117 @@ function onDrop(e: DragEvent) {
   pickFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0])
 }
 
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cur = ''
+  let inQuote = false
+  const src = String(text || '').replace(/^\uFEFF/, '')
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (inQuote) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cur += '"'; i++ }
+        else inQuote = false
+      } else cur += ch
+    } else if (ch === '"') {
+      inQuote = true
+    } else if (ch === ',') {
+      row.push(cur); cur = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++
+      row.push(cur); cur = ''
+      if (row.some(function (c) { return c.trim() !== '' })) rows.push(row)
+      row = []
+    } else cur += ch
+  }
+  row.push(cur)
+  if (row.some(function (c) { return c.trim() !== '' })) rows.push(row)
+  return rows
+}
+
 async function submitImport() {
-  if (!importFile.value) {
-    importError.value = '请先选择要导入的 Excel / CSV 文件'
+  if (importSubmitting.value) return
+  if (!importRawFile.value) {
+    importError.value = '请先选择要导入的 CSV 文件'
     return
   }
   importSubmitting.value = true
   try {
-    await apiPost('/v1/admin/users/import', { file: importFile.value })
+    let text = ''
+    try {
+      text = await importRawFile.value.text()
+    } catch (err) {
+      importError.value = '文件读取失败，请重新选择后再试'
+      return
+    }
+    const table = parseCsv(text)
+    if (table.length < 2) {
+      importError.value = '文件里没有可导入的数据行，请参考导入模板填写'
+      return
+    }
+    const header = table[0].map(function (c) { return c.trim() })
+    const idx = function (name: string) { return header.indexOf(name) }
+    const iName = idx('姓名')
+    const iRole = idx('角色')
+    const iGrade = idx('年级班级')
+    const iPhone = idx('手机号')
+    if (iName < 0 || iRole < 0 || iGrade < 0 || iPhone < 0) {
+      importError.value = '表头需包含：姓名、角色、年级班级、手机号'
+      return
+    }
+    const gradeSet = new Set(grades.value)
+    const validRoles = ['学生', '家长', '教师', '管理员']
+    const parsed: { name: string; role: string; grade: string; phone: string }[] = []
+    const bad: string[] = []
+    for (let r = 1; r < table.length; r++) {
+      const cols = table[r]
+      const name = String(cols[iName] || '').trim()
+      const role = String(cols[iRole] || '').trim()
+      const grade = String(cols[iGrade] || '').trim()
+      const phone = String(cols[iPhone] || '').trim()
+      if (!name || validRoles.indexOf(role) < 0 || !gradeSet.has(grade) || !/^1[3-9]\d{9}$/.test(phone)) {
+        bad.push('第 ' + (r + 1) + ' 行')
+        continue
+      }
+      if (rows.value.some(function (u: any) { return u.name === name && u.grade === grade })) {
+        bad.push('第 ' + (r + 1) + ' 行（已存在）')
+        continue
+      }
+      parsed.push({ name: name, role: role, grade: grade, phone: phone })
+      if (parsed.length >= 5000) break
+    }
+    if (!parsed.length) {
+      importError.value = '没有校验通过的数据行' + (bad.length ? '：' + bad.slice(0, 5).join('、') + (bad.length > 5 ? ' 等' : '') : '')
+      return
+    }
+    const res = await apiPost<any>('/v1/admin/users/import', { rows: parsed }, newIdempotencyKey())
+    const imported: any[] = res.data && Array.isArray(res.data.users) ? res.data.users : []
+    imported.forEach(function (u: any) { rows.value.unshift(Object.assign({}, u)) })
+    page.value = 1
     importOpen.value = false
-    ui.toast('导入任务已提交，结果将以站内信通知')
+    ui.toast('已导入 ' + imported.length + ' 位用户' + (bad.length ? '，' + bad.length + ' 行未通过校验' : ''))
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     importSubmitting.value = false
   }
+}
+
+// 下载导入模板：前端直接生成 CSV 模板（真实下载，不是提示假成功）
+function downloadTemplate() {
+  const csv = '\uFEFF姓名,角色,年级班级,手机号\n张同学,学生,七年级 2 班,13800001234\n张妈妈,家长,七年级 2 班,13900005678\n'
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = '用户导入模板.csv'
+  a.style.display = 'none'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.setTimeout(function () { URL.revokeObjectURL(url) }, 1000)
+  ui.toast('导入模板已开始下载')
 }
 
 defineOptions({ name: 'admin-users-UsersView' })
@@ -317,11 +492,11 @@ defineOptions({ name: 'admin-users-UsersView' })
           <div class="row row-between row-wrap" style="gap: 8px">
             <Chips v-model="chip" :options="chipOptions" />
             <div class="row row-wrap" style="gap: 8px">
-              <select v-model="draftGrade" class="select" style="width: auto; min-width: 144px" aria-label="年级班级">
+              <select v-model="draftGrade" class="select filter-select" aria-label="年级班级">
                 <option value="">年级班级</option>
                 <option v-for="g in grades" :key="g" :value="g">{{ g }}</option>
               </select>
-              <select v-model="draftStatus" class="select" style="width: auto; min-width: 120px" aria-label="账号状态">
+              <select v-model="draftStatus" class="select filter-select" aria-label="账号状态">
                 <option value="">账号状态</option>
                 <option value="ok">正常</option>
                 <option value="disabled">已禁用</option>
@@ -334,9 +509,9 @@ defineOptions({ name: 'admin-users-UsersView' })
           </div>
         </div>
 
-        <!-- 表格 -->
+        <!-- 表格（手机端在 .table-wrap 内横向滚动，不撑宽页面） -->
         <div class="table-wrap">
-          <table class="table">
+          <table class="table users-table">
             <thead>
               <tr>
                 <th>用户头像与姓名</th>
@@ -360,7 +535,7 @@ defineOptions({ name: 'admin-users-UsersView' })
                 <td>{{ row.className }}</td>
                 <td class="num">{{ row.phone }}</td>
                 <td>
-                  <span class="row" style="gap: 8px">
+                  <span class="row" style="gap: 8px; white-space: nowrap">
                     <span class="dot" :class="row.status === 'disabled' ? 'dot-bad' : ''" />
                     {{ row.status === 'disabled' ? '已禁用' : '正常' }}
                   </span>
@@ -368,14 +543,14 @@ defineOptions({ name: 'admin-users-UsersView' })
                 <td class="num">{{ row.lastLogin }}</td>
                 <td class="r">
                   <div class="ops" style="justify-content: flex-end">
-                    <button type="button" @click="todo('编辑用户')">编辑</button>
+                    <button type="button" :disabled="!!rowBusy[row.id]" @click="openEdit(row)">编辑</button>
                     <button type="button" @click="openDetail(row, $event)">详情</button>
                     <button
                       type="button"
                       :class="{ danger: row.status !== 'disabled' }"
-                      :disabled="busyId === row.id"
+                      :disabled="!!rowBusy[row.id]"
                       @click="toggleStatus(row)"
-                    >{{ row.status === 'disabled' ? '启用' : '禁用' }}</button>
+                    >{{ rowBusy[row.id] ? '处理中…' : (row.status === 'disabled' ? '启用' : '禁用') }}</button>
                   </div>
                 </td>
               </tr>
@@ -418,10 +593,12 @@ defineOptions({ name: 'admin-users-UsersView' })
             v-model="addForm.name"
             class="input"
             :class="{ 'is-error': addErrors.name }"
+            :aria-invalid="!!addErrors.name"
+            :aria-describedby="addErrors.name ? 'ua-name-error' : undefined"
             placeholder="请输入真实姓名"
             @input="clearAddError('name')"
           />
-          <p v-if="addErrors.name" class="field-error">{{ addErrors.name }}</p>
+          <p v-if="addErrors.name" id="ua-name-error" class="field-error" role="alert">{{ addErrors.name }}</p>
         </div>
       </div>
       <div class="field">
@@ -432,11 +609,13 @@ defineOptions({ name: 'admin-users-UsersView' })
             v-model="addForm.grade"
             class="select"
             :class="{ 'is-error': addErrors.grade }"
+            :aria-invalid="!!addErrors.grade"
+            :aria-describedby="addErrors.grade ? 'ua-grade-error' : undefined"
             @change="clearAddError('grade')"
           >
             <option v-for="g in grades" :key="g" :value="g">{{ g }}</option>
           </select>
-          <p v-if="addErrors.grade" class="field-error">{{ addErrors.grade }}</p>
+          <p v-if="addErrors.grade" id="ua-grade-error" class="field-error" role="alert">{{ addErrors.grade }}</p>
         </div>
       </div>
       <div class="field">
@@ -447,15 +626,17 @@ defineOptions({ name: 'admin-users-UsersView' })
             v-model="addForm.phone"
             class="input num"
             :class="{ 'is-error': addErrors.phone }"
+            :aria-invalid="!!addErrors.phone"
+            :aria-describedby="addErrors.phone ? 'ua-phone-error' : undefined"
             inputmode="numeric"
             maxlength="11"
             placeholder="用于登录与消息通知"
             @input="clearAddError('phone')"
           />
-          <p v-if="addErrors.phone" class="field-error">{{ addErrors.phone }}</p>
+          <p v-if="addErrors.phone" id="ua-phone-error" class="field-error" role="alert">{{ addErrors.phone }}</p>
         </div>
       </div>
-      <p class="hint">初始密码将通过短信发送给用户，首次登录需修改。</p>
+      <p class="hint">初始密码已保存，请线下告知用户，首次登录需修改。</p>
       <template #foot>
         <button class="btn" type="button" @click="addOpen = false">取消</button>
         <button class="btn btn-primary" type="button" :disabled="addSubmitting" @click="submitAdd">
@@ -464,21 +645,67 @@ defineOptions({ name: 'admin-users-UsersView' })
       </template>
     </Modal>
 
+    <!-- 编辑用户：姓名与年级班级（mock 层持久化到 admin.users） -->
+    <Modal :open="editOpen" title="编辑用户" size="sm" @close="editOpen = false">
+      <template v-if="editTarget">
+        <p class="hint">账号：<b>{{ editTarget.name }}</b>（{{ editTarget.roleLabel }} · <span class="num">{{ editTarget.phone }}</span>）</p>
+        <div class="field field-no-label" style="margin-top: 16px">
+          <div class="field-stack">
+            <label for="ue-name">姓名</label>
+            <input
+              id="ue-name"
+              v-model="editForm.name"
+              class="input"
+              :class="{ 'is-error': editErrors.name }"
+              :aria-invalid="!!editErrors.name"
+              :aria-describedby="editErrors.name ? 'ue-name-error' : undefined"
+              placeholder="请输入真实姓名"
+              @input="editErrors.name = ''"
+            />
+            <p v-if="editErrors.name" id="ue-name-error" class="field-error" role="alert">{{ editErrors.name }}</p>
+          </div>
+        </div>
+        <div class="field field-no-label">
+          <div class="field-stack">
+            <label for="ue-grade">年级班级</label>
+            <select
+              id="ue-grade"
+              v-model="editForm.grade"
+              class="select"
+              :class="{ 'is-error': editErrors.grade }"
+              :aria-invalid="!!editErrors.grade"
+              :aria-describedby="editErrors.grade ? 'ue-grade-error' : undefined"
+              @change="editErrors.grade = ''"
+            >
+              <option v-for="g in grades" :key="g" :value="g">{{ g }}</option>
+            </select>
+            <p v-if="editErrors.grade" id="ue-grade-error" class="field-error" role="alert">{{ editErrors.grade }}</p>
+          </div>
+        </div>
+      </template>
+      <template #foot>
+        <button class="btn" type="button" @click="editOpen = false">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="editSubmitting" @click="submitEdit">
+          {{ editSubmitting ? '正在保存…' : '保存修改' }}
+        </button>
+      </template>
+    </Modal>
+
     <!-- 批量导入 -->
     <Modal :open="importOpen" title="批量导入用户" @close="importOpen = false">
       <label class="upload-zone" @dragover.prevent @drop.prevent="onDrop">
-        <input type="file" class="file-input" accept=".xlsx,.xls,.csv" @change="onFileChange" />
+        <input type="file" class="file-input" tabindex="-1" accept=".csv" aria-label="选择 CSV 文件" @change="onFileChange" />
         <Icon name="upload" :size="24" class="text-primary" />
-        <b>拖拽或点击上传 Excel / CSV 文件</b>
+        <b>拖拽或点击上传 CSV 文件</b>
         <span class="hint">{{ importFile || '尚未选择文件' }}</span>
       </label>
-      <p v-if="importError" class="field-error">{{ importError }}</p>
+      <p v-if="importError" class="field-error" role="alert">{{ importError }}</p>
       <div class="row row-between" style="margin-top: 8px">
-        <button class="btn btn-ghost btn-sm" type="button" @click="todo('导入模板下载')">下载导入模板</button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="downloadTemplate">下载导入模板</button>
         <span class="hint num">单次最多 5,000 行</span>
       </div>
       <AlertBar tone="info" style="margin-top: 16px">
-        导入前系统会先校验字段与重复账号，失败行将生成报告，不会落半成品数据。
+        导入前会校验表头、角色与手机号格式；未通过校验的行不会导入，并会提示原因。
       </AlertBar>
       <template #foot>
         <button class="btn" type="button" @click="importOpen = false">取消</button>
@@ -555,4 +782,12 @@ defineOptions({ name: 'admin-users-UsersView' })
 .detail-list > div { min-width: 0; }
 .detail-list dt { margin: 0; }
 .detail-list dd { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--color-ink); overflow-wrap: anywhere; }
+/* 工具条下拉与表格：窄屏自适应宽度，表格在 .table-wrap 内横向滚动 */
+.filter-select { width: auto; min-width: 132px; }
+.users-table { min-width: 860px; }
+.users-table td.num { white-space: nowrap; }
+@media (max-width: 768px) {
+  .filter-select { flex: 1 1 132px; min-width: 0; }
+  .upload-zone { padding: 24px 12px; }
+}
 </style>

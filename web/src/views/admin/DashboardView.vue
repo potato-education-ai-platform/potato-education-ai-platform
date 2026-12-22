@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { downloadText, safeFilename } from '@/utils/localStore'
 import PageHeader from '@/components/common/PageHeader.vue'
 import Segmented from '@/components/common/Segmented.vue'
 import StatCard from '@/components/common/StatCard.vue'
@@ -42,25 +43,40 @@ const pendingCount = computed(function () {
 })
 
 const exporting = ref(false)
+function csvCell(v: unknown): string { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"' }
+function exportDate(): string {
+  const d = new Date()
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+}
 async function exportReport() {
-  if (exporting.value) return
+  if (exporting.value || !view.value) return
+  const v = view.value
   exporting.value = true
   try {
-    await apiPost('/v1/admin/dashboard/export', { range: range.value })
-    ui.toast('报表导出任务已创建，完成后站内信通知')
+    const lines: string[] = []
+    lines.push(['指标', '数值', '说明'].map(csvCell).join(','))
+    ;(v.stats || []).forEach(function (s: any) { lines.push([s.label, String(s.value) + (s.unit || ''), s.trendText || ''].map(csvCell).join(',')) })
+    lines.push('')
+    lines.push(['趋势项', '数值'].map(csvCell).join(','))
+    ;(v.trend || []).forEach(function (t: any) { lines.push([t.label, t.value].map(csvCell).join(',')) })
+    lines.push('')
+    lines.push(['年级', '完课率'].map(csvCell).join(','))
+    ;(v.completion || []).forEach(function (c: any) { lines.push([c.label, c.text].map(csvCell).join(',')) })
+    await apiPost<any>('/v1/admin/dashboard/export', { range: range.value }, newIdempotencyKey())
+    const ok = downloadText(safeFilename('运营报表-' + exportDate() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+    if (ok) ui.toast('运营报表已导出到本机（CSV）')
+    else ui.toast('报表生成失败，请稍后再试。', 'bad')
   } catch (e: any) {
-    ui.toast(e.userMessage || '导出任务没有创建成功，请稍后再试。', 'bad')
+    ui.toast((e && e.userMessage) || '导出没有完成，请稍后再试。', 'bad')
   } finally {
     exporting.value = false
   }
 }
 
+// 待处理事项全部有明确去向（课程审核 / 内容审核 / 订单财务），不再使用只弹提示的占位逻辑
 function openTodo(t: any) {
-  if (t.route) {
-    router.push(t.route)
-    return
-  }
-  ui.toast('「' + t.todo + '」正在准备中，请先体验其他功能。', 'warn')
+  if (t && t.route) router.push(t.route)
 }
 
 defineOptions({ name: 'admin-dashboard-DashboardView' })
@@ -92,7 +108,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
           </div>
         </div>
       </section>
-      <section class="grid grid-3" style="margin-top: 16px">
+      <section class="grid grid-3 dashboard-grid" style="margin-top: 16px">
         <div v-for="i in 3" :key="i" class="card">
           <div class="card-head"><div class="skeleton" style="height: 14px; width: 40%" /></div>
           <div class="card-body"><div class="skeleton" style="height: 200px" /></div>
@@ -113,9 +129,9 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
         <StatCard v-for="s in view.stats" :key="s.label" :item="s" />
       </section>
 
-      <section class="grid grid-3" style="margin-top: 16px">
+      <section class="grid grid-3 dashboard-grid" style="margin-top: 16px">
         <!-- 每日活跃趋势 -->
-        <div class="card">
+        <div class="card dashboard-card">
           <div class="card-head">
             <Icon name="calendar" :size="18" class="text-primary" />
             <h3>每日活跃趋势</h3>
@@ -127,7 +143,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
         </div>
 
         <!-- 各年级课程完课率 -->
-        <div class="card">
+        <div class="card dashboard-card">
           <div class="card-head">
             <Icon name="chart" :size="18" class="text-primary" />
             <h3>各年级课程完课率</h3>
@@ -138,7 +154,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
         </div>
 
         <!-- 待处理事项 -->
-        <div class="card">
+        <div class="card dashboard-card">
           <div class="card-head">
             <Icon name="inbox" :size="18" class="text-primary" />
             <h3>待处理事项</h3>
@@ -154,22 +170,29 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
               >
                 <span class="tag num" :class="'tag-' + t.tone">{{ t.count }}</span>
                 <template #ops>
-                  <button class="btn btn-sm" type="button" @click="openTodo(t)">
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    :disabled="!t.route"
+                    @click="openTodo(t)"
+                  >
                     {{ t.action }}
                     <Icon name="chev-r" :size="14" />
                   </button>
                 </template>
               </AlertBar>
             </div>
-            <div
-              class="row row-between"
-              style="gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(16, 23, 40, .06)"
-            >
+            <div class="todo-foot">
               <span class="row" style="gap: 8px">
                 <MascotArt mood="happy" :size="30" />
                 <span class="hint">共 {{ pendingCount }} 项待处理，建议优先完成课程审核</span>
               </span>
-              <button class="btn btn-sm" type="button" @click="openTodo(view.todos[0])">
+              <button
+                class="btn btn-sm"
+                type="button"
+                :disabled="!view.todos || !view.todos.length || !view.todos[0].route"
+                @click="openTodo(view.todos[0])"
+              >
                 立即处理<Icon name="chev-r" :size="14" />
               </button>
             </div>
@@ -179,3 +202,21 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
     </template>
   </div>
 </template>
+
+<style scoped>
+/* M1：网格子项允许收缩，图表与待办卡片在 390px / 特大字号下不撑宽页面 */
+.dashboard-grid { min-width: 0; }
+.dashboard-grid > * { min-width: 0; }
+.dashboard-card { min-width: 0; }
+.card-head { flex-wrap: wrap; row-gap: 8px; }
+.todo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-line);
+}
+</style>

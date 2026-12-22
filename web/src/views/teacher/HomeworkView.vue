@@ -3,7 +3,8 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { todayOffset } from '@/utils/date'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -79,10 +80,12 @@ watch([chip, keyword, sort], function () { page.value = 1 })
 watch(pageCount, function (v) { if (page.value > v) page.value = v })
 
 const jump = ref(1)
-function applyJump() {
-  const n = Math.floor(Number(jump.value) || 1)
-  page.value = Math.min(pageCount.value, Math.max(1, n))
+function goPage(p: number) {
+  page.value = Math.min(pageCount.value, Math.max(1, Math.floor(p) || 1))
   jump.value = page.value
+}
+function applyJump() {
+  goPage(Number(jump.value))
 }
 
 /* ---------- 截止倒计时：最近截止且未截止的那一条 ---------- */
@@ -137,20 +140,12 @@ function statusText(it: any): string {
 }
 
 /* ---------- 布置新作业 ---------- */
-// 示例数据：teacher.ts 未给出班级人数，布置新作业时用于计算提交进度（与 T-02 班级人数一致）
-const CLASS_SIZE: Record<string, number> = { '七年级2班': 45, '七年级1班': 44, '七年级3班': 44 }
-const TYPE_TONE: Record<string, string> = { '课后作业': 'warn', '单元测试': 'info', '随堂练习': 'ok', '假期作业': 'outline' }
-
 const modalOpen = ref(false)
 const editingId = ref('')
 const submitting = ref(false)
-const form = reactive({ title: '', klass: '七年级2班', type: '课后作业', deadline: '2026-12-15', note: '' })
+const form = reactive({ title: '', klass: '七年级2班', type: '课后作业', deadline: todayOffset(3), note: '' })
 const errors = ref<Record<string, string>>({})
-
-function today(): string {
-  const d = new Date()
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
-}
+const minDate = todayOffset(0)
 
 function openModal(it?: any) {
   const row = it && it.action === 'edit' ? it : null
@@ -159,7 +154,7 @@ function openModal(it?: any) {
   form.title = row ? row.title : ''
   form.klass = (row && row.klass) || (opts.classOptions && opts.classOptions[0]) || '七年级2班'
   form.type = (row && row.typeTag && row.typeTag.text) || (opts.typeOptions && opts.typeOptions[0]) || '课后作业'
-  form.deadline = row ? String(row.deadline || '').slice(0, 10) : '2026-12-15'
+  form.deadline = row ? String(row.deadline || '').slice(0, 10) : todayOffset(3)
   form.note = ''
   errors.value = {}
   modalOpen.value = true
@@ -181,57 +176,35 @@ function validate(): boolean {
   const e: Record<string, string> = {}
   if (!form.title.trim()) e.title = '请输入作业名称'
   if (!form.deadline) e.deadline = '请选择截止日期'
+  else if (form.deadline < minDate) e.deadline = '截止日期不能早于今天'
   errors.value = e
   return Object.keys(e).length === 0
 }
 
 async function submit() {
+  if (submitting.value) return
   if (!validate()) return
+  const editing = editingId.value
   submitting.value = true
   try {
     const title = form.title.trim()
     const klass = form.klass
     const type = form.type
     const deadline = form.deadline
-    const editing = editingId.value
-    const body = { title: title, klass: klass, type: type, deadline: deadline, note: form.note.trim() }
+    const body = { title: title, klass: klass, type: type, deadline: deadline, note: form.note.trim(), editingId: editing }
+    const res = await apiPost<any>('/v1/teacher/homework/create', body, newIdempotencyKey('homework'))
+    const saved = res.data
     if (editing) {
-      // 继续编辑草稿：沿用既有发布接口，成功后把该条转为已发布（不新增接口）
-      await apiPost('/v1/teacher/homework/create', body, 'homework-edit-' + editing + '-' + Date.now())
-      const target = items.value.find(function (x: any) { return x.id === editing })
-      if (target) {
-        target.title = title
-        target.typeTag = { text: type, tone: TYPE_TONE[type] || 'outline' }
-        target.klass = klass
-        target.deadline = deadline + ' 18:00'
-        target.total = CLASS_SIZE[klass] || target.total
-        target.submitted = 0
-        target.statusTag = { text: '已发布', tone: 'ok' }
-        target.category = 'pending'
-        target.action = 'grade'
-        target.actionLabel = '进入批改'
-        target.publishedAt = today()
-      }
+      // 继续编辑草稿：沿用发布接口，成功后把该条替换为已发布版本
+      const idx = items.value.findIndex(function (x: any) { return x.id === editing })
+      if (idx >= 0) items.value.splice(idx, 1, Object.assign({}, items.value[idx], saved || {}))
+      else if (saved) items.value.unshift(Object.assign({}, saved))
       chip.value = 'all'
       page.value = 1
       closeModal()
       ui.toast('作业已修改并发布')
     } else {
-      await apiPost('/v1/teacher/homework/create', body)
-      items.value.unshift({
-        id: 'h-' + Date.now(),
-        title: title,
-        typeTag: { text: type, tone: TYPE_TONE[type] || 'outline' },
-        klass: klass,
-        deadline: deadline + ' 18:00',
-        submitted: 0,
-        total: CLASS_SIZE[klass] || 45,
-        statusTag: { text: '已发布', tone: 'ok' },
-        category: 'pending',
-        action: 'grade',
-        actionLabel: '进入批改',
-        publishedAt: today()
-      })
+      if (saved) items.value.unshift(Object.assign({}, saved))
       page.value = 1
       closeModal()
       ui.toast('作业已布置并发布')
@@ -379,7 +352,7 @@ defineOptions({ name: 'teacher-homework-HomeworkView' })
         <nav v-if="filtered.length" class="pager" aria-label="作业分页" style="margin-top: 16px">
           <span class="num">共 {{ filtered.length }} 个作业</span>
           <div class="pager-pages">
-            <button class="pg" type="button" :class="{ 'is-disabled': page === 1 }" aria-label="上一页" @click="page = page - 1">
+            <button class="pg" type="button" :class="{ 'is-disabled': page <= 1 }" :disabled="page <= 1" aria-label="上一页" @click="goPage(page - 1)">
               <Icon name="chev-l" :size="16" />
             </button>
             <button
@@ -388,9 +361,9 @@ defineOptions({ name: 'teacher-homework-HomeworkView' })
               class="pg num"
               type="button"
               :class="{ 'is-active': page === n }"
-              @click="page = n"
+              @click="goPage(n)"
             >{{ n }}</button>
-            <button class="pg" type="button" :class="{ 'is-disabled': page === pageCount }" aria-label="下一页" @click="page = page + 1">
+            <button class="pg" type="button" :class="{ 'is-disabled': page >= pageCount }" :disabled="page >= pageCount" aria-label="下一页" @click="goPage(page + 1)">
               <Icon name="chev-r" :size="16" />
             </button>
           </div>
@@ -421,10 +394,12 @@ defineOptions({ name: 'teacher-homework-HomeworkView' })
             v-model="form.title"
             class="input"
             :class="{ 'is-error': errors.title }"
+            :aria-invalid="errors.title ? 'true' : undefined"
+            :aria-describedby="errors.title ? 'hw-name-err' : undefined"
             placeholder="如：一元一次方程课后练习"
             @input="clearError('title')"
           />
-          <p v-if="errors.title" class="field-error">{{ errors.title }}</p>
+          <p v-if="errors.title" id="hw-name-err" class="field-error" role="alert">{{ errors.title }}</p>
         </div>
       </div>
       <div class="field">
@@ -448,9 +423,12 @@ defineOptions({ name: 'teacher-homework-HomeworkView' })
             class="input num"
             :class="{ 'is-error': errors.deadline }"
             type="date"
+            :aria-invalid="errors.deadline ? 'true' : undefined"
+            :aria-describedby="errors.deadline ? 'hw-deadline-err' : undefined"
+            :min="minDate"
             @change="clearError('deadline')"
           />
-          <p v-if="errors.deadline" class="field-error">{{ errors.deadline }}</p>
+          <p v-if="errors.deadline" id="hw-deadline-err" class="field-error" role="alert">{{ errors.deadline }}</p>
         </div>
       </div>
       <div class="field">

@@ -1,0 +1,155 @@
+/* 消费级主题（学生端 / 家长端）：圆角、卡片、主操作、页头、底导、主视觉卡 */
+/* =========================================================
+   消费级主题：学生端 / 家长端（在共享设计语言之上做质感升级）
+   教师端与管理端保持干练的专业风格
+   ========================================================= */
+.app[data-end="student"],
+.app[data-end="parent"] {
+  --radius-card: 16px;
+  --radius-ctl: 12px;
+  --radius-overlay: 22px;
+  --shadow-1: 0 1px 2px rgba(19, 26, 43, .04), 0 20px 44px -26px rgba(19, 26, 43, .24);
+}
+
+/* 卡片：更柔、更饱满 */
+.app[data-end="student"] .card,
+.app[data-end="parent"] .card {
+  border-color: rgba(19, 26, 43, .06);
+}
+.app[data-end="student"] .card-clickable:hover,
+.app[data-end="parent"] .card-clickable:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 2px 6px rgba(19, 26, 43, .06), 0 28px 56px -28px rgba(19, 26, 43, .32);
+}
+
+/* 主操作：胶囊按钮 */
+.app[data-end="student"] .btn-primary,
+.app[data-end="parent"] .btn-primary,
+.app[data-end="student"] .btn-accent,
+.app[data-end="parent"] .btn-accent {
+  border-radius: 999px;
+}
+
+/* 页头：渐变主视觉 + 更大的标题 */
+.app[data-end="student"] .page-head.has-hero::before,
+.app[data-end="parent"] .page-head.has-hero::before {
+  height: 208px;
+  left: -24px; right: -24px; top: -24px;
+  background:
+    radial-gradient(520px 220px at 88% 0%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 62%),
+    linear-gradient(180deg, #E3EAFF 0%, rgba(227, 234, 255, 0) 100%);
+  border-radius: 0 0 28px 28px;
+}
+.app[data-end="student"] .page-head h1,
+.app[data-end="parent"] .page-head h1 {
+  font-size: 28px;
+  letter-spacing: -.03em;
+}
+.app[data-end="student"] .page-head .sub,
+.app[data-end="parent"] .page-head .sub {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.app[data-end="student"] .page-head .hero-art,
+.app[data-end="parent"] .page-head .hero-art {
+  width: 300px; height: 180px; top: -32px; right: -8px;
+}
+
+/* 指标卡：图标块更大更圆 */
+.app[data-end="student"] .stat,
+.app[data-end="parent"] .stat { padding: 20px; border-radius: 18px; }
+.app[data-end="student"] .stat-ico,
+.app[data-end="parent"] .stat-ico {
+  width: 52px; height: 52px; border-radius: 16px;
+  background: linear-gradient(140deg, #F1F5FF 0%, #DCE5FF 100%);
+}
+.app[data-end="student"] .stat-value,
+.app[data-end="parent"] .stat-value { font-size: 28px; }
+
+/* 标签更圆更饱满 */
+.app[data-end="student"] .tag,
+.app[data-end="parent"] .tag { height: 24px; padding: 0 10px; font-weight: 600; }
+
+/* 底部导航：激活胶囊 + 更大触控区 */
+.app[data-end="student"] .bottom-nav,
+.app[data-end="parent"] .bottom-nav { height: 64px; }
+.bottom-nav a { position: relative; padding: 10px 0 8px; }
+.bottom-nav a .ico { position: relative; z-index: 1; transition: transform .2s var(--ease-out); }
+.bottom-nav a.is-active .ico { transform: translateY(-1px) scale(1.08); }
+.bottom-nav a.is-active::before {
+  content: ""; position: absolute; top: 6px; left: 50%;
+  width: 52px; height: 34px; margin-left: -26px;
+  border-radius: 999px; background: var(--color-primary-50);
+}
+.app[data-end="student"] .bottom-nav a.is-active::before { background: var(--color-primary-50); }
+
+/* 列表项更宽松 */
+.app[data-end="student"] .list-item,
+.app[data-end="parent"] .list-item { padding: 16px; }
+
+/* 输入控件更圆润 */
+.app[data-end="student"] .input,
+.app[data-end="parent"] .input,
+.app[data-end="student"] .select,
+.app[data-end="parent"] .select { border-radius: 14px; }
+
+/* 主视觉卡：渐变 + 白字（学生 / 家长端） */
+.app[data-end="student"] .card-hero,
+.app[data-end="parent"] .card-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--color-accent) 24%, transparent) 0%, transparent 55%),
+    linear-gradient(140deg, #3457E0 0%, #1F358F 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 2px 4px rgba(19, 26, 43, .06), 0 28px 56px -28px rgba(31, 53, 143, .55);
+}
+.app[data-end="student"] .card-hero .hint,
+.app[data-end="parent"] .card-hero .hint,
+.app[data-end="student"] .card-hero .muted,
+.app[data-end="parent"] .card-hero .muted,
+.app[data-end="student"] .card-hero .section-label,
+.app[data-end="parent"] .card-hero .section-label { color: rgba(255, 255, 255, .78); }
+.app[data-end="student"] .card-hero .card-head,
+.app[data-end="parent"] .card-hero .card-head { border-bottom-color: rgba(255, 255, 255, .14); }
+.app[data-end="student"] .card-hero .bubble,
+.app[data-end="parent"] .card-hero .bubble {
+  background: rgba(255, 255, 255, .12);
+  border-color: transparent;
+  color: #fff;
+}
+.app[data-end="student"] .card-hero .btn-primary,
+.app[data-end="parent"] .card-hero .btn-primary {
+  background: #fff;
+  border-color: #fff;
+  color: var(--color-primary-700);
+  box-shadow: 0 10px 24px -14px rgba(8, 16, 48, .55);
+}
+.app[data-end="student"] .card-hero .btn-primary:hover,
+.app[data-end="parent"] .card-hero .btn-primary:hover { background: #F3F6FF; }
+.app[data-end="student"] .card-hero .tag,
+.app[data-end="parent"] .card-hero .tag {
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  border-color: transparent;
+}
+.app[data-end="student"] .card-hero .dot,
+.app[data-end="parent"] .card-hero .dot { background: rgba(255, 255, 255, .45); }
+.app[data-end="student"] .card-hero .dot:not(.dot-muted),
+.app[data-end="parent"] .card-hero .dot:not(.dot-muted) { background: #fff; }
+
+/* ---------- 消费级主题的移动端修正 ---------- */
+.app[data-end="student"] .bottom-nav,
+.app[data-end="parent"] .bottom-nav { height: 68px; }
+.bottom-nav a { justify-content: center; padding: 8px 0 6px; }
+.bottom-nav a span { line-height: 1.2; }
+
+@media (max-width: 768px) {
+  .app[data-end="student"] .stat,
+  .app[data-end="parent"] .stat { padding: 16px; gap: 12px; }
+  .app[data-end="student"] .stat-ico,
+  .app[data-end="parent"] .stat-ico { width: 44px; height: 44px; border-radius: 14px; }
+  .app[data-end="student"] .stat-value,
+  .app[data-end="parent"] .stat-value { font-size: 20px; }
+  .child-chip .child-sub { display: none; }
+  .child-chip { max-width: none; }
+}
