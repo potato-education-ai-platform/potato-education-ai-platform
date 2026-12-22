@@ -17,7 +17,7 @@ import Icon from '@/components/common/Icon.vue'
 import CoverArt from '@/components/art/CoverArt.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/lessons')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/lessons')
 const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 空态 / AI 降级：同一骨架只换数据分支
@@ -333,7 +333,7 @@ async function submitCreate() {
   createSubmitting.value = true
   try {
     const name = createForm.name.trim()
-    const res = await apiPost<any>('/v1/teacher/lessons/create', {
+    const res = await apiPost<any>('/v1/bff/teacher/lessons/create', {
       course: createForm.course,
       chapter: createForm.chapter,
       name: name

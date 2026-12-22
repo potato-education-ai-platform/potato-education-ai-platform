@@ -15,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 import CoverArt from '@/components/art/CoverArt.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/question-bank')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/question-bank')
 const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 本地可写副本：加入试题篮 / 清空 / 生成试卷都直接更新它
@@ -168,7 +168,7 @@ async function addToBasket(q: any) {
   const next = basket.value.concat([{ id: q.id, type: basketType(q.type), difficultyValue: q.difficultyValue }])
   basketBusy.value = true
   try {
-    const res = await apiPost<any>('/v1/teacher/question-bank/basket', { basket: next }, newIdempotencyKey('basket'))
+    const res = await apiPost<any>('/v1/bff/teacher/question-bank/basket', { basket: next }, newIdempotencyKey('basket'))
     basket.value = res.data && Array.isArray(res.data.basket) ? res.data.basket : next
     ui.toast('已加入试题篮')
   } catch (e: any) {
@@ -187,7 +187,7 @@ async function clearBasket() {
   if (!ok) return
   basketBusy.value = true
   try {
-    const res = await apiPost<any>('/v1/teacher/question-bank/basket', { basket: [] }, newIdempotencyKey('basket'))
+    const res = await apiPost<any>('/v1/bff/teacher/question-bank/basket', { basket: [] }, newIdempotencyKey('basket'))
     basket.value = res.data && Array.isArray(res.data.basket) ? res.data.basket : []
     ui.toast('试题篮已清空')
   } catch (e: any) {
@@ -206,7 +206,7 @@ async function generatePaper() {
   }
   generating.value = true
   try {
-    await apiPost('/v1/teacher/question-bank/paper', {
+    await apiPost('/v1/bff/teacher/question-bank/paper', {
       ids: basket.value.map(function (b: any) { return b.id }),
       difficulty: avgText.value
     }, newIdempotencyKey('paper'))

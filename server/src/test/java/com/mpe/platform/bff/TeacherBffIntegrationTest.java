@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.Map;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -129,6 +130,61 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                         Map.of("classId", classId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.ok").value(true));
+
+        // 备课/任务型作业/题库：真实创建教师自己的课程草稿后新建教案；作业仅标题/班级/截止等任务字段，不自动带题。
+        jdbc.update("""
+                INSERT INTO mpe_course (school_id, title, description, subject_code, grade_code, status,
+                    created_by_account_id, version)
+                SELECT school_id, '教师补测课程', 'BFF 测试课程', 'MATH', 'J7', 'DRAFT', account_id, 0
+                FROM mpe_teacher WHERE id = ?
+                """, teacherId);
+        mockMvc.perform(get("/v1/bff/teacher/lessons").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.courseOptions[0]").value("教师补测课程"))
+                .andExpect(jsonPath("$.data.lessons").isArray());
+        mockMvc.perform(jsonPost("/v1/bff/teacher/lessons/create", bearer, "teacher-lesson-1",
+                        Map.of("course", "教师补测课程", "chapter", "第一单元", "name", "函数入门教案")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lesson.title").value("函数入门教案"))
+                .andExpect(jsonPath("$.data.lesson.chapters").value("第一单元"));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mpe_lesson l JOIN mpe_course c ON c.id = l.course_id
+                WHERE c.title = '教师补测课程' AND l.title = '函数入门教案' AND l.chapter_name = '第一单元'
+                """, Integer.class)).isEqualTo(1);
+        String dueDay = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(3).toString();
+        MvcResult hwCreated = mockMvc.perform(jsonPost("/v1/bff/teacher/homework/create", bearer, "teacher-hw-1",
+                        Map.of("title", "补测任务型作业", "klass", "七年级2班", "type", "预习任务",
+                                "deadline", dueDay, "note", "任务说明", "editingId", "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("补测任务型作业"))
+                .andExpect(jsonPath("$.data.typeTag.text").value("预习任务"))
+                .andReturn();
+        String homeworkId = objectMapper.readTree(hwCreated.getResponse().getContentAsString())
+                .path("data").path("id").asText();
+        mockMvc.perform(get("/v1/bff/teacher/homework").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + homeworkId + "')].title").value("补测任务型作业"));
+        mockMvc.perform(jsonPost("/v1/bff/teacher/homework/create", bearer, "teacher-hw-update-1",
+                        Map.of("title", "补测任务型作业（修订）", "klass", "七年级2班", "type", "课后作业",
+                                "deadline", dueDay, "note", "", "editingId", homeworkId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(homeworkId))
+                .andExpect(jsonPath("$.data.title").value("补测任务型作业（修订）"));
+        mockMvc.perform(get("/v1/bff/teacher/question-bank").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.questions.length()").value(2))
+                .andExpect(jsonPath("$.data.questions[0].type").value("解答"));
+        String questionId = jdbc.queryForObject("SELECT CAST(id AS CHAR) FROM mpe_question ORDER BY id LIMIT 1", String.class);
+        mockMvc.perform(jsonPost("/v1/bff/teacher/question-bank/basket", bearer, "teacher-basket-1",
+                        Map.of("basket", java.util.List.of(Map.of("id", questionId, "type", "解答", "difficultyValue", 3)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.basket.length()").value(1));
+        mockMvc.perform(get("/v1/bff/teacher/question-bank").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.basket[0].id").value(questionId));
+        mockMvc.perform(jsonPost("/v1/bff/teacher/question-bank/paper", bearer, "teacher-paper-1",
+                        Map.of("ids", java.util.List.of(questionId), "difficulty", "中等")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.count").value(1));
 
         // 其他角色不能调用教师 BFF；家长 context 返回自己的已确认孩子。
         LoginSession student = login("STU12345", "123456", "STUDENT");

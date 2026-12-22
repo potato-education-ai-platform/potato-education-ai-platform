@@ -88,6 +88,57 @@ public class TeacherBffController {
                 request, () -> service.exportAnalytics(principal, request)));
     }
 
+    @GetMapping("/lessons")
+    public ApiResponse<Map<String, Object>> lessons(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.lessons(principal));
+    }
+
+    @PostMapping("/lessons/create")
+    public ApiResponse<Map<String, Object>> createLesson(@AuthenticationPrincipal AuthPrincipal principal,
+                                                         @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                         @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                         @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:lessons:create", firstKey(idemKey, idempotencyKey), body,
+                () -> service.createLesson(principal, body)));
+    }
+
+    @GetMapping("/homework")
+    public ApiResponse<Map<String, Object>> homework(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.homework(principal));
+    }
+
+    @PostMapping("/homework/create")
+    public ApiResponse<Map<String, Object>> saveHomework(@AuthenticationPrincipal AuthPrincipal principal,
+                                                         @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                         @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                         @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:homework:create", firstKey(idemKey, idempotencyKey), body,
+                () -> service.saveHomework(principal, body)));
+    }
+
+    @GetMapping("/question-bank")
+    public ApiResponse<Map<String, Object>> questionBank(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.questionBank(principal));
+    }
+
+    @PostMapping("/question-bank/basket")
+    public ApiResponse<Map<String, Object>> saveBasket(@AuthenticationPrincipal AuthPrincipal principal,
+                                                       @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                       @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:question-bank:basket", firstKey(idemKey, idempotencyKey),
+                body, () -> service.saveBasket(principal, body)));
+    }
+
+    @PostMapping("/question-bank/paper")
+    public ApiResponse<Map<String, Object>> generatePaper(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:question-bank:paper", firstKey(idemKey, idempotencyKey),
+                body, () -> service.generatePaper(principal, body)));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String idemKey, Object request,
                                     Supplier<Map<String, Object>> action) {
