@@ -59,6 +59,21 @@ public class AccountSettingsService {
         if (password != null && (password.length() < 6 || password.length() > 64)) {
             throw new BusinessException(ErrorCode.VALIDATION, "登录密码需为6到64位");
         }
+        Map<String, Object> security = db.queryOne("""
+                SELECT password_hash, must_change_password FROM mpe_account WHERE id = :id
+                """, new MapSqlParameterSource("id", principal.accountId()),
+                (rs, rowNum) -> Map.<String, Object>of("passwordHash", rs.getString("password_hash"),
+                        "mustChange", rs.getBoolean("must_change_password"))).orElseThrow();
+        if (firstPassword && !Boolean.TRUE.equals(security.get("mustChange"))) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "当前账号不需要首次登录改密");
+        }
+        if (!firstPassword && password != null) {
+            String currentPassword = request.currentPassword() == null ? "" : request.currentPassword();
+            if (currentPassword.isEmpty() || !passwordEncoder.matches(currentPassword,
+                    String.valueOf(security.get("passwordHash")))) {
+                throw new BusinessException(ErrorCode.VALIDATION, "当前登录密码不正确");
+            }
+        }
         MapSqlParameterSource countParams = new MapSqlParameterSource()
                 .addValue("loginName", loginName).addValue("selfId", principal.accountId());
         if (db.queryLong("""
@@ -74,8 +89,9 @@ public class AccountSettingsService {
         String sql = """
                 UPDATE mpe_account
                 SET login_name = :loginName, display_name = :displayName,
-                    must_change_password = 0, failed_login_count = 0, locked_until = NULL
-                """ + (passwordChanged ? ", password_hash = :passwordHash" : "") + " WHERE id = :accountId";
+                    failed_login_count = 0, locked_until = NULL
+                """ + (passwordChanged ? ", must_change_password = 0, password_hash = :passwordHash" : "")
+                + " WHERE id = :accountId";
         if (passwordChanged) {
             params.addValue("passwordHash", passwordEncoder.encode(password));
         }
@@ -102,6 +118,6 @@ public class AccountSettingsService {
         return result;
     }
 
-    public record AccountUpdate(String role, String account, String name, String password) {
+    public record AccountUpdate(String role, String account, String name, String password, String currentPassword) {
     }
 }

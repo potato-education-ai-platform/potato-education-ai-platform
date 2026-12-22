@@ -9,10 +9,10 @@ public record AuthPrincipal(
         String displayName,
         Long schoolId,
         String activeRole,
-        Set<String> roles
+        Set<String> roles,
+        boolean mustChangePassword
 ) {
     public boolean hasRole(String role) {
         return roles.contains(role);
     }
 }
-

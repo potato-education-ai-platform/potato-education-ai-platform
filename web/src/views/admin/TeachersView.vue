@@ -136,6 +136,18 @@ function maskPhone(p: string): string {
   return s.length >= 11 ? s.slice(0, 3) + '****' + s.slice(-4) : s
 }
 
+function downloadCredentialCsv(row: any) {
+  if (!row || !row.loginName || !row.initialPassword) return
+  const cell = function (v: unknown) {
+    let s = String(v == null ? '' : v)
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
+  lines.push([row.loginName, row.name, '教师', row.initialPassword].map(cell).join(','))
+  downloadText(safeFilename('教师初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+}
+
 async function submitAdd() {
   if (addSubmitting.value) return
   if (!validateAdd()) return
@@ -168,10 +180,9 @@ async function submitAdd() {
     rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    const loginName = row.loginName || ''
-    const initialPassword = row.initialPassword || ''
-    ui.toast(loginName && initialPassword
-      ? '教师账号创建成功：账号 ' + loginName + '，初始密码 ' + initialPassword + '（首次登录须改密）'
+    downloadCredentialCsv(row)
+    ui.toast(row.loginName && row.initialPassword
+      ? '教师账号创建成功：初始凭据已下载，请仅交给本人并尽快删除文件'
       : '教师账号创建成功，待资质审核')
   } catch (e: any) {
     ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')

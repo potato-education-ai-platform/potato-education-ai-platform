@@ -31,6 +31,7 @@ export interface AuthUpdateAccountPayload {
   account: string
   name: string
   password?: string
+  currentPassword?: string
   confirmPassword?: string
 }
 
@@ -192,6 +193,7 @@ export const authProvider: AuthProvider = {
     }
     const body: Record<string, unknown> = { role: role, account: payload.account, name: payload.name }
     if (typeof payload.password === 'string' && payload.password.length > 0) body.password = payload.password
+    if (typeof payload.currentPassword === 'string' && payload.currentPassword.length > 0) body.currentPassword = payload.currentPassword
     try {
       await httpPost('/v1/auth/account', body, { idempotencyKey: newIdempotencyKey('account') })
       return { ok: true }
@@ -236,10 +238,11 @@ export async function bootstrapAuth(): Promise<void> {
   const session = useSession()
   if (__DEMO_MODE__) return
   try {
-    const res = await httpGet<{ role?: string; name?: string }>('/v1/auth/me', {}, { suppressUnauthorized: true })
+    const res = await httpGet<{ role?: string; name?: string; mustChangePassword?: boolean }>('/v1/auth/me', {}, { suppressUnauthorized: true })
     const data = res && res.data ? res.data : null
     if (data && isAuthRole(data.role)) {
-      session.hydrateAuth(data.role, typeof data.name === 'string' ? data.name : undefined)
+      if (data.mustChangePassword) session.beginFirstPasswordSetup(data.role)
+      else session.hydrateAuth(data.role, typeof data.name === 'string' ? data.name : undefined)
     } else {
       session.logout()
     }

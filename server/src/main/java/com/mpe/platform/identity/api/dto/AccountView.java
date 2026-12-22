@@ -11,7 +11,8 @@ public record AccountView(
         String displayName,
         Long schoolId,
         String activeRole,
-        List<String> roles
+        List<String> roles,
+        boolean mustChangePassword
 ) {
     /** 生产前端 /v1/auth/me 兼容别名：小写角色 + 显示名称。 */
     @JsonProperty("role")

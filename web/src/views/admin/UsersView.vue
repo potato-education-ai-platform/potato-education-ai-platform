@@ -180,6 +180,22 @@ function maskPhone(p: string): string {
   return s.length >= 11 ? s.slice(0, 3) + '****' + s.slice(-4) : s
 }
 
+// 初始凭据只下载为本地 CSV，不放进页面 toast/DOM；文本单元格防 CSV 公式注入。
+function downloadCredentialCsv(rows: any[]) {
+  const valid = rows.filter(function (u: any) { return u && u.loginName && u.initialPassword })
+  if (!valid.length) return
+  const cell = function (v: unknown) {
+    let s = String(v == null ? '' : v)
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
+  valid.forEach(function (u: any) {
+    lines.push([u.loginName, u.name, u.roleLabel, u.initialPassword].map(cell).join(','))
+  })
+  downloadText(safeFilename('用户初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+}
+
 async function submitAdd() {
   if (addSubmitting.value) return
   if (!validateAdd()) return
@@ -213,10 +229,9 @@ async function submitAdd() {
     rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    const loginName = row.loginName || ''
-    const initialPassword = row.initialPassword || ''
-    ui.toast(loginName && initialPassword
-      ? '用户创建成功：账号 ' + loginName + '，初始密码 ' + initialPassword + '（首次登录须改密）'
+    downloadCredentialCsv([row])
+    ui.toast(row.loginName && row.initialPassword
+      ? '用户创建成功：初始凭据已下载，请仅交给本人并尽快删除文件'
       : '用户创建成功，请线下告知用户登录信息')
   } catch (e: any) {
     ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
@@ -403,15 +418,7 @@ async function submitImport() {
     const res = await apiPost<any>('/v1/bff/admin/users/import', { rows: parsed }, newIdempotencyKey())
     const imported: any[] = res.data && Array.isArray(res.data.users) ? res.data.users : []
     imported.forEach(function (u: any) { rows.value.unshift(Object.assign({}, u)) })
-    const credentialRows = imported.filter(function (u: any) { return u && u.loginName && u.initialPassword })
-    if (credentialRows.length) {
-      const cell = function (v: unknown) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"' }
-      const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
-      credentialRows.forEach(function (u: any) {
-        lines.push([u.loginName, u.name, u.roleLabel, u.initialPassword].map(cell).join(','))
-      })
-      downloadText(safeFilename('新用户初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
-    }
+    downloadCredentialCsv(imported)
     page.value = 1
     importOpen.value = false
     ui.toast('已导入 ' + imported.length + ' 位用户' + (bad.length ? '，' + bad.length + ' 行未通过校验' : ''))

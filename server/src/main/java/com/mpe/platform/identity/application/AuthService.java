@@ -146,7 +146,8 @@ public class AuthService {
         }
         // 只有本次会话选中的角色生效。多角色账号不能以 STUDENT 登录后调用 TEACHER/ADMIN 接口。
         return Optional.of(new AuthPrincipal(session.id(), account.id(), account.loginName(),
-                account.displayName(), account.schoolId(), session.activeRole(), Set.of(session.activeRole())));
+                account.displayName(), account.schoolId(), session.activeRole(), Set.of(session.activeRole()),
+                account.mustChangePassword()));
     }
 
     public AccountView me(AuthPrincipal principal) {
@@ -210,7 +211,7 @@ public class AuthService {
 
     private AccountView accountView(Account account, String activeRole, List<String> roles) {
         return new AccountView(account.id(), account.loginName(), account.displayName(),
-                account.schoolId(), activeRole, roles);
+                account.schoolId(), activeRole, roles, account.mustChangePassword());
     }
 
     private BusinessException invalidCredentials() {

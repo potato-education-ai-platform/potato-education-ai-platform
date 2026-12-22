@@ -102,8 +102,22 @@ class AdminBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.course.teacher").value("李老师"));
         mockMvc.perform(jsonPost("/v1/bff/admin/courses/status", bearer, "bff-course-on-1",
                         Map.of("id", courseId, "status", "on")))
+                .andExpect(status().isUnprocessableEntity());
+        // 模拟一个曾经通过审核发布的课程，再验证只允许 PUBLISHED→OFFLINE→PUBLISHED。
+        jdbc.update("UPDATE mpe_course SET status = 'PUBLISHED', published_at = NOW(6) WHERE id = ?",
+                Long.parseLong(courseId));
+        mockMvc.perform(jsonPost("/v1/bff/admin/courses/status", bearer, "bff-course-off-1",
+                        Map.of("id", courseId, "status", "off")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("off"));
+        assertThat(jdbc.queryForObject("SELECT status FROM mpe_course WHERE id = ?", String.class,
+                Long.parseLong(courseId))).isEqualTo("OFFLINE");
+        mockMvc.perform(jsonPost("/v1/bff/admin/courses/status", bearer, "bff-course-on-2",
+                        Map.of("id", courseId, "status", "on")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("on"));
+        assertThat(jdbc.queryForObject("SELECT status FROM mpe_course WHERE id = ?", String.class,
+                Long.parseLong(courseId))).isEqualTo("PUBLISHED");
         mockMvc.perform(get("/v1/bff/admin/course-detail").param("id", courseId).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("BFF 管理课程（修订）"))
@@ -166,6 +180,19 @@ class AdminBffIntegrationTest extends IntegrationTestSupport {
                 .andReturn();
         Cookie access = firstLogin.getResponse().getCookie("mpe_access");
         assertThat(access).isNotNull();
+        // 首次改密是服务端边界：必须修改前只能访问 auth 设置/me/logout 等允许路径。
+        mockMvc.perform(get("/v1/auth/me").cookie(access)).andExpect(status().isOk());
+        mockMvc.perform(get("/v1/ai/status").param("role", "student").cookie(access))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("首次登录必须先修改初始密码"));
+        mockMvc.perform(jsonPost("/v1/auth/account", null, null,
+                        Map.of("role", "student", "account", loginName, "name", "仅改姓名", "password", ""))
+                        .cookie(access))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT must_change_password FROM mpe_account WHERE login_name = ?",
+                Boolean.class, loginName)).isTrue();
+        mockMvc.perform(get("/v1/ai/status").param("role", "student").cookie(access))
+                .andExpect(status().isForbidden());
         String newPassword = "new-pass-2026";
         mockMvc.perform(jsonPost("/v1/auth/first-password", null, null,
                         Map.of("role", "student", "account", loginName, "name", "补测学生改", "password", newPassword))
@@ -176,11 +203,38 @@ class AdminBffIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(jsonPost("/v1/auth/login", null, null,
                         Map.of("account", loginName, "password", initialPassword, "role", "student")))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(jsonPost("/v1/auth/login", null, null,
+        MvcResult normalLogin = mockMvc.perform(jsonPost("/v1/auth/login", null, null,
                         Map.of("account", loginName, "password", newPassword, "role", "student")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mustChangePassword").value(false))
-                .andExpect(jsonPath("$.data.name").value("补测学生改"));
+                .andExpect(jsonPath("$.data.name").value("补测学生改"))
+                .andReturn();
+        Cookie normalAccess = normalLogin.getResponse().getCookie("mpe_access");
+        String rotatedPassword = "rotated-pass-2026";
+        mockMvc.perform(jsonPost("/v1/auth/account", null, null,
+                        Map.of("role", "student", "account", loginName, "name", "补测学生改",
+                                "password", rotatedPassword))
+                        .cookie(normalAccess))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("当前登录密码不正确"));
+        mockMvc.perform(jsonPost("/v1/auth/account", null, null,
+                        Map.of("role", "student", "account", loginName, "name", "补测学生改",
+                                "password", rotatedPassword, "currentPassword", "wrong-password"))
+                        .cookie(normalAccess))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("当前登录密码不正确"));
+        mockMvc.perform(jsonPost("/v1/auth/account", null, null,
+                        Map.of("role", "student", "account", loginName, "name", "补测学生改",
+                                "password", rotatedPassword, "currentPassword", newPassword))
+                        .cookie(normalAccess))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passwordChanged").value(true));
+        mockMvc.perform(jsonPost("/v1/auth/login", null, null,
+                        Map.of("account", loginName, "password", newPassword, "role", "student")))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(jsonPost("/v1/auth/login", null, null,
+                        Map.of("account", loginName, "password", rotatedPassword, "role", "student")))
+                .andExpect(status().isOk());
 
         mockMvc.perform(jsonPost("/v1/bff/admin/users/update", bearer, "bff-user-update-1",
                         Map.of("id", newId, "name", "补测学生二改", "grade", "七年级1班")))
@@ -192,7 +246,7 @@ class AdminBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("disabled"));
         mockMvc.perform(jsonPost("/v1/auth/login", null, null,
-                        Map.of("account", loginName, "password", newPassword, "role", "student")))
+                        Map.of("account", loginName, "password", rotatedPassword, "role", "student")))
                 .andExpect(status().isUnauthorized());
 
         // 新建教师同样返回初始账号密码并强制首次改密。

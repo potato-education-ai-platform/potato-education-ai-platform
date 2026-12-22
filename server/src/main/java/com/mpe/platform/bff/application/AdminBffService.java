@@ -826,15 +826,33 @@ public class AdminBffService {
         long id = requiredLong(body, "id", "缺少课程编号");
         String next = required(body, "status", "缺少状态");
         if (!Set.of("on", "off").contains(next)) throw new BusinessException(ErrorCode.VALIDATION, "status 仅支持 on/off");
+        String currentStatus = jdbc.queryForList("""
+                SELECT status FROM mpe_course WHERE id = :id AND school_id = :schoolId
+                """, params().addValue("id", id).addValue("schoolId", schoolId), String.class)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "课程不存在"));
         boolean up = "on".equals(next);
-        int updated = jdbc.update("""
-                UPDATE mpe_course SET status = :status, published_at = CASE WHEN :up = 1 THEN COALESCE(published_at, :now) ELSE published_at END,
-                    updated_at = :now, version = version + 1
-                WHERE id = :id AND school_id = :schoolId
-                """, params().addValue("status", up ? "PUBLISHED" : "DRAFT").addValue("up", up ? 1 : 0)
-                .addValue("now", Timestamp.from(now())).addValue("id", id).addValue("schoolId", schoolId));
-        if (updated != 1) throw new BusinessException(ErrorCode.NOT_FOUND, "课程不存在");
-        auditService.record(schoolId, principal.accountId(), up ? "COURSE_APPROVED" : "COURSE_OFFLINED",
+        int updated;
+        if (up) {
+            // 重新上架只允许曾经审核发布、随后由管理员下架（OFFLINE）的课程。
+            updated = jdbc.update("""
+                    UPDATE mpe_course SET status = 'PUBLISHED', updated_at = :now, version = version + 1
+                    WHERE id = :id AND school_id = :schoolId AND status = 'OFFLINE' AND published_at IS NOT NULL
+                    """, params().addValue("now", Timestamp.from(now())).addValue("id", id).addValue("schoolId", schoolId));
+            if (updated != 1 && !"PUBLISHED".equals(currentStatus)) {
+                throw new BusinessException(ErrorCode.BUSINESS_RULE,
+                        "只有审核通过并曾发布的课程可以重新上架；草稿需先由教师提交审核");
+            }
+        } else {
+            // 上/下架不改变审核状态机：仅 PUBLISHED 可下架为 OFFLINE，DRAFT/REJECTED/PENDING_REVIEW 不动。
+            updated = jdbc.update("""
+                    UPDATE mpe_course SET status = 'OFFLINE', updated_at = :now, version = version + 1
+                    WHERE id = :id AND school_id = :schoolId AND status = 'PUBLISHED'
+                    """, params().addValue("now", Timestamp.from(now())).addValue("id", id).addValue("schoolId", schoolId));
+            if (updated != 1 && !"OFFLINE".equals(currentStatus)) {
+                throw new BusinessException(ErrorCode.BUSINESS_RULE, "只有已发布课程可以下架");
+            }
+        }
+        auditService.record(schoolId, principal.accountId(), up ? "COURSE_REPUBLISHED" : "COURSE_OFFLINED",
                 "COURSE", String.valueOf(id), Map.of("status", next));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ok", true);
