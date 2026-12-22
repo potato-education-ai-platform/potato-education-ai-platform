@@ -391,3 +391,13 @@
 - **前端**：`session.ts` 将 `classes` 改 ref 并新增 `classIds/getClassId/hydrateContext`；`auth.ts` 在真实登录、启动 `/me` hydrate 后、首次改密完成后调用 `loadSessionContext('/v1/bff/me/context')`，再写入真实班级/孩子；`AccountSetupView` 首登成功后 hydrate；`HomeView/ProfileView/ClassView/AnalyticsView` 改 `/v1/bff/teacher` 前缀，`classes/analytics` 的 useAsync 传函数参数 `{classId:session.getClassId()}`，公告/导出也显式传 classId；Mock 模式仍经 `runMock` 去前缀命中旧 registry。新增 session 单测验证教师班级映射与家长孩子 hydrate。
 - **独立审查**：`bff-teacher-review`（9bcc6b0）首轮 **P0=0、P1=3、P2=3**：① 名册平均成绩子查询错误使用 `review_status='COMPLETED'`（真实是 `REVIEWED`），成绩永空；② 名册成绩/提交率/应交数未限当前教师创建作业，同班其他教师作业被计入，与 Analytics 口径不一致；③ Analytics/名册把不同满分作业的原始 `final_score` 直接平均并按百分制阈值分档（20分制14分会被判不及格）；P2：task toggle 缺审计、done 后 tag 仍待完成、export 返回伪 taskId；另有 context 校校验建议。修复 `b2f50e0`：名册/分析统一 `hr.created_by_teacher_id=:teacherId`、`hr.total_score>0`、`review_status='REVIEWED'`，用 `final_score*100.0/total_score` 归一；补同班另一教师99分不计入、当前教师20分制14分→70.0分→分布“及格”1的测试；toggle 写 `TEACHER_TASK_TOGGLED` 审计，done tag 与状态一致，export 仅 `{ok:true}`，context 增加 teacher/student school_id 校验。`bff-teacher-rereview` 复核 **通过：P0=0/P1=0/P2=0**。
 - **验证**：`mvn test` **32/32通过**；前端 typecheck 通过、vitest 124+17 通过、`build:prod` 通过。本批只完成教师核心四屏；教师备课/作业/题库/社区/消息/直播与学生/家长 BFF 继续后续批次。所有直播/真实上传/推送等仍不伪造成功。
+
+## 14. 2026-12-22 晚：教师备课/作业/题库扩展批次
+
+- 新增 `7fab80d`（后修复 `474b070`）：V15 `mpe_lesson.chapter_name`、`mpe_homework.homework_type`、`mpe_teacher_question_basket`。
+- `GET/POST /v1/bff/teacher/lessons(/create)`：只读本人创建课程及课时；新建教案先用本人课程标题 + `FOR UPDATE` 锁课程行取下一 lesson_no，再调用 `CurriculumCommandService.addLesson`（保留所有权、课程状态、权限、审计），最后写 chapter_name；响应状态/年级取真实课程。无真实章节不返回占位章节。
+- `GET /v1/bff/teacher/homework`：本人创建作业列表、提交数/应交人数/截止状态/已有提交时 action=grade，无提交 action=edit；写接口 `homework/create` 经审查明确 **422 拒绝**（当前前端表单不采集题目；旧提交/批改需要非空题集精确匹配，不能发布无题 PUBLISHED 作业导致学生永远无法提交）。测试断言拒绝且无新作业/无假题；未来需题目型表单或独立任务型模型+提交/批改语义。
+- `GET/POST /v1/bff/teacher/question-bank(/basket)`：真实本校题库+q knowledge 标签/使用次数；`versions/grades` 只返回“全部”（未建模版本/年级，不再固定人教版/七年级）；试题篮事务内替换、限200、仅本校 ACTIVE、回读+审计。`paper` 只做1–100题校验/审计并返回 `{ok,count}`，不生成假文件；前端 toast 改为“题目校验通过并已记录组卷意向，尚未接入可下载试卷”。
+- 前端 LessonsView/HomeworkView/QuestionBankView 切 `/v1/bff/teacher`，模拟模式回退原 registry。Homework page 当前可读真实旧作业（含题目型），但新建按钮会收到明确 422 口径限制。
+- 独立审查 `bff-teacher-extra-review`（7fab80d）：**P0=0、P1=1、P2=4**。P1 即无题 PUBLISHED 作业不可提交/批改；P2：课程按标题选第一门可能重名/并发 lesson_no、创建响应假年级状态、占位章节/题库版本年级、组卷 toast 过度宣称、编辑无题作业等。已在 `474b070` 修复：明确拒绝新作业创建（彻底消除混合模式 P2-4）、课程行锁、真实响应状态/年级、移除占位选项、组卷提示诚实。未再做第二轮子智能体复核；基于审查建议直接修复并跑完整测试。
+- 验证：`mvn test` **32/32通过**；`TeacherBffIntegrationTest` 覆盖课程草稿→lesson 创建→真实章节写库、作业创建拒绝/无假题、题库/试题篮/组卷；前端 typecheck 及 124+17 单测通过。尚未切换教师社区/消息/直播与学生/家长 BFF，目标继续留 active。

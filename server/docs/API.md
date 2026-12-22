@@ -97,6 +97,20 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 正式模式：`loadSessionContext` 在登录、启动 `/auth/me`、首次改密完成后调用 `/v1/bff/me/context`，前端 `session.hydrateContext` 写入 `classes/classIds/children`。教师备课、作业、题库、社区、消息、直播接口以及学生/家长全部 BFF 为后续批次。
 
+### 3B.1 教师备课/作业/题库（第二批，V15）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/teacher/lessons` | 当前教师自己创建的课程/课时：真实 `courseOptions/chapterOptions/lessons/mine/draft`；教案显示课程状态徽标；没有真实章节时不再提供占位章节选项 |
+| POST | `/v1/bff/teacher/lessons/create` | `{course,chapter,name}`；按本人课程标题匹配（课程行 `FOR UPDATE` 后取下一个 lesson_no，避免并发重号）并复用 `CurriculumCommandService.addLesson`（仅本人 DRAFT/REJECTED 课程、原课时号约束/审计）；将 chapter 存 `chapter_name`，响应使用课程真实 status/grade |
+| GET | `/v1/bff/teacher/homework` | 当前教师自己创建的作业：`stats/chips/sortOptions/classOptions/typeOptions/items`；真实已提交数、应交人数、截止状态、是否已有提交（有提交 action=grade，无提交 action=edit） |
+| POST | `/v1/bff/teacher/homework/create` | **当前前端表单无题目，接口明确返回 422 BUSINESS_RULE，不创建 PUBLISHED 无题作业**：由于旧提交/批改要求 answers 题集与作业题集一致且非空，无题 PUBLISHED 作业会永远无法提交/批改；不生成假题目，待后续题目型作业表单/任务型模型接入。 |
+| GET | `/v1/bff/teacher/question-bank` | 本校 ACTIVE 题库：真实题目 id/no/类型/难度/使用次数/题干/知识点标签；`versions/grades=[全部]`（未建模版本/年级，不提供误导筛选），`baskets` 从教师试题篮持久表回读 |
+| POST | `/v1/bff/teacher/question-bank/basket` | `{basket:[{id,type,difficultyValue}]}` 最多 200，仅本校 ACTIVE 题目；事务内替换本人 `mpe_teacher_question_basket` 并审计、返回回读结果 |
+| POST | `/v1/bff/teacher/question-bank/paper` | `{ids:[...],difficulty}` 1–100 道本校 ACTIVE 题目；校验并写 `TEACHER_PAPER_GENERATED` 审计，只返回 `{ok:true,count}` 不伪造可下载试卷文件；前端提示已明确仅记录组卷意向/校验通过 |
+
+教师社区、消息、直播页面和学生/家长全部 BFF 仍为后续批次。旧 `/v1/teacher/homework` 等旧接口及旧提交/批改规则保持不变。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
