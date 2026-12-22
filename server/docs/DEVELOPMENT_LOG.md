@@ -533,4 +533,5 @@
 
 - `0829638`：StudentBffService 注入 GovernanceRepository。`GET /v1/bff/student/community` 改读真实同校 PUBLISHED POST（listPublished），映射 author/avatar/time/title/body/text/真实 likes/comments/likedByMe、cat campus/catLabel校园动态，media/tags空、saved/reported false、mine false；chips 只保留真实归类的 all/campus；groups/stars/reportReasons仍空。
 - 新增 `POST /v1/bff/student/community/like`：studentScope→postId 校验→同校 PUBLISHED POST→on Boolean→likedBy/insertLike幂等/deleteLike仅已赞→真实变化写 STUDENT_COMMUNITY_LIKED/UNLIKED 审计→返回最新likes/liked；独立幂等 scope。CommunityView `toggleLike` 改 async 调 BFF 并采用服务端返回的 liked/likes，pendingLike 禁用防连点；收藏/入组/发帖/举报仍501。
-- 测试 StudentBffIntegrationTest 插入真实PUBLISHED POST：GET posts1/BFF社区真实帖/campus/likes0、chips2、groups/stars空；like on→true/1，GET回读true/1，unlike→false/0；targeted通过，typecheck通过。独立审查（bff-community-real-review）与全量测试待收尾。
+- 测试 StudentBffIntegrationTest 插入真实PUBLISHED POST：GET posts1/BFF社区真实帖/campus/likes0、chips2、groups/stars空；like on→true/1，GET回读true/1，unlike→false/0；targeted通过，typecheck通过。
+- 独立审查 `bff-community-real-review`（0829638）：**P0=0、P1=0，通过**；P2=3（mine恒false、全部真实帖子误分类学习笔记、unlike并发审计边界）。`58abd89` 已将真实帖子与筛选改为中性“校园动态/campus”；mine 因 `PublishedContentRow` 未带 authorAccountId 暂无法判断，已记录；并发点赞/取消点赞低优先不再扩展。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
