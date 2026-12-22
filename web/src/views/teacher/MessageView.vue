@@ -19,7 +19,7 @@ defineOptions({ name: 'teacher-message-MessageView' })
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/messages')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/messages')
 
 const isEmpty = computed(function () { return ui.state === 'empty' })
 const me = computed(function () { return session.user })
@@ -251,7 +251,7 @@ async function send(text?: string) {
     if (img) body.image = img
     if (file) { body.fileName = file.name; body.fileSize = file.size; body.fileType = file.type }
     const res = await apiPost<{ mine: ChatMsg; reply: ChatMsg | null }>(
-      '/v1/teacher/messages/send',
+      '/v1/bff/teacher/messages/send',
       body,
       newIdempotencyKey('message')
     )
@@ -309,7 +309,7 @@ async function submitBroadcast() {
   bcSubmitting.value = true
   try {
     const res = await apiPost<{ message: ChatMsg }>(
-      '/v1/teacher/messages/broadcast',
+      '/v1/bff/teacher/messages/broadcast',
       { klass: bc.value.klass, content: text },
       newIdempotencyKey('broadcast')
     )

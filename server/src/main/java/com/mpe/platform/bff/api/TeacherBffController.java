@@ -139,6 +139,75 @@ public class TeacherBffController {
                 body, () -> service.generatePaper(principal, body)));
     }
 
+    @GetMapping("/community")
+    public ApiResponse<Map<String, Object>> community(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.community(principal));
+    }
+
+    @PostMapping("/community/topics")
+    public ApiResponse<Map<String, Object>> submitTopic(@AuthenticationPrincipal AuthPrincipal principal,
+                                                        @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                        @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                        @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:community:topics", firstKey(idemKey, idempotencyKey),
+                body, () -> service.submitTopic(principal, body)));
+    }
+
+    @PostMapping("/community/interact")
+    public ApiResponse<Map<String, Object>> interact(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                     @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                     @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:community:interact", firstKey(idemKey, idempotencyKey),
+                body, () -> service.interactCommunity(principal, body)));
+    }
+
+    @GetMapping("/messages")
+    public ApiResponse<Map<String, Object>> messages(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.messages(principal));
+    }
+
+    @PostMapping("/messages/send")
+    public ApiResponse<Map<String, Object>> sendMessage(@AuthenticationPrincipal AuthPrincipal principal,
+                                                        @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                        @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                        @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:messages:send", firstKey(idemKey, idempotencyKey),
+                body, () -> service.sendMessage(principal, body)));
+    }
+
+    @PostMapping("/messages/broadcast")
+    public ApiResponse<Map<String, Object>> broadcast(@AuthenticationPrincipal AuthPrincipal principal,
+                                                      @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                      @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                      @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:messages:broadcast", firstKey(idemKey, idempotencyKey),
+                body, () -> service.broadcast(principal, body)));
+    }
+
+    @GetMapping("/live")
+    public ApiResponse<Map<String, Object>> live(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.live(principal));
+    }
+
+    @PostMapping("/live/quiz")
+    public ApiResponse<Map<String, Object>> liveQuiz(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                     @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                     @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:live:quiz", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedLiveAction(principal, body)));
+    }
+
+    @PostMapping("/live/end")
+    public ApiResponse<Map<String, Object>> liveEnd(@AuthenticationPrincipal AuthPrincipal principal,
+                                                    @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                    @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                    @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:teacher:live:end", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedLiveAction(principal, body)));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String idemKey, Object request,
                                     Supplier<Map<String, Object>> action) {

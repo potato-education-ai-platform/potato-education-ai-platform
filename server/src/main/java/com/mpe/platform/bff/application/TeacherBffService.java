@@ -6,6 +6,9 @@ import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CreateLessonRequest;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.LessonView;
 import com.mpe.platform.curriculum.application.CurriculumCommandService;
+import com.mpe.platform.governance.api.dto.GovernanceDtos.SubmitContentRequest;
+import com.mpe.platform.governance.application.GovernanceService;
+import com.mpe.platform.governance.infrastructure.GovernanceRepository;
 import com.mpe.platform.identity.security.AuthPrincipal;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -48,13 +51,18 @@ public class TeacherBffService {
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditService auditService;
     private final CurriculumCommandService curriculumCommands;
+    private final GovernanceService governanceService;
+    private final GovernanceRepository governanceRepository;
     private final Clock clock;
 
     public TeacherBffService(NamedParameterJdbcTemplate jdbc, AuditService auditService,
-                             CurriculumCommandService curriculumCommands, Clock clock) {
+                             CurriculumCommandService curriculumCommands, GovernanceService governanceService,
+                             GovernanceRepository governanceRepository, Clock clock) {
         this.jdbc = jdbc;
         this.auditService = auditService;
         this.curriculumCommands = curriculumCommands;
+        this.governanceService = governanceService;
+        this.governanceRepository = governanceRepository;
         this.clock = clock;
     }
 
@@ -683,6 +691,182 @@ public class TeacherBffService {
                         "difficulty", textOr(body.get("difficulty"), "未指定")));
         // 只确认校验/记录意图，不在这里伪造可下载试卷文件。
         return Map.of("ok", true, "count", list.size());
+    }
+
+    // ------------------------------------------------------------------ community
+    public Map<String, Object> community(AuthPrincipal principal) {
+        TeacherScope scope = teacherScope(principal);
+        List<Map<String, Object>> posts = new ArrayList<>();
+        for (var item : governanceRepository.listPublished(scope.schoolId(), "POST", principal.accountId(), 100)) {
+            Map<String, Object> post = new LinkedHashMap<>();
+            String author = item.authorName() == null ? "教师" : item.authorName();
+            post.put("id", String.valueOf(item.id()));
+            post.put("category", "lesson");
+            post.put("title", item.title() == null ? "教研话题" : item.title());
+            post.put("author", author);
+            post.put("avatar", author.isEmpty() ? "师" : author.substring(0, 1));
+            post.put("meta", formatTime(item.publishedAt()));
+            post.put("tag", null);
+            post.put("body", item.body());
+            post.put("bodyNum", null);
+            post.put("tags", List.of());
+            post.put("figure", null);
+            post.put("attach", null);
+            post.put("comments", item.commentCount());
+            post.put("likes", item.likeCount());
+            post.put("marks", 0);
+            post.put("liked", item.likedByMe());
+            post.put("marked", false);
+            posts.add(post);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("chips", List.of(
+                option("all", "全部"), option("lesson", "教案分享"), option("open", "公开课观摩"),
+                option("topic", "命题研讨"), option("research", "课题研究")));
+        result.put("categories", List.of("教案分享", "公开课观摩", "命题研讨", "课题研究"));
+        result.put("posts", posts);
+        result.put("previews", List.of());
+        result.put("mentors", List.of());
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> submitTopic(AuthPrincipal principal, Map<String, Object> body) {
+        teacherScope(principal);
+        String title = required(body, "title", "请填写话题标题").trim();
+        String text = required(body, "body", "请填写正文").trim();
+        if (title.length() > 160) throw new BusinessException(ErrorCode.VALIDATION, "标题不能超过160字");
+        String chosen = textOr(body.get("category"), "教案分享");
+        String category = switch (chosen) {
+            case "公开课观摩" -> "open";
+            case "命题研讨" -> "topic";
+            case "课题研究" -> "research";
+            default -> "lesson";
+        };
+        var created = governanceService.submitContent(principal, new SubmitContentRequest("POST", title, text, null));
+        Map<String, Object> post = new LinkedHashMap<>();
+        post.put("id", String.valueOf(created.id()));
+        post.put("category", category);
+        post.put("title", title);
+        post.put("author", principal.displayName());
+        post.put("avatar", principal.displayName().isEmpty() ? "师" : principal.displayName().substring(0, 1));
+        post.put("meta", "刚刚");
+        post.put("tag", null);
+        post.put("body", text);
+        post.put("tags", List.of());
+        post.put("figure", null);
+        post.put("attach", null);
+        post.put("comments", 0);
+        post.put("likes", 0);
+        post.put("marks", 0);
+        post.put("liked", false);
+        post.put("marked", false);
+        post.put("pendingReview", true);
+        return Map.of("ok", true, "pendingReview", true, "post", post);
+    }
+
+    @Transactional
+    public Map<String, Object> interactCommunity(AuthPrincipal principal, Map<String, Object> body) {
+        TeacherScope scope = teacherScope(principal);
+        String type = textOr(body.get("type"), "");
+        if (!"like".equals(type)) {
+            throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "当前仅接入点赞，收藏/预约/关注尚未接入");
+        }
+        long id;
+        try { id = Long.parseLong(String.valueOf(body.get("id"))); }
+        catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "内容编号不正确"); }
+        var content = governanceRepository.findContent(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "内容不存在"));
+        if (content.schoolId() != scope.schoolId() || !"PUBLISHED".equals(content.status())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "内容不存在或尚未发布");
+        }
+        if (!(body.get("on") instanceof Boolean on)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "on 需为布尔值");
+        }
+        if (on) governanceRepository.insertLike(id, principal.accountId(), now());
+        else governanceRepository.deleteLike(id, principal.accountId());
+        auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_COMMUNITY_LIKED",
+                "CONTENT", String.valueOf(id), Map.of("liked", on));
+        return Map.of("ok", true, "liked", on, "likes", governanceRepository.countLikes(id));
+    }
+
+    // ------------------------------------------------------------------ messages/live
+    public Map<String, Object> messages(AuthPrincipal principal) {
+        TeacherScope scope = teacherScope(principal);
+        List<String> classOptions = new ArrayList<>();
+        for (Map<String, Object> klass : scope.classes()) classOptions.add(String.valueOf(klass.get("name")));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("chips", List.of(option("all", "全部"), option("unread", "未读"), option("group", "班级群")));
+        result.put("quickReplies", List.of(
+                Map.of("label", "作业提醒", "text", "请及时完成并提交作业。"),
+                Map.of("label", "家长沟通", "text", "您好，想和您沟通孩子近期的学习情况。")));
+        result.put("classOptions", classOptions);
+        result.put("sessions", List.of());
+        return result;
+    }
+
+    public Map<String, Object> sendMessage(AuthPrincipal principal, Map<String, Object> body) {
+        teacherScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "私信会话与实时消息推送尚未接入");
+    }
+
+    @Transactional
+    public Map<String, Object> broadcast(AuthPrincipal principal, Map<String, Object> body) {
+        TeacherScope scope = teacherScope(principal);
+        String klassName = required(body, "klass", "请选择班级").trim();
+        String content = required(body, "content", "请填写通知内容").trim();
+        if (content.length() > 1000) throw new BusinessException(ErrorCode.VALIDATION, "通知内容不能超过1000字");
+        Map<String, Object> klass = scope.classes().stream()
+                .filter(c -> klassName.equals(c.get("name"))).findFirst().orElse(null);
+        if (klass == null) throw new BusinessException(ErrorCode.FORBIDDEN, "只能向本人任教班级发送通知");
+        String title = "班级通知";
+        long classId = Long.parseLong(String.valueOf(klass.get("id")));
+        int sent = jdbc.update("""
+                INSERT INTO mpe_notification (school_id, recipient_account_id, type, title, body, resource_type, resource_id)
+                SELECT :schoolId, a.id, 'TEACHER_BROADCAST', :title, :body, 'CLASS', :classId
+                FROM mpe_class_student cs JOIN mpe_student s ON s.id = cs.student_id
+                JOIN mpe_account a ON a.id = s.account_id
+                WHERE cs.class_id = :classId AND cs.left_at IS NULL AND a.status = 'ACTIVE'
+                """, params().addValue("schoolId", scope.schoolId()).addValue("title", title)
+                .addValue("body", content).addValue("classId", String.valueOf(classId)));
+        auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_BROADCAST_SENT", "CLASS",
+                String.valueOf(classId), Map.of("recipientCount", sent));
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("id", "bc-" + now().toEpochMilli());
+        message.put("from", "me");
+        message.put("text", "【班级通知】" + content);
+        return Map.of("ok", true, "message", message, "recipientCount", sent);
+    }
+
+    public Map<String, Object> live(AuthPrincipal principal) {
+        TeacherScope scope = teacherScope(principal);
+        long total = count("""
+                SELECT COUNT(DISTINCT cs.student_id) FROM mpe_teacher_assignment ta
+                JOIN mpe_class_student cs ON cs.class_id = ta.class_id AND cs.left_at IS NULL
+                WHERE ta.teacher_id = :teacherId AND ta.active_from <= :now
+                  AND (ta.active_to IS NULL OR ta.active_to > :now)
+                """, params().addValue("teacherId", scope.teacherId()).addValue("now", Timestamp.from(now())));
+        Map<String, Object> quiz = new LinkedHashMap<>();
+        quiz.put("title", "");
+        quiz.put("stem", "");
+        quiz.put("options", List.of());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("title", "直播课堂尚未接入");
+        result.put("online", 0);
+        result.put("total", total);
+        result.put("startSeconds", 0);
+        result.put("boardTools", List.of());
+        result.put("controls", List.of());
+        result.put("chat", List.of());
+        result.put("hands", List.of());
+        result.put("students", List.of());
+        result.put("quiz", quiz);
+        return result;
+    }
+
+    public Map<String, Object> unsupportedLiveAction(AuthPrincipal principal, Map<String, Object> body) {
+        teacherScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "直播推流/连麦/实时答题服务尚未接入，未保存任何直播状态");
     }
 
     private List<Map<String, Object>> readBasket(AuthPrincipal principal) {

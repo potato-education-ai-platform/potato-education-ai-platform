@@ -180,6 +180,59 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.count").value(1));
 
+        // 社区：已发布帖子真实读取、点赞真实落库；发新话题经既有治理服务进入 PENDING_REVIEW。
+        jdbc.update("""
+                INSERT INTO mpe_content_item (school_id, author_account_id, content_type, title, body, status, published_at)
+                SELECT school_id, id, 'POST', '补测教研帖', '补测正文', 'PUBLISHED', NOW(6)
+                FROM mpe_account WHERE id = ?
+                """, teacher.accountId());
+        long postId = jdbc.queryForObject("SELECT id FROM mpe_content_item WHERE title = '补测教研帖'", Long.class);
+        mockMvc.perform(get("/v1/bff/teacher/community").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.posts[?(@.title == '补测教研帖')].likes").value(0));
+        mockMvc.perform(jsonPost("/v1/bff/teacher/community/interact", bearer, "teacher-like-1",
+                        Map.of("type", "like", "id", String.valueOf(postId), "on", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(true))
+                .andExpect(jsonPath("$.data.likes").value(1));
+        mockMvc.perform(get("/v1/bff/teacher/community").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.posts[?(@.title == '补测教研帖')].liked").value(true));
+        mockMvc.perform(jsonPost("/v1/bff/teacher/community/interact", bearer, "teacher-mark-1",
+                        Map.of("type", "mark", "id", String.valueOf(postId), "on", true)))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/teacher/community/topics", bearer, "teacher-topic-1",
+                        Map.of("title", "待审核话题", "category", "命题研讨", "body", "必须人工审核后发布")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pendingReview").value(true));
+        assertThat(jdbc.queryForObject("SELECT status FROM mpe_content_item WHERE title = '待审核话题'", String.class))
+                .isEqualTo("PENDING_REVIEW");
+
+        // 消息：只读空会话；班级广播真实写学生站内通知；私信/直播动作明确未接入。
+        mockMvc.perform(get("/v1/bff/teacher/messages").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessions").isEmpty())
+                .andExpect(jsonPath("$.data.classOptions[0]").value("七年级2班"));
+        mockMvc.perform(jsonPost("/v1/bff/teacher/messages/broadcast", bearer, "teacher-broadcast-1",
+                        Map.of("klass", "七年级2班", "content", "补测班级通知")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recipientCount").value(2));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mpe_notification WHERE type = 'TEACHER_BROADCAST' AND body = '补测班级通知'
+                """, Integer.class)).isEqualTo(2);
+        mockMvc.perform(jsonPost("/v1/bff/teacher/messages/send", bearer, "teacher-message-1",
+                        Map.of("sessionId", "s1", "text", "不会成功")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/teacher/live").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.online").value(0))
+                .andExpect(jsonPath("$.data.quiz.options").isArray());
+        mockMvc.perform(jsonPost("/v1/bff/teacher/live/quiz", bearer, "teacher-live-quiz-1",
+                        Map.of("title", "直播答题", "answer", "A")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/teacher/live/end", bearer, "teacher-live-end-1",
+                        Map.of("title", "结束直播")))
+                .andExpect(status().isNotImplemented());
+
         // 其他角色不能调用教师 BFF；家长 context 返回自己的已确认孩子。
         LoginSession student = login("STU12345", "123456", "STUDENT");
         mockMvc.perform(get("/v1/bff/teacher/home").header("Authorization", student.bearer()))
