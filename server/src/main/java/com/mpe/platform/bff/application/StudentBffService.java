@@ -622,6 +622,40 @@ public class StudentBffService {
         throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, message);
     }
 
+    public Map<String, Object> homework(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("unavailable", true);
+        result.put("message", "作业列表、文件提交与批改结果尚未接入 BFF；当前未展示或保存任何作业/提交，也不会伪造提交回执。");
+        result.put("todo", List.of());
+        result.put("submitted", List.of());
+        result.put("graded", List.of());
+        result.put("exam", List.of());
+        result.put("stats", List.of());
+        result.put("subjects", List.of(option("all", "全部科目")));
+        result.put("sorts", List.of());
+        result.put("submitFlow", null);
+        result.put("receipts", Map.of());
+        result.put("results", Map.of());
+        return result;
+    }
+
+    public Map<String, Object> practice(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> accuracy = new LinkedHashMap<>();
+        accuracy.put("value", 0);
+        accuracy.put("streak", 0);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("unavailable", true);
+        result.put("message", "练习题库与作答记录尚未接入 BFF；当前不能开始练习，也不会生成本地假答题结果。");
+        result.put("entries", List.of());
+        result.put("weak", List.of());
+        result.put("weekBars", List.of());
+        result.put("bank", List.of());
+        result.put("accuracy", accuracy);
+        return result;
+    }
+
     private String leaveStatus(String status) {
         return switch (status) {
             case "APPROVED" -> "已批准";

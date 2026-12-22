@@ -196,6 +196,28 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.metrics").isEmpty())
                 .andExpect(jsonPath("$.data.records").isEmpty())
                 .andExpect(jsonPath("$.data.term").value("暂无成长档案数据"));
+        mockMvc.perform(get("/v1/bff/student/homework").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unavailable").value(true))
+                .andExpect(jsonPath("$.data.todo").isEmpty())
+                .andExpect(jsonPath("$.data.submitted").isEmpty())
+                .andExpect(jsonPath("$.data.graded").isEmpty())
+                .andExpect(jsonPath("$.data.exam").isEmpty())
+                .andExpect(jsonPath("$.data.submitFlow").doesNotExist());
+        mockMvc.perform(jsonPost("/v1/bff/student/homework/submit", bearer, "student-homework-submit-1",
+                        Map.of("homeworkId", "1", "mode", "整页提交", "pages", java.util.List.of())))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/student/homework/withdraw", bearer, "student-homework-withdraw-1",
+                        Map.of("homeworkId", "1")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/student/practice").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unavailable").value(true))
+                .andExpect(jsonPath("$.data.entries").isEmpty())
+                .andExpect(jsonPath("$.data.weak").isEmpty())
+                .andExpect(jsonPath("$.data.weekBars").isEmpty())
+                .andExpect(jsonPath("$.data.bank").isEmpty())
+                .andExpect(jsonPath("$.data.accuracy.value").value(0));
 
         LoginSession teacher = login("TEA12345", "12345678", "TEACHER");
         mockMvc.perform(get("/v1/bff/student/profile").header("Authorization", teacher.bearer()))

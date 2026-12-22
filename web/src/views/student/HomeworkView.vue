@@ -15,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/homework')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/homework')
 
 const subject = ref('all')
 const sort = ref('default')
@@ -373,6 +373,10 @@ defineOptions({ name: 'student-homework-HomeworkView' })
     <AlertBar v-else-if="showError" tone="bad" title="作业列表加载失败">
       {{ error || '列表暂时没能加载出来，请稍后重新加载。' }}
       <template #ops><button class="btn btn-sm" type="button" @click="retryLoad">重新加载</button></template>
+    </AlertBar>
+
+    <AlertBar v-else-if="data && data.unavailable" tone="info" title="作业服务尚未接入">
+      {{ data.message || '当前不能查看或提交作业，不会展示假作业或假回执。' }}
     </AlertBar>
 
     <template v-else-if="data">

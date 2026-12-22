@@ -15,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 const route = useRoute()
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/homework')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/homework')
 
 type StepKey = 'upload' | 'scope' | 'receipt' | 'result'
 interface UploadedFile { id: string; name: string; size: number; type: string; kind: 'image' | 'pdf' }
@@ -213,7 +213,7 @@ async function submit() {
     files: picked.map(function (x) { return { name: x.f.name, size: x.f.size, type: x.f.type } })
   }
   try {
-    await apiPost<any>('/v1/student/homework/submit', payload, key)
+    await apiPost<any>('/v1/bff/student/homework/submit', payload, key)
     await reload()
     step.value = 'receipt'
     files.value = []
@@ -236,7 +236,7 @@ async function withdraw() {
   submitError.value = ''
   const key = newIdempotencyKey('student-homework-withdraw')
   try {
-    await apiPost<any>('/v1/student/homework/withdraw', { homeworkId: item.value.id }, key)
+    await apiPost<any>('/v1/bff/student/homework/withdraw', { homeworkId: item.value.id }, key)
     await reload()
     step.value = 'upload'
     files.value = []
@@ -273,6 +273,10 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       {{ error }}
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
     </AlertBar>
+
+    <div v-else-if="data && data.unavailable" class="card">
+      <EmptyState title="作业服务尚未接入" :desc="data.message || '当前不能选择作业或提交文件，不会生成假回执。'" />
+    </div>
 
     <div v-else-if="data && !item" class="card">
       <EmptyState

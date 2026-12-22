@@ -173,6 +173,27 @@ public class StudentBffController {
                         "学生社区收藏、小组加入与发帖尚未接入，未保存或发布任何内容")));
     }
 
+    @GetMapping("/homework")
+    public ApiResponse<Map<String, Object>> homework(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.homework(principal));
+    }
+
+    @PostMapping({"/homework/submit", "/homework/withdraw"})
+    public ApiResponse<Map<String, Object>> homeworkAction(@AuthenticationPrincipal AuthPrincipal principal,
+                                                           @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                           @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                           @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> request = body == null ? Map.of() : body;
+        return ApiResponse.ok(run(principal, "bff:student:homework:write", firstKey(idemKey, idempotencyKey), request,
+                () -> service.unsupportedStudentAction(principal, request,
+                        "学生作业提交与撤回尚未接入，未保存文件或提交回执")));
+    }
+
+    @GetMapping("/practice")
+    public ApiResponse<Map<String, Object>> practice(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.practice(principal));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String idemKey, Object request,
                                     Supplier<Map<String, Object>> action) {
