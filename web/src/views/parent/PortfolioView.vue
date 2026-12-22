@@ -23,7 +23,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 const childName = computed(function () { return session.child ? mergeChildProfile(session.child).name : '' })
 
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/portfolio', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/portfolio', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {

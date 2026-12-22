@@ -261,6 +261,101 @@ public class ParentBffService {
         return new ArrayList<>(unique.values());
     }
 
+    // ------------------------------------------------------------------ profile/portfolio
+    public Map<String, Object> profile(AuthPrincipal principal) {
+        ParentScope scope = parentScope(principal);
+        List<Map<String, Object>> accounts = jdbc.queryForList("""
+                SELECT a.display_name, DATE_FORMAT(a.created_at, '%Y-%m') AS joined
+                FROM mpe_account a WHERE a.id = :accountId
+                """, params().addValue("accountId", scope.accountId()));
+        if (accounts.isEmpty()) throw new BusinessException(ErrorCode.NOT_FOUND, "账号不存在");
+        Map<String, Object> row = accounts.get(0);
+        String name = String.valueOf(row.getOrDefault("display_name", "家长"));
+        List<Map<String, Object>> children = boundChildren(scope);
+        Map<String, Object> account = new LinkedHashMap<>();
+        account.put("name", name);
+        account.put("phone", "未绑定手机号");
+        account.put("relation", "家长");
+        account.put("joined", String.valueOf(row.getOrDefault("joined", "")));
+        account.put("avatar", name.isEmpty() ? "家" : name.substring(0, 1));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("account", account);
+        result.put("stats", List.of(
+                metric("已绑定孩子", String.valueOf(children.size()), "位", "users"),
+                metric("沟通记录", "未接入", null, "message"),
+                metric("缴费订单", "未接入", null, "receipt")));
+        result.put("children", children);
+        result.put("settings", notifySettings(scope.accountId()));
+        result.put("services", List.of());
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> notify(AuthPrincipal principal, Map<String, Object> body) {
+        ParentScope scope = parentScope(principal);
+        String key = body.get("key") == null ? "" : String.valueOf(body.get("key")).trim();
+        String column = switch (key) {
+            case "notice" -> "notify_notice";
+            case "report" -> "notify_report";
+            case "fee" -> "notify_fee";
+            case "marketing" -> "notify_marketing";
+            default -> throw new BusinessException(ErrorCode.VALIDATION, "未知的提醒设置项");
+        };
+        if (!(body.get("on") instanceof Boolean on)) throw new BusinessException(ErrorCode.VALIDATION, "on 需为布尔值");
+        jdbc.update("INSERT IGNORE INTO mpe_parent_pref (account_id) VALUES (:accountId)",
+                params().addValue("accountId", scope.accountId()));
+        jdbc.update("UPDATE mpe_parent_pref SET " + column + " = :on WHERE account_id = :accountId",
+                params().addValue("on", on ? 1 : 0).addValue("accountId", scope.accountId()));
+        auditService.record(null, principal.accountId(), "PARENT_NOTIFY_PREF_UPDATED", "ACCOUNT",
+                String.valueOf(scope.accountId()), Map.of("key", key, "on", on));
+        return Map.of("ok", true, "key", key, "on", on, "settings", notifySettings(scope.accountId()));
+    }
+
+    private List<Map<String, Object>> notifySettings(long accountId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT notify_notice, notify_report, notify_fee, notify_marketing
+                FROM mpe_parent_pref WHERE account_id = :accountId
+                """, params().addValue("accountId", accountId));
+        Map<String, Object> r = rows.isEmpty() ? Map.of() : rows.get(0);
+        List<Map<String, Object>> out = new ArrayList<>();
+        out.add(setting("notice", "作业与考勤提醒", r.get("notify_notice") == null || truthy(r.get("notify_notice"))));
+        out.add(setting("report", "每周学情周报", r.get("notify_report") == null || truthy(r.get("notify_report"))));
+        out.add(setting("fee", "缴费到期提醒", r.get("notify_fee") == null || truthy(r.get("notify_fee"))));
+        out.add(setting("marketing", "课程推荐消息", truthy(r.get("notify_marketing"))));
+        return out;
+    }
+
+    private Map<String, Object> setting(String key, String label, boolean on) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("key", key); s.put("label", label);
+        s.put("desc", "提醒偏好已保存；短信及实时推送渠道尚未接入。");
+        s.put("on", on);
+        return s;
+    }
+
+    private boolean truthy(Object value) {
+        if (value instanceof Boolean b) return b;
+        return value instanceof Number n && n.intValue() != 0;
+    }
+
+    public Map<String, Object> portfolio(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        Map<String, Object> overall = new LinkedHashMap<>();
+        overall.put("label", "整合评价（暂无成长档案数据）");
+        overall.put("stars", 0);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(idOf(child)));
+        result.put("childName", child.get("name"));
+        result.put("chips", List.of(option("all", "全部记录"), option("award", "荣誉获奖"),
+                option("work", "优秀作品"), option("word", "教师寄语"), option("practice", "实践活动")));
+        result.put("overall", overall);
+        result.put("evaluation", List.of());
+        result.put("records", List.of());
+        return result;
+    }
+
     private ParentScope parentScope(AuthPrincipal principal) {
         if (principal == null || !"PARENT".equalsIgnoreCase(principal.activeRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅家长可以使用家长端接口");

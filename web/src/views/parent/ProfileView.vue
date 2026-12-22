@@ -28,7 +28,7 @@ const router = useRouter()
 const session = useSession()
 const ui = useUi()
 
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/profile')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/profile')
 
 // 未确认孩子：与其他家长视图一致展示空态，引导去孩子管理
 const noChild = computed(function () { return !session.child })
@@ -52,7 +52,7 @@ async function flip(s: any) {
   toggles.value = { ...toggles.value, [key]: next }
   notifySaving.value = key
   try {
-    await apiPost('/v1/parent/notify', { key: key, on: next }, newIdempotencyKey())
+    await apiPost('/v1/bff/parent/notify', { key: key, on: next }, newIdempotencyKey())
     ui.toast('「' + s.label + '」已' + (next ? '开启' : '关闭'))
   } catch (e: any) {
     toggles.value = { ...toggles.value, [key]: !next }

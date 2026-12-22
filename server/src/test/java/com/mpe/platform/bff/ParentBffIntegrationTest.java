@@ -65,6 +65,45 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.radar").isEmpty())
                 .andExpect(jsonPath("$.data.exams").isEmpty())
                 .andExpect(jsonPath("$.data.adviceGenerated").value(false));
+        mockMvc.perform(get("/v1/bff/parent/portfolio").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.childName").value("马小薯"))
+                .andExpect(jsonPath("$.data.chips.length()").value(5))
+                .andExpect(jsonPath("$.data.overall.stars").value(0))
+                .andExpect(jsonPath("$.data.evaluation").isEmpty())
+                .andExpect(jsonPath("$.data.records").isEmpty());
+        mockMvc.perform(get("/v1/bff/parent/profile").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.account.name").value("马妈妈"))
+                .andExpect(jsonPath("$.data.account.relation").value("家长"))
+                .andExpect(jsonPath("$.data.account.phone").value("未绑定手机号"))
+                .andExpect(jsonPath("$.data.stats.length()").value(3))
+                .andExpect(jsonPath("$.data.stats[0].value").value("1"))
+                .andExpect(jsonPath("$.data.settings.length()").value(4))
+                .andExpect(jsonPath("$.data.settings[0].on").value(true))
+                .andExpect(jsonPath("$.data.settings[0].desc").value(org.hamcrest.Matchers.containsString("尚未接入")))
+                .andExpect(jsonPath("$.data.services").isEmpty());
+        mockMvc.perform(jsonPost("/v1/bff/parent/notify", bearer, "parent-notify-1",
+                        Map.of("key", "notice", "on", false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.on").value(false))
+                .andExpect(jsonPath("$.data.settings[0].on").value(false));
+        mockMvc.perform(jsonPost("/v1/bff/parent/notify", bearer, "parent-notify-2",
+                        Map.of("key", "marketing", "on", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.settings[3].on").value(true));
+        mockMvc.perform(jsonPost("/v1/bff/parent/notify", bearer, "parent-notify-bad-key",
+                        Map.of("key", "sms", "on", true)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(jsonPost("/v1/bff/parent/notify", bearer, "parent-notify-bad-value",
+                        Map.of("key", "notice", "on", "yes")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/bff/parent/profile").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.settings[0].on").value(false))
+                .andExpect(jsonPath("$.data.settings[3].on").value(true));
+        assertThat(jdbc.queryForObject("SELECT notify_marketing FROM mpe_parent_pref WHERE account_id = ?",
+                Integer.class, parent.accountId())).isEqualTo(1);
         mockMvc.perform(get("/v1/bff/parent/schedule").param("childId", String.valueOf(ownChild))
                         .header("Authorization", bearer))
                 .andExpect(status().isOk())

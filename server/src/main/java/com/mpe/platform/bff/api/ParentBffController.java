@@ -63,6 +63,26 @@ public class ParentBffController {
                 () -> service.submitLeave(principal, body)));
     }
 
+    @GetMapping("/profile")
+    public ApiResponse<Map<String, Object>> profile(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.profile(principal));
+    }
+
+    @PostMapping("/notify")
+    public ApiResponse<Map<String, Object>> notifyPref(@AuthenticationPrincipal AuthPrincipal principal,
+                                                       @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                       @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:notify", firstKey(idemKey, idempotencyKey), body,
+                () -> service.notify(principal, body)));
+    }
+
+    @GetMapping("/portfolio")
+    public ApiResponse<Map<String, Object>> portfolio(@AuthenticationPrincipal AuthPrincipal principal,
+                                                      @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.portfolio(principal, childId));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
                                     Supplier<Map<String, Object>> action) {
