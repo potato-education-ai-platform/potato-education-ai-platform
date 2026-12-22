@@ -21,7 +21,7 @@ const session = useSession()
 const ui = useUi()
 
 // 家庭教育内容与具体孩子无关，不带 childId 参数；但仍需家长账号下至少有一个已确认孩子才展示
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/education')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/education')
 
 const noChild = computed(function () { return !session.child })
 const showSkeleton = computed(function () { return !noChild.value && !error.value && loading.value && !data.value })

@@ -134,6 +134,17 @@ public class ParentBffController {
                 () -> service.unsupportedMessageAction(principal, body)));
     }
 
+    @GetMapping("/safety")
+    public ApiResponse<Map<String, Object>> safety(@AuthenticationPrincipal AuthPrincipal principal,
+                                                   @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.safety(principal, childId));
+    }
+
+    @GetMapping("/education")
+    public ApiResponse<Map<String, Object>> education(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.education(principal));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
                                     Supplier<Map<String, Object>> action) {

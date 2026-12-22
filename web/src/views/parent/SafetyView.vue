@@ -20,7 +20,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 const childName = computed(function () { return session.child ? session.child.name : '' })
 
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/safety', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/safety', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -55,14 +55,14 @@ async function save() {
   if (!currentChildId.value) return
   saving.value = true
   try {
-    await apiPost('/v1/parent/settings/save', {
+    await apiPost('/v1/bff/parent/settings/save', {
       childId: currentChildId.value,
       maxHours: form.maxHours,
       nightOff: form.nightOff,
       community: form.community,
       gameLimit: form.gameLimit
     }, newIdempotencyKey())
-    ui.toast('时段管控已更新，' + childName.value + '的设置已生效')
+    ui.toast('学习权限偏好已保存；设备/应用实际管控与使用遥测尚未接入，不会实际生效')
   } catch (e: any) {
     ui.toast(e.userMessage || '设置没能保存，请稍后再试一次。', 'bad')
     reload()

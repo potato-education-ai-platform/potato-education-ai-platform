@@ -437,6 +437,49 @@ public class ParentBffService {
         throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "家校消息发送与家长会回复尚未接入，未发送或保存任何内容");
     }
 
+    public Map<String, Object> safety(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        long studentId = idOf(child);
+        Map<String, Object> settings = childSettings(scope, studentId);
+        settings.put("studyWindow", "未接入");
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("total", "未接入");
+        usage.put("rows", List.of());
+        usage.put("note", "设备使用记录与异常与遥测尚未接入，当前只展示已保存的家长权限偏好。");
+        Map<String, Object> alertsTag = new LinkedHashMap<>();
+        alertsTag.put("text", "未接入");
+        alertsTag.put("tone", "outline");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(studentId));
+        result.put("childName", child.get("name"));
+        result.put("stats", List.of(
+                metric("使用记录", "未接入", null, "clock"),
+                metric("异常提醒", "未接入", null, "shield"),
+                metric("时长偏好", String.valueOf(settings.get("maxHours")), "小时", "timer"),
+                metric("管控状态", "未接入", null, "lock")));
+        result.put("usage", usage);
+        result.put("settings", settings);
+        result.put("slider", Map.of("min", 1, "max", 4, "step", 0.5));
+        result.put("alertsTag", alertsTag);
+        result.put("alerts", List.of());
+        return result;
+    }
+
+    public Map<String, Object> education(AuthPrincipal principal) {
+        ParentScope scope = parentScope(principal);
+        List<Map<String, Object>> children = boundChildren(scope);
+        if (children.isEmpty()) return Map.of("empty", true);
+        // 没有运营内容源：返回明确空负载，不复制演示文章到服务端；前端若展示内置离线专栏属于客户端静态内容。
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("empty", true);
+        result.put("reason", "education-content-not-connected");
+        result.put("articles", List.of());
+        result.put("chips", List.of());
+        return result;
+    }
+
     private ParentScope parentScope(AuthPrincipal principal) {
         if (principal == null || !"PARENT".equalsIgnoreCase(principal.activeRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅家长可以使用家长端接口");

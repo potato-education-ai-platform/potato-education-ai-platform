@@ -135,6 +135,24 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(jsonPost("/v1/bff/parent/children/bind", bearer, "parent-child-bind-1",
                         Map.of("studentNo", "20260703", "code", "123456")))
                 .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/parent/safety").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.childName").value("马小薯"))
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.usage.total").value("未接入"))
+                .andExpect(jsonPath("$.data.usage.rows").isEmpty())
+                .andExpect(jsonPath("$.data.alerts").isEmpty())
+                .andExpect(jsonPath("$.data.settings.studyWindow").value("未接入"))
+                .andExpect(jsonPath("$.data.settings.maxHours").value(3.0));
+        mockMvc.perform(get("/v1/bff/parent/safety").param("childId", String.valueOf(otherChild))
+                        .header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.empty").value(true));
+        mockMvc.perform(get("/v1/bff/parent/education").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.empty").value(true))
+                .andExpect(jsonPath("$.data.reason").value("education-content-not-connected"))
+                .andExpect(jsonPath("$.data.articles").isEmpty());
         mockMvc.perform(get("/v1/bff/parent/messages").param("childId", String.valueOf(ownChild))
                         .header("Authorization", bearer))
                 .andExpect(status().isOk())
