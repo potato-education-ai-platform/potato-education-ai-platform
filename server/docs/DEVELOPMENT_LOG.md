@@ -444,3 +444,11 @@
 - `POST leave`：仅本人绑定孩子，type 三选一、date 今天起365天内、reason1–200、同学生同日 PENDING 409、真实写 PENDING+审计，返回待审批；与学生在同一表，学生端也可见。
 - 测试 `ParentBffIntegrationTest`：绑定孩子真实字段、他人/未知/空childId empty、报告白名单/空数据、空课表、越权请假403/过去日期400/合法写库/重复409/回读、教师调用403、绑定撤销后 empty；targeted通过，typecheck通过。
 - 独立审查 `bff-parent-core-review`（6440384）：**P0=0、P1=2、P2=3**。P1-1 report 把累计数字显示为周/月；P1-2 PENDING 同学生同日 COUNT+INSERT 可并发绕过。修复：report 只提供累计口径（ranges 仅累计，前端下拉只剩“累计（当前仅支持）”，标签明确“累计已完成课时/累计已选课程”，考试“未接入”不再显示0条）；新增 V18 生成列唯一约束 `(pending_student_id,pending_leave_date)` 仅 PENDING 生效，学生/家长服务捕获 DuplicateKeyException 为409，测试额外断言绕过预检查的重复 raw insert 被数据库拒绝。P2：请假统计改全量 COUNT 不受LIMIT100；停用学生账号不再作为可读/可请假绑定；homeworkFeed 等仍诚实空。最终全量 `mvn test` **34/34通过**，前端 typecheck 通过；未再做二次子智能体复核。
+
+## 19. 2026-12-22 晚：家长资料/通知偏好/作品集
+
+- `984036c`，V19 `mpe_parent_pref`。ParentBffService/Controller 新增 `/v1/bff/parent/profile`、`POST /notify`、`GET /portfolio?childId=`；ProfileView/PortfolioView 切 BFF。
+- profile：parentScope 本人账户真实 display_name/created_at 月份/头像字，绑定 ACTIVE 孩子数真实；phone 明确“未绑定手机号”（库无手机号字段）；沟通记录/缴费订单“未接入”；settings 从 `mpe_parent_pref` 读取或默认（notice/report/fee=true，marketing=false），desc 说明短信/实时推送尚未接入；services 空。ProfileView 本地昵称/手机号编辑仍本机存储，本次不宣称服务端持久化。
+- notify：白名单 key notice/report/fee/marketing 对应固定列名，on 必须 Boolean，未知键/非布尔400；INSERT IGNORE 默认行后参数化 UPDATE，审计 `PARENT_NOTIFY_PREF_UPDATED`（schoolId=null 账户级，actor 本人，resource ACCOUNT）；返回最新 settings。只保存开关，不发送短信/推送。
+- portfolio：仅绑定 ACTIVE 孩子，其他/缺失 empty；chips 5 静态分类；overall 0 星标签“整合评价（暂无成长档案数据）”、evaluation/records 空，不复制演示星级/奖项。
+- 测试 ParentBffIntegrationTest 扩展 profile 账户/孩子数/设置、notify 两项写入回读/非法 key/非布尔、portfolio 空内容；targeted通过，typecheck通过。重点审查（bff-parent-profile-review）和全量测试待收尾。

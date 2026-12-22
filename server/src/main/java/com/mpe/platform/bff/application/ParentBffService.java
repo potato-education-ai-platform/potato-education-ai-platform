@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -265,7 +266,7 @@ public class ParentBffService {
     public Map<String, Object> profile(AuthPrincipal principal) {
         ParentScope scope = parentScope(principal);
         List<Map<String, Object>> accounts = jdbc.queryForList("""
-                SELECT a.display_name, DATE_FORMAT(a.created_at, '%Y-%m') AS joined
+                SELECT a.display_name, a.created_at
                 FROM mpe_account a WHERE a.id = :accountId
                 """, params().addValue("accountId", scope.accountId()));
         if (accounts.isEmpty()) throw new BusinessException(ErrorCode.NOT_FOUND, "账号不存在");
@@ -276,7 +277,10 @@ public class ParentBffService {
         account.put("name", name);
         account.put("phone", "未绑定手机号");
         account.put("relation", "家长");
-        account.put("joined", String.valueOf(row.getOrDefault("joined", "")));
+        Object createdAt = row.get("created_at");
+        String joined = createdAt instanceof Timestamp ts
+                ? DateTimeFormatter.ofPattern("yyyy-MM").format(ts.toInstant().atZone(ZONE)) : "";
+        account.put("joined", joined);
         account.put("avatar", name.isEmpty() ? "家" : name.substring(0, 1));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("account", account);

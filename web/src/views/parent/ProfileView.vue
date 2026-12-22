@@ -456,6 +456,7 @@ defineOptions({ name: 'parent-profile-ProfileView' })
 
     <!-- 编辑资料：显示名称 + 手机号 -->
     <Modal :open="editOpen" title="编辑资料" size="sm" @close="closeEdit">
+      <p class="hint" style="margin-bottom: 12px">这里的显示名称和手机号仅保存在本机浏览器，不会同步服务器账号或更换设备，也不代表已绑定手机号。</p>
       <div class="field">
         <label for="pp-edit-name">显示名称</label>
         <div class="field-stack">

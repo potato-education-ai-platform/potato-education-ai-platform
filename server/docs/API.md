@@ -169,6 +169,16 @@ V17 `mpe_student_leave(id, student_id, school_id, leave_type, leave_date, reason
 
 已切 BFF：Parent HomeView/ReportView/ScheduleView。未切/未实现：ChildView（孩子中心、settings/save、绑定码、邀请家人）、成长档案 Portfolio、Message、Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education、Profile（通知设置）。这些领域外部能力未接入，不伪造。V18 新增 PENDING 请假唯一约束（复用 V17 mpe_student_leave）。
 
+### 3D.1 家长资料/通知偏好/作品集（V19）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/parent/profile` | 本人账号 display_name/加入月份（真实）、头像字、relation 固定“家长”、phone 明确“未绑定手机号”（库无手机号字段）；stats：已绑定孩子真实数、沟通记录/缴费订单标“未接入”；children 仅绑定 ACTIVE 孩子；settings 4 项通知偏好从 `mpe_parent_pref` 读或默认；services 空。ProfileView 里的本地昵称/手机号编辑仍是本机存储，未接服务端持久化 |
+| POST | `/v1/bff/parent/notify` | `{key∈notice\|report\|fee\|marketing,on:boolean}`；未知 key/非布尔→400；INSERT IGNORE 默认行后按白名单动态列 UPDATE，审计 `PARENT_NOTIFY_PREF_UPDATED`（schoolId=null，actor=本人账户），返回 `{ok,key,on,settings}`。只保存提醒偏好；短信/站内推送渠道尚未接入，settings.desc 明确，绝不宣称已发送 |
+| GET | `/v1/bff/parent/portfolio?childId=` | 必须当前家长有效绑定孩子，否则 `{empty:true}`；无成长档案数据源，chips 仅静态分类、overall `stars:0,label:'整合评价（暂无成长档案数据）'`、evaluation/records 空；不伪造星级/奖项，不泄露他人孩子 |
+
+V19 `mpe_parent_pref(account_id PK, notify_notice/notify_report/notify_fee tinyint default 1, notify_marketing tinyint default 0, updated_at)`。新切 BFF：Parent ProfileView、PortfolioView。其余家长页面仍未切。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
