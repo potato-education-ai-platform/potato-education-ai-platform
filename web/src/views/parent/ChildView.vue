@@ -42,7 +42,7 @@ applyChildProfileOverrides(session.children)
 
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/children', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/children', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -85,14 +85,14 @@ async function save() {
   if (!session.child || !currentChildId.value) return
   saving.value = true
   try {
-    await apiPost('/v1/parent/settings/save', {
+    await apiPost('/v1/bff/parent/settings/save', {
       childId: currentChildId.value,
       maxHours: form.maxHours,
       nightOff: form.nightOff,
       community: form.community,
       gameLimit: form.gameLimit
     }, newIdempotencyKey())
-    ui.toast('设置已保存，' + childName.value + '的学习权限已更新')
+    ui.toast('学习权限偏好已保存；设备管控尚未接入，不会实际限制孩子设备')
   } catch (e: any) {
     ui.toast(e.userMessage || '设置没能保存，请稍后再试一次。', 'bad')
     reload()
@@ -495,7 +495,7 @@ async function requestCode() {
   bindFormError.value = ''
   codeSending.value = true
   try {
-    const res = await apiPost<any>('/v1/parent/children/code', { studentNo: no }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/parent/children/code', { studentNo: no }, newIdempotencyKey())
     const d = res.data || {}
     const code = typeof d.code === 'string' ? d.code : ''
     if (!/^\d{6}$/.test(code)) throw new Error('missing-code')
@@ -530,7 +530,7 @@ async function submitBind() {
   if (Object.keys(e).length > 0) return
   binding.value = true
   try {
-    const res = await apiPost<any>('/v1/parent/children/bind', {
+    const res = await apiPost<any>('/v1/bff/parent/children/bind', {
       studentNo: no,
       code: code
     }, newIdempotencyKey())

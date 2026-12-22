@@ -83,6 +83,33 @@ public class ParentBffController {
         return ApiResponse.ok(service.portfolio(principal, childId));
     }
 
+    @PostMapping("/settings/save")
+    public ApiResponse<Map<String, Object>> saveSettings(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:settings:save", firstKey(idemKey, idempotencyKey), body,
+                () -> service.saveChildSettings(principal, body)));
+    }
+
+    @PostMapping("/children/code")
+    public ApiResponse<Map<String, Object>> childCode(@AuthenticationPrincipal AuthPrincipal principal,
+                                                       @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                       @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:children:code", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedChildAction(principal, body)));
+    }
+
+    @PostMapping("/children/bind")
+    public ApiResponse<Map<String, Object>> childBind(@AuthenticationPrincipal AuthPrincipal principal,
+                                                       @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                       @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:children:bind", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedChildAction(principal, body)));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
                                     Supplier<Map<String, Object>> action) {

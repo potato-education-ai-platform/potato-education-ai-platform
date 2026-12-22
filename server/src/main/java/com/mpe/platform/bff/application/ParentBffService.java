@@ -38,12 +38,7 @@ public class ParentBffService {
         List<Map<String, Object>> children = boundChildren(scope);
         Map<String, Object> selected = child(scope, rawChildId);
         if (selected == null) return Map.of("empty", true);
-        Map<String, Object> settings = new LinkedHashMap<>();
-        settings.put("maxHours", 2.5);
-        settings.put("nightOff", true);
-        settings.put("community", true);
-        settings.put("gameLimit", true);
-        settings.put("nightWindow", "22:00 – 07:00");
+        Map<String, Object> settings = childSettings(scope, idOf(selected));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("childId", String.valueOf(selected.get("id")));
         result.put("childName", selected.get("name"));
@@ -53,7 +48,7 @@ public class ParentBffService {
         result.put("slider", Map.of("min", 1, "max", 4, "step", 0.5));
         result.put("guardians", List.of());
         result.put("bindHint", "");
-        result.put("scopeNote", "学习时间与设备权限控制尚未接入，页面展示的是默认值，保存不会修改孩子设备或学习权限。");
+        result.put("scopeNote", "这里是学习权限偏好记录；设备/应用实际管控尚未接入，保存不会限制孩子的设备或应用。");
         return result;
     }
 
@@ -358,6 +353,65 @@ public class ParentBffService {
         result.put("evaluation", List.of());
         result.put("records", List.of());
         return result;
+    }
+
+    @Transactional
+    public Map<String, Object> saveChildSettings(AuthPrincipal principal, Map<String, Object> body) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, body.get("childId") == null ? "" : String.valueOf(body.get("childId")));
+        if (child == null) throw new BusinessException(ErrorCode.FORBIDDEN, "只能设置本人当前绑定孩子的偏好");
+        if (body.get("maxHours") == null || !(body.get("maxHours") instanceof Number hoursNumber)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "maxHours 需为数字");
+        }
+        double maxHours = hoursNumber.doubleValue();
+        if (!(maxHours >= 1 && maxHours <= 4) || Math.abs(maxHours * 2 - Math.round(maxHours * 2)) > 0.0001) {
+            throw new BusinessException(ErrorCode.VALIDATION, "学习时长需在1到4小时之间，步长0.5小时");
+        }
+        if (!(body.get("nightOff") instanceof Boolean nightOff) || !(body.get("community") instanceof Boolean community)
+                || !(body.get("gameLimit") instanceof Boolean gameLimit)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "nightOff/community/gameLimit 需为布尔值");
+        }
+        long studentId = idOf(child);
+        jdbc.update("""
+                INSERT INTO mpe_parent_child_setting (account_id, student_id, max_hours, night_off, community, game_limit)
+                VALUES (:accountId, :studentId, :maxHours, :nightOff, :community, :gameLimit)
+                ON DUPLICATE KEY UPDATE max_hours = VALUES(max_hours), night_off = VALUES(night_off),
+                    community = VALUES(community), game_limit = VALUES(game_limit)
+                """, params().addValue("accountId", scope.accountId()).addValue("studentId", studentId)
+                .addValue("maxHours", maxHours).addValue("nightOff", nightOff ? 1 : 0)
+                .addValue("community", community ? 1 : 0).addValue("gameLimit", gameLimit ? 1 : 0));
+        long schoolId = jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
+                params().addValue("studentId", studentId), Long.class);
+        auditService.record(schoolId, principal.accountId(), "PARENT_CHILD_SETTING_SAVED", "STUDENT",
+                String.valueOf(studentId), Map.of("maxHours", maxHours, "nightOff", nightOff,
+                        "community", community, "gameLimit", gameLimit));
+        return Map.of("ok", true, "settings", childSettings(scope, studentId));
+    }
+
+    private Map<String, Object> childSettings(ParentScope scope, long studentId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT max_hours, night_off, community, game_limit, night_window
+                FROM mpe_parent_child_setting WHERE account_id = :accountId AND student_id = :studentId
+                """, params().addValue("accountId", scope.accountId()).addValue("studentId", studentId));
+        Map<String, Object> settings = new LinkedHashMap<>();
+        if (rows.isEmpty()) {
+            settings.put("maxHours", 2.5); settings.put("nightOff", true);
+            settings.put("community", true); settings.put("gameLimit", true);
+            settings.put("nightWindow", "22:00 – 07:00");
+        } else {
+            Map<String, Object> r = rows.get(0);
+            settings.put("maxHours", ((Number) r.get("max_hours")).doubleValue());
+            settings.put("nightOff", truthy(r.get("night_off")));
+            settings.put("community", truthy(r.get("community")));
+            settings.put("gameLimit", truthy(r.get("game_limit")));
+            settings.put("nightWindow", String.valueOf(r.get("night_window")));
+        }
+        return settings;
+    }
+
+    public Map<String, Object> unsupportedChildAction(AuthPrincipal principal, Map<String, Object> body) {
+        parentScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "孩子绑定码、学校确认与关系管理流程尚未接入，连接受理也未保存");
     }
 
     private ParentScope parentScope(AuthPrincipal principal) {

@@ -104,6 +104,37 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.settings[3].on").value(true));
         assertThat(jdbc.queryForObject("SELECT notify_marketing FROM mpe_parent_pref WHERE account_id = ?",
                 Integer.class, parent.accountId())).isEqualTo(1);
+        mockMvc.perform(jsonPost("/v1/bff/parent/settings/save", bearer, "parent-child-settings-1",
+                        Map.of("childId", String.valueOf(ownChild), "maxHours", 3, "nightOff", false,
+                                "community", false, "gameLimit", false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.settings.maxHours").value(3.0))
+                .andExpect(jsonPath("$.data.settings.nightOff").value(false))
+                .andExpect(jsonPath("$.data.settings.community").value(false))
+                .andExpect(jsonPath("$.data.settings.gameLimit").value(false));
+        mockMvc.perform(get("/v1/bff/parent/children").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.settings.maxHours").value(3.0))
+                .andExpect(jsonPath("$.data.settings.nightOff").value(false))
+                .andExpect(jsonPath("$.data.scopeNote").value(org.hamcrest.Matchers.containsString("不会限制")));
+        mockMvc.perform(jsonPost("/v1/bff/parent/settings/save", bearer, "parent-child-settings-bad-hours",
+                        Map.of("childId", String.valueOf(ownChild), "maxHours", 5, "nightOff", true,
+                                "community", true, "gameLimit", true)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(jsonPost("/v1/bff/parent/settings/save", bearer, "parent-child-settings-bad-bool",
+                        Map.of("childId", String.valueOf(ownChild), "maxHours", 2, "nightOff", "yes",
+                                "community", true, "gameLimit", true)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(jsonPost("/v1/bff/parent/settings/save", bearer, "parent-child-settings-other",
+                        Map.of("childId", String.valueOf(otherChild), "maxHours", 2, "nightOff", true,
+                                "community", true, "gameLimit", true)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(jsonPost("/v1/bff/parent/children/code", bearer, "parent-child-code-1",
+                        Map.of("studentNo", "20260703")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/parent/children/bind", bearer, "parent-child-bind-1",
+                        Map.of("studentNo", "20260703", "code", "123456")))
+                .andExpect(status().isNotImplemented());
         mockMvc.perform(get("/v1/bff/parent/schedule").param("childId", String.valueOf(ownChild))
                         .header("Authorization", bearer))
                 .andExpect(status().isOk())
