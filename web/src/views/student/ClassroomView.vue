@@ -126,6 +126,8 @@ async function persistNote(isAuto: boolean) {
   const key = newIdempotencyKey('student-classroom-note')
   try {
     const res = await apiPost<any>('/v1/bff/student/classroom/notes', {
+      courseId: d.courseId,
+      lessonId: d.lessonId,
       courseTitle: d.courseTitle,
       lessonNo: d.lessonNo,
       text: text

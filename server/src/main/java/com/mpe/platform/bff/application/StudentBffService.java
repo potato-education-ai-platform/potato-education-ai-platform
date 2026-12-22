@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -95,13 +96,13 @@ public class StudentBffService {
     @Transactional
     public Map<String, Object> updateProfile(AuthPrincipal principal, Map<String, Object> body) {
         StudentScope scope = studentScope(principal);
-        boolean changed = false;
+        List<String> changedFields = new ArrayList<>();
         if (body.containsKey("name")) {
             String name = body.get("name") == null ? "" : String.valueOf(body.get("name")).trim();
             if (name.isEmpty() || name.length() > 20) throw new BusinessException(ErrorCode.VALIDATION, "姓名需为1到20个字");
             jdbc.update("UPDATE mpe_account SET display_name = :name WHERE id = :accountId",
                     params().addValue("name", name).addValue("accountId", principal.accountId()));
-            changed = true;
+            changedFields.add("name");
         }
         if (body.containsKey("klass") && body.get("klass") != null && !String.valueOf(body.get("klass")).isBlank()) {
             String currentClass = currentClassName(scope);
@@ -114,30 +115,36 @@ public class StudentBffService {
             throw new BusinessException(ErrorCode.BUSINESS_RULE, "手机号修改尚未接入短信/学校身份验证，未保存任何号码");
         }
         Map<String, Object> prefs = loadPrefs(principal.accountId());
-        if (body.containsKey("eyeCare")) prefs.put("eyeCare", requiredBoolean(body.get("eyeCare"), "eyeCare"));
-        if (body.containsKey("notify")) prefs.put("notify", requiredBoolean(body.get("notify"), "notify"));
+        if (body.containsKey("eyeCare")) {
+            prefs.put("eyeCare", requiredBoolean(body.get("eyeCare"), "eyeCare"));
+            changedFields.add("eyeCare");
+        }
+        if (body.containsKey("notify")) {
+            prefs.put("notify", requiredBoolean(body.get("notify"), "notify"));
+            changedFields.add("notify");
+        }
         if (body.containsKey("remindTime")) {
             String time = String.valueOf(body.get("remindTime") == null ? "" : body.get("remindTime")).trim();
             if (!time.matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new BusinessException(ErrorCode.VALIDATION, "提醒时间格式应为 HH:mm");
             prefs.put("remindTime", time);
+            changedFields.add("remindTime");
         }
         if (body.containsKey("difficulty")) {
             String difficulty = String.valueOf(body.get("difficulty") == null ? "" : body.get("difficulty")).trim();
             if (difficulty.isEmpty() || difficulty.length() > 16) throw new BusinessException(ErrorCode.VALIDATION, "难度设置不正确");
             prefs.put("difficulty", difficulty);
+            changedFields.add("difficulty");
         }
         if (body.containsKey("goalMinutes")) {
             int minutes = toInt(body.get("goalMinutes"), -1);
             if (minutes < 10 || minutes > 120) throw new BusinessException(ErrorCode.VALIDATION, "每日学习目标需在10到120分钟之间");
             prefs.put("goalMinutes", minutes);
-            changed = true;
+            changedFields.add("goalMinutes");
         }
-        if (body.containsKey("eyeCare") || body.containsKey("notify") || body.containsKey("remindTime")
-                || body.containsKey("difficulty")) changed = true;
         upsertPrefs(principal.accountId(), prefs);
-        if (changed) {
+        if (!changedFields.isEmpty()) {
             auditService.record(scope.schoolId(), principal.accountId(), "STUDENT_PROFILE_UPDATED", "STUDENT",
-                    String.valueOf(scope.studentId()), Map.of("fields", String.join(",", body.keySet())));
+                    String.valueOf(scope.studentId()), Map.of("fields", String.join(",", changedFields)));
         }
         return Map.of("ok", true, "profile", profile(principal));
     }
@@ -147,7 +154,7 @@ public class StudentBffService {
         StudentScope scope = studentScope(principal);
         int count = jdbc.update("""
                 UPDATE mpe_guardian_student_binding SET status = 'REVOKED', revoked_at = :now
-                WHERE student_id = :studentId AND status = 'ACTIVE' AND revoked_at IS NULL
+                WHERE student_id = :studentId AND status = 'ACTIVE' AND (revoked_at IS NULL OR revoked_at > :now)
                 """, params().addValue("now", Timestamp.from(now())).addValue("studentId", scope.studentId()));
         auditService.record(scope.schoolId(), principal.accountId(), "STUDENT_GUARDIAN_UNBOUND", "STUDENT",
                 String.valueOf(scope.studentId()), Map.of("revokedBindings", count));
@@ -179,7 +186,7 @@ public class StudentBffService {
         if (!courses.isEmpty()) {
             completedLessons = count("""
                     SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
-                    WHERE e.student_id = :studentId AND lp.status = 'COMPLETED' AND e.status = 'ACTIVE'
+                    WHERE e.student_id = :studentId AND lp.status = 'COMPLETED'
                     """, params().addValue("studentId", scope.studentId()));
         }
         List<Map<String, Object>> metrics = List.of(
@@ -252,10 +259,12 @@ public class StudentBffService {
             detail.lessonProgress().forEach(p -> progress.put(p.lessonId(), p.status()));
         }
         List<Map<String, Object>> lessonItems = new ArrayList<>();
-        boolean firstIncomplete = true;
+        boolean enrolled = Boolean.TRUE.equals(detail.enrolled());
+        boolean firstIncomplete = enrolled;
         for (var lesson : detail.lessons()) {
             String state;
-            if ("COMPLETED".equals(progress.get(lesson.id()))) state = "done";
+            if (!enrolled) state = "locked";
+            else if ("COMPLETED".equals(progress.get(lesson.id()))) state = "done";
             else if (firstIncomplete) { state = "playing"; firstIncomplete = false; }
             else state = "locked";
             Map<String, Object> item = new LinkedHashMap<>();
@@ -279,7 +288,7 @@ public class StudentBffService {
         int progressPercent = detail.progressPercent() == null ? 0 : detail.progressPercent();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", String.valueOf(course.id()));
-        result.put("status", Boolean.TRUE.equals(detail.enrolled()) ? "已选课" : "可查看");
+        result.put("status", enrolled ? "已选课" : "未选课");
         result.put("category", subjectLabel(course.subjectCode()));
         result.put("grade", course.gradeCode());
         result.put("title", course.title());
@@ -340,7 +349,7 @@ public class StudentBffService {
                 FROM mpe_course_enrollment e JOIN mpe_course c ON c.id = e.course_id
                 JOIN mpe_lesson l ON l.course_id = c.id
                 WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND c.status = 'PUBLISHED'
-                ORDER BY e.enrolled_at DESC, l.lesson_no LIMIT 1
+                ORDER BY e.enrolled_at DESC, e.id DESC, l.lesson_no LIMIT 1
                 """, params().addValue("studentId", scope.studentId()));
         Map<String, Object> result = classroomShell();
         if (lessons.isEmpty()) return result;
@@ -356,6 +365,8 @@ public class StudentBffService {
             noteUpdated = toInstant(notes.get(0).get("updated_at"));
         }
         result.put("courseTitle", String.valueOf(lesson.get("course_title")));
+        result.put("courseId", String.valueOf(lesson.get("course_id")));
+        result.put("lessonId", String.valueOf(lessonId));
         result.put("lessonNo", num(lesson.get("lesson_no")));
         result.put("lessonTitle", String.valueOf(lesson.get("title")));
         result.put("duration", durationText(num(lesson.get("duration_seconds"))));
@@ -377,16 +388,29 @@ public class StudentBffService {
         int lessonNo = toInt(body.get("lessonNo"), -1);
         String text = body.get("text") == null ? "" : String.valueOf(body.get("text"));
         if (text.length() > 20000) throw new BusinessException(ErrorCode.VALIDATION, "笔记不能超过20000字");
-        List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT l.id FROM mpe_lesson l JOIN mpe_course c ON c.id = l.course_id
-                JOIN mpe_course_enrollment e ON e.course_id = c.id
-                WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND c.status = 'PUBLISHED'
-                  AND c.title = :title AND l.lesson_no = :lessonNo
-                """, params().addValue("studentId", scope.studentId()).addValue("title", courseTitle)
-                .addValue("lessonNo", lessonNo));
+        String rawLessonId = body.get("lessonId") == null ? "" : String.valueOf(body.get("lessonId"));
+        List<Map<String, Object>> rows;
+        if (!rawLessonId.isBlank() && !"null".equals(rawLessonId)) {
+            long lessonId;
+            try { lessonId = Long.parseLong(rawLessonId); }
+            catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "课时编号不正确"); }
+            rows = jdbc.queryForList("""
+                    SELECT l.id FROM mpe_lesson l JOIN mpe_course c ON c.id = l.course_id
+                    JOIN mpe_course_enrollment e ON e.course_id = c.id
+                    WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND c.status = 'PUBLISHED' AND l.id = :lessonId
+                    """, params().addValue("studentId", scope.studentId()).addValue("lessonId", lessonId));
+        } else {
+            rows = jdbc.queryForList("""
+                    SELECT l.id FROM mpe_lesson l JOIN mpe_course c ON c.id = l.course_id
+                    JOIN mpe_course_enrollment e ON e.course_id = c.id
+                    WHERE e.student_id = :studentId AND e.status = 'ACTIVE' AND c.status = 'PUBLISHED'
+                      AND c.title = :title AND l.lesson_no = :lessonNo
+                    """, params().addValue("studentId", scope.studentId()).addValue("title", courseTitle)
+                    .addValue("lessonNo", lessonNo));
+        }
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.NOT_FOUND, "该课程/课时不在本人已选课程中");
         long lessonId = num(rows.get(0).get("id"));
-        Instant now = now();
+        Instant now = now().truncatedTo(ChronoUnit.MICROS);
         jdbc.update("""
                 INSERT INTO mpe_student_lesson_note (student_id, lesson_id, note, updated_at)
                 VALUES (:studentId, :lessonId, :note, :now)
