@@ -473,3 +473,9 @@
 - `dc2cad5`：ParentBffService/Controller 新增 `GET /v1/bff/parent/safety?childId=`（绑定ACTIVE孩子，否则empty；settings=已保存权限偏好+studyWindow未接入；stats中真实maxHours偏好+使用/警报/管控未接入；usage total未接入/rows[]/note，alertsTag未接入/alerts[]，slider；不伪造遥测）；`GET /education`（parentScope且至少一个绑定孩子，否则empty；无运营内容源返回empty:true/reason/articles[]/chips[]）。SafetyView/EducationView 切 BFF；SafetyView 复用 settings/save 并改成功toast为偏好不实际生效。
 - 独立审查 `bff-parent-safety-review`（dc2cad5）：**P0=0、P1=2、P2=1**。P1：EducationView 空响应仍展示带虚构作者/阅读量的内置演示文章；SafetyView 仍宣称自动锁定/权限生效。`e3949fe` 修复：EducationView `contentEmpty` 分支显示“家庭教育内容尚未接入”空态，不渲染演示专栏；SafetyView 常驻 AlertBar“仅登记偏好/不控制设备”，时长/夜间/社区/游戏文案改未接入偏好、不再声称实际生效；alertsTag 改为 text/tone 正确渲染。
 - 测试 ParentBffIntegrationTest 增 safety own child stats4/usage未接入/alerts空/studyWindow未接入/maxHours3、other child empty、education empty reason/articles空；targeted通过；最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 23. 2026-12-22 晚：家长健康与费用边界（全部家长页面完成切换）
+
+- `dc3907c`：ParentBffService/Controller 新增 `GET /v1/bff/parent/health?childId=`（绑定 ACTIVE 孩子，否则empty；stats 4项全未接入；fitness/screen/mood 明确未接入空结构，不提供医疗/心理诊断；counselTimes/bookings空；actionLabel“心理老师预约（未接入）”）、`POST /health/counsel` 501不保存。`GET /fees?childId=&paid=`（绑定 ACTIVE child，否则empty；stats[]/chips5/pending null/orders,invoices,services,payMethods[]/noPaymentBackend true）、`POST /fees/pay` 501不发起支付不改订单。
+- HealthView/FeesView 路径切 BFF；FeesView 顶部常驻 AlertBar“账单、支付与退款服务尚未接入；当前不显示真实账单，也不会发起任何支付”；HealthView 预约按钮文案标未接入，空 counselTimes 不能选择时间提交。家长全部页面已切 `/v1/bff/parent`。
+- 测试 ParentBffIntegrationTest 增 health own stats4/fitness未接入/空bars/screen0/mood tips空/actionLabel未接入/counselTimes/bookings空、other child empty、counsel501；fees own stats空/chips5/orders/invoices/services/payMethods空/noPaymentBackend、other empty、pay501；targeted通过，typecheck通过。独立审查（bff-parent-health-fees-review）与全量测试待收尾。

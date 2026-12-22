@@ -114,6 +114,14 @@ const doneServiceCount = computed(function () {
   return Object.keys(records).filter(function (k) { return records[k] && records[k].status === 'done' }).length
 })
 const stats = computed<StatItem[]>(function () {
+  if (data.value && data.value.noPaymentBackend) {
+    return [
+      { label: '待缴费账单', value: '未接入', icon: 'receipt' },
+      { label: '已缴费金额', value: '未接入', icon: 'wallet' },
+      { label: '可开具发票', value: '未接入', icon: 'file-text' },
+      { label: '已办理服务', value: '未接入', icon: 'check-circle' }
+    ] as StatItem[]
+  }
   const first = unpaidOrders.value[0]
   return [
     { label: '待缴费账单', value: String(unpaidOrders.value.length), unit: '笔 · ' + (first ? first.amount : '¥0.00'), icon: 'receipt' },
@@ -126,6 +134,9 @@ const stats = computed<StatItem[]>(function () {
 const chip = ref('all')
 const chipOptions = computed(function () {
   const list = data.value ? data.value.chips : []
+  if (data.value && data.value.noPaymentBackend) {
+    return list.map(function (c: any) { return { key: c.key, label: c.label } })
+  }
   const listOrders = orders.value
   return list.map(function (c: any) {
     let count: number | undefined
@@ -456,8 +467,13 @@ defineOptions({ name: 'parent-fees-FeesView' })
 
       <Chips v-model="chip" :options="chipOptions" style="margin-top: 16px" />
 
+      <!-- 账单后端未接入：不得显示“已结清/欠费0笔”等真实账单结论 -->
+      <AlertBar v-if="data.noPaymentBackend" tone="info" title="暂无真实账单数据" style="margin-top: 16px">
+        账单、支付与退款服务尚未接入，未核对任何真实费用，也不代表已结清或欠费。
+      </AlertBar>
+
       <!-- 默认态：待缴账单卡 -->
-      <div v-if="data.pending" class="card card-tint" style="margin-top: 16px">
+      <div v-else-if="data.pending" class="card card-tint" style="margin-top: 16px">
         <div class="card-body row row-between pending-body" style="gap: 16px">
           <div class="row pending-info" style="gap: 16px">
             <span class="stat-ico"><Icon name="receipt" :size="20" /></span>
@@ -477,7 +493,7 @@ defineOptions({ name: 'parent-fees-FeesView' })
         </div>
       </div>
 
-      <!-- 已缴清态：成功提示条 -->
+      <!-- 已缴清态：成功提示条（仅真实有账单后端时使用） -->
       <AlertBar v-else tone="ok" title="所有账单均已结清" style="margin-top: 16px">
         当前无待缴费账单，历史订单与电子发票可在下方订单记录中查看。
       </AlertBar>

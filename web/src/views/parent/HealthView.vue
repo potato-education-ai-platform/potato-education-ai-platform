@@ -161,6 +161,7 @@ defineOptions({ name: 'parent-health-HealthView' })
 
     <template v-else>
       <!-- 今日健康速览：四张卡片各有颜色语义，但不制造分数焦虑 -->
+      <AlertBar tone="warn" style="margin-bottom: 12px">健康档案、体检、屏幕与情绪评估尚未接入；当前不提供医疗或心理诊断建议，页面中的“未接入”不代表健康正常。</AlertBar>
       <section class="stats pf-stats" aria-label="今日健康速览">
         <StatCard v-for="(s, i) in data.stats" :key="s.label" :item="s" class="num" :class="'pf-stat-' + i" />
       </section>
@@ -177,7 +178,7 @@ defineOptions({ name: 'parent-health-HealthView' })
             <div class="pf-chart-well">
               <div class="pf-well-head">
                 <span class="pf-well-title">各项目达标率</span>
-                <span class="tag tag-ok num"><Icon name="check" :size="12" />{{ data.fitness.passLine }}</span>
+                <span class="tag" :class="data.fitness.tag === '未接入' ? 'tag-outline' : 'tag-ok num'"><Icon v-if="data.fitness.tag !== '未接入'" name="check" :size="12" />{{ data.fitness.passLine }}</span>
               </div>
               <BarChart :items="data.fitness.bars" class="num" />
             </div>
@@ -212,7 +213,7 @@ defineOptions({ name: 'parent-health-HealthView' })
                 />
               </div>
               <div class="pf-screen-copy">
-                <span class="tag tag-ok"><Icon name="check" :size="12" />{{ data.screen.tag }}</span>
+                <span class="tag" :class="data.screen.tag === '未接入' ? 'tag-outline' : 'tag-ok'"><Icon v-if="data.screen.tag !== '未接入'" name="check" :size="12" />{{ data.screen.tag }}</span>
                 <p class="pf-lead num">{{ data.screen.tip }}</p>
                 <p class="pf-sub num">{{ data.screen.weekAvg }}</p>
               </div>
@@ -233,7 +234,7 @@ defineOptions({ name: 'parent-health-HealthView' })
             <div class="pf-mood-head">
               <span class="pf-head-ico pf-head-ico--warm" aria-hidden="true"><Icon name="heart" :size="20" /></span>
               <h3 id="pf-mood-title">心理健康评估与小贴士</h3>
-              <span class="tag tag-ok pf-head-tag">{{ data.mood.tag }}</span>
+              <span class="tag pf-head-tag" :class="data.mood.tag === '未接入' ? 'tag-outline' : 'tag-ok'">{{ data.mood.tag }}</span>
             </div>
 
             <div class="pf-mood-main">
@@ -247,7 +248,7 @@ defineOptions({ name: 'parent-health-HealthView' })
                   />
                 </div>
               </div>
-              <div class="pf-mood-art">
+              <div v-if="data.mood.tag !== '未接入'" class="pf-mood-art">
                 <MascotArt mood="happy" :size="96" />
               </div>
               <ul class="pf-tips">
