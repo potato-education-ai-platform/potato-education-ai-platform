@@ -431,4 +431,4 @@
   - growth：真实已完成课时/已选课程统计；radar/trend/medals/milestones 空、unlocked=0、comment 明确暂无足够真实学情，不声称 AI 生成；前端将“AI 模拟评语”提示改成占位说明。
   - tools：仅6个本机工具元数据（计算器/思维导图/单词/古诗/公式/计划），实际功能在浏览器本地，不宣称服务端 AI。
   - explore：无真实专题数据时 topics=[]、chips 仅 all、banner 明确“探索内容尚未接入”，不复制演示专题。
-- Schedule/Growth/Tools/Explore 四前端切 BFF，mock 前缀回退保留。测试 StudentBffIntegrationTest 扩展：schedule 空 periods、空 leaves；非法日期 400；合法病假写库、回读待审批；growth stats4/空数组/comment；tools 6项；explore 空 topic/banner；targeted通过，typecheck通过。独立审查 `bff-student-extra-review` 进行中/结果待并入；全量测试与推送待收尾。
+- Schedule/Growth/Tools/Explore 四前端切 BFF，mock 前缀回退保留。测试 StudentBffIntegrationTest 扩展：schedule 空 periods、空 leaves；非法日期 400；合法病假写库、回读待审批；growth stats4/空数组/comment；tools 6项；explore 空 topic/banner；targeted通过，typecheck通过。独立审查 `bff-student-extra-review`（7496a8c）：**P0=0、P1=0、P2=3**（请假日期范围/重复申请、请假总数受100条LIMIT影响、Growth标题仍写AI评语）；`8f4f443` 修复：date须今天起365天内、同学生同日PENDING冲突409、请假统计独立COUNT、Growth标题改“学习反馈（占位说明）”。全量测试 33/33 通过（最终重跑）。
