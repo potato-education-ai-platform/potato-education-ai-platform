@@ -173,6 +173,15 @@ public class StudentBffController {
         return communityAction(principal, "report", idemKey, idempotencyKey, body);
     }
 
+    @PostMapping("/community/like")
+    public ApiResponse<Map<String, Object>> communityLike(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:student:community:like", firstKey(idemKey, idempotencyKey), body,
+                () -> service.likeCommunityPost(principal, body)));
+    }
+
     private ApiResponse<Map<String, Object>> communityAction(AuthPrincipal principal, String action, String idemKey,
                                                              String idempotencyKey, Map<String, Object> body) {
         Map<String, Object> request = body == null ? Map.of() : body;

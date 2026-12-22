@@ -8,6 +8,7 @@ import com.mpe.platform.assessment.application.AssessmentQueryService;
 import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseDetailView;
 import com.mpe.platform.curriculum.application.CurriculumQueryService;
+import com.mpe.platform.governance.infrastructure.GovernanceRepository;
 import com.mpe.platform.identity.security.AuthPrincipal;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -40,15 +41,17 @@ public class StudentBffService {
     private final AuditService auditService;
     private final CurriculumQueryService curriculumQuery;
     private final AssessmentQueryService assessmentQueryService;
+    private final GovernanceRepository governanceRepository;
     private final Clock clock;
 
     public StudentBffService(NamedParameterJdbcTemplate jdbc, AuditService auditService,
                              CurriculumQueryService curriculumQuery, AssessmentQueryService assessmentQueryService,
-                             Clock clock) {
+                             GovernanceRepository governanceRepository, Clock clock) {
         this.jdbc = jdbc;
         this.auditService = auditService;
         this.curriculumQuery = curriculumQuery;
         this.assessmentQueryService = assessmentQueryService;
+        this.governanceRepository = governanceRepository;
         this.clock = clock;
     }
 
@@ -579,17 +582,68 @@ public class StudentBffService {
 
     // ------------------------------------------------------------------ remaining student page boundaries
     public Map<String, Object> community(AuthPrincipal principal) {
-        studentScope(principal);
+        StudentScope scope = studentScope(principal);
+        List<Map<String, Object>> posts = new ArrayList<>();
+        java.time.format.DateTimeFormatter dtf = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZONE);
+        for (var row : governanceRepository.listPublished(scope.schoolId(), "POST", principal.accountId(), 100)) {
+            String author = row.authorName() == null ? "同学" : row.authorName();
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("id", String.valueOf(row.id()));
+            p.put("author", author);
+            p.put("avatar", author.isEmpty() ? "同" : author.substring(0, 1));
+            p.put("time", row.publishedAt() == null ? "" : dtf.format(row.publishedAt()));
+            p.put("cat", "note");
+            p.put("catLabel", "学习笔记");
+            p.put("title", row.title() == null ? "学习动态" : row.title());
+            p.put("body", row.body());
+            p.put("text", row.body());
+            p.put("media", List.of());
+            p.put("tags", List.of());
+            p.put("likes", row.likeCount());
+            p.put("comments", row.commentCount());
+            p.put("liked", row.likedByMe());
+            p.put("saved", false);
+            p.put("reported", false);
+            p.put("reportReason", "");
+            p.put("mine", false);
+            posts.add(p);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("chips", List.of(option("all", "全部动态"), option("note", "学习笔记"),
-                option("wrong", "错题讨论"), option("checkin", "打卡挑战")));
-        result.put("posts", List.of());
+        result.put("chips", List.of(option("all", "全部动态"), option("note", "学习笔记")));
+        result.put("posts", posts);
         result.put("groups", List.of());
         result.put("stars", List.of());
         result.put("reportReasons", List.of());
         result.put("saved", false);
         result.put("joined", false);
         return result;
+    }
+
+    @Transactional
+    public Map<String, Object> likeCommunityPost(AuthPrincipal principal, Map<String, Object> body) {
+        StudentScope scope = studentScope(principal);
+        long postId;
+        try { postId = Long.parseLong(String.valueOf(body.get("postId"))); }
+        catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "帖子编号不正确"); }
+        var post = governanceRepository.findContent(postId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "帖子不存在"));
+        if (post.schoolId() != scope.schoolId() || !"PUBLISHED".equals(post.status()) || !"POST".equals(post.contentType())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "帖子不存在或尚未发布");
+        }
+        if (!(body.get("on") instanceof Boolean on)) throw new BusinessException(ErrorCode.VALIDATION, "on 需为布尔值");
+        boolean before = governanceRepository.likedBy(postId, principal.accountId());
+        boolean changed;
+        if (on) changed = governanceRepository.insertLike(postId, principal.accountId(), now());
+        else if (before) {
+            governanceRepository.deleteLike(postId, principal.accountId());
+            changed = true;
+        } else changed = false;
+        if (changed) {
+            auditService.record(scope.schoolId(), principal.accountId(),
+                    on ? "STUDENT_COMMUNITY_LIKED" : "STUDENT_COMMUNITY_UNLIKED", "CONTENT",
+                    String.valueOf(postId), Map.of("liked", on));
+        }
+        return Map.of("ok", true, "liked", on, "likes", governanceRepository.countLikes(postId));
     }
 
     public Map<String, Object> messages(AuthPrincipal principal) {

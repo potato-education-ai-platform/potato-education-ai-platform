@@ -160,13 +160,35 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.topics").isEmpty())
                 .andExpect(jsonPath("$.data.banner.title").value("探索内容尚未接入"));
+        jdbc.update("""
+                INSERT INTO mpe_content_item (school_id, author_account_id, content_type, title, body, status, published_at)
+                SELECT school_id, id, 'POST', 'BFF社区真实帖', '来自已发布治理内容的帖子正文', 'PUBLISHED', NOW(6)
+                FROM mpe_account WHERE login_name = 'TEA12345'
+                """);
+        long communityPostId = jdbc.queryForObject("SELECT id FROM mpe_content_item WHERE title = 'BFF社区真实帖'", Long.class);
         mockMvc.perform(get("/v1/bff/student/community").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.chips.length()").value(4))
-                .andExpect(jsonPath("$.data.posts").isEmpty())
+                .andExpect(jsonPath("$.data.chips.length()").value(2))
+                .andExpect(jsonPath("$.data.posts.length()").value(1))
+                .andExpect(jsonPath("$.data.posts[0].title").value("BFF社区真实帖"))
+                .andExpect(jsonPath("$.data.posts[0].cat").value("note"))
+                .andExpect(jsonPath("$.data.posts[0].likes").value(0))
                 .andExpect(jsonPath("$.data.groups").isEmpty())
                 .andExpect(jsonPath("$.data.stars").isEmpty())
                 .andExpect(jsonPath("$.data.reportReasons").isEmpty());
+        mockMvc.perform(jsonPost("/v1/bff/student/community/like", bearer, "student-community-like-1",
+                        Map.of("postId", String.valueOf(communityPostId), "on", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(true))
+                .andExpect(jsonPath("$.data.likes").value(1));
+        mockMvc.perform(get("/v1/bff/student/community").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.posts[0].liked").value(true))
+                .andExpect(jsonPath("$.data.posts[0].likes").value(1));
+        mockMvc.perform(jsonPost("/v1/bff/student/community/like", bearer, "student-community-unlike-1",
+                        Map.of("postId", String.valueOf(communityPostId), "on", false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(false))
+                .andExpect(jsonPath("$.data.likes").value(0));
         mockMvc.perform(jsonPost("/v1/bff/student/community/save", bearer, "student-community-save-1",
                         Map.of("postId", "p1")))
                 .andExpect(status().isNotImplemented());

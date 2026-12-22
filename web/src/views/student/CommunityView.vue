@@ -33,11 +33,20 @@ const posts = computed<any[]>(function () {
   return data.value.posts.filter(function (p: any) { return cat.value === 'all' || p.cat === cat.value })
 })
 
-/* ---------- 点赞（仅本地交互，不持久化） ---------- */
-function toggleLike(p: any) {
-  if (!p) return
-  p.liked = !p.liked
-  p.likes += p.liked ? 1 : -1
+/* ---------- 点赞：真实写入当前学校已发布内容的治理点赞表 ---------- */
+async function toggleLike(p: any) {
+  if (!p || !p.id || pendingLike.value[p.id]) return
+  const on = !p.liked
+  pendingLike.value = { ...pendingLike.value, [p.id]: true }
+  try {
+    const res = await apiPost<any>('/v1/bff/student/community/like', { postId: p.id, on: on }, newIdempotencyKey('student-like'))
+    p.liked = !!(res.data && res.data.liked)
+    p.likes = Number((res.data && res.data.likes) !== undefined ? res.data.likes : p.likes)
+  } catch (e) {
+    ui.toast((e as ApiException).userMessage || '点赞没能完成，请稍后重试。', 'bad')
+  } finally {
+    pendingLike.value = { ...pendingLike.value, [p.id]: false }
+  }
 }
 
 const detailSource = ref<any>(null)
@@ -72,6 +81,7 @@ function onReported(payload: { postId: string; reason: string }) {
 /* ---------- 收藏 / 加入小组：写接口持久化到 mockDb，刷新后保留 ---------- */
 const pendingSave = ref<Record<string, boolean>>({})
 const pendingJoin = ref<Record<string, boolean>>({})
+const pendingLike = ref<Record<string, boolean>>({})
 async function toggleSave(p: any) {
   if (!p || !p.id || pendingSave.value[p.id]) return
   pendingSave.value = { ...pendingSave.value, [p.id]: true }
@@ -207,7 +217,7 @@ defineOptions({ name: 'student-community-CommunityView' })
                 <span v-for="t in p.tags" :key="t" class="tag tag-outline"># {{ t }}</span>
               </div>
               <div class="row" style="gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-line)">
-                <button class="btn-ico" type="button" :aria-label="p.liked ? '取消点赞' : '点赞'" :aria-pressed="!!p.liked" :style="p.liked ? 'color: var(--color-accent-600)' : ''" @click="toggleLike(p)">
+                <button class="btn-ico" type="button" :disabled="!!pendingLike[p.id]" :aria-busy="!!pendingLike[p.id]" :aria-label="p.liked ? '取消点赞' : '点赞'" :aria-pressed="!!p.liked" :style="p.liked ? 'color: var(--color-accent-600)' : ''" @click="toggleLike(p)">
                   <Icon name="thumb" :size="16" />
                 </button>
                 <span class="hint num">{{ p.likes }}</span>
