@@ -422,3 +422,13 @@
 - 前端 ProfileView/HomeView/CoursesView/CourseDetailView/ClassroomView 改 BFF 前缀，Classroom 笔记请求附 courseId/lessonId；mock 回退保留。
 - 独立审查 `bff-student-core-review`（864e87c）：**P0=0、P1=0、P2=4**（已完课 enrollment 被排除在首页课时统计、未选课却被标 playing/可查看、classroom/note 按标题+lessonNo 有歧义/返回纳秒、审计记录任意 body key/未来失效绑定未撤销）。全部在 a94aa42 按建议修复（上述）。未再二次复核。
 - 验证：新增 `StudentBffIntegrationTest`：真实 seed profile/家长绑定/偏好目标/改名/改班403/手机422、空课程、插入 PUBLISHED 课程两课时+选课、home/courses/detail 状态、classroom/notes 回读/不存在404、教师调用403、unbind 后无 ACTIVE 绑定；targeted通过。最终 `mvn test` **33/33通过**，前端 typecheck 与 124+17 单测通过。学生其余页面、家长全部 BFF 仍未实现。
+
+## 17. 2026-12-22 晚：学生课表/请假/成长/工具/探索
+
+- `7496a8c`，V17 `mpe_student_leave`。新增 `/v1/bff/student/{schedule,leave,growth,tools,explore}`：
+  - schedule：真实请假记录来自新表，PENDING→待审批；课表 periods/grid、考勤 attendance 无真实 source 返回空，出勤指标标“未接入”，不复制演示课表/考勤。
+  - leave：病假/事假/其他三选一，date=YYYY-MM-DD，reason 1–200，写本人 PENDING 申请并审计，返回待审批；无教师/家长审批流程，不虚构批准。
+  - growth：真实已完成课时/已选课程统计；radar/trend/medals/milestones 空、unlocked=0、comment 明确暂无足够真实学情，不声称 AI 生成；前端将“AI 模拟评语”提示改成占位说明。
+  - tools：仅6个本机工具元数据（计算器/思维导图/单词/古诗/公式/计划），实际功能在浏览器本地，不宣称服务端 AI。
+  - explore：无真实专题数据时 topics=[]、chips 仅 all、banner 明确“探索内容尚未接入”，不复制演示专题。
+- Schedule/Growth/Tools/Explore 四前端切 BFF，mock 前缀回退保留。测试 StudentBffIntegrationTest 扩展：schedule 空 periods、空 leaves；非法日期 400；合法病假写库、回读待审批；growth stats4/空数组/comment；tools 6项；explore 空 topic/banner；targeted通过，typecheck通过。独立审查 `bff-student-extra-review` 进行中/结果待并入；全量测试与推送待收尾。

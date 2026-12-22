@@ -456,12 +456,14 @@ public class StudentBffService {
             item.put("status", leaveStatus(String.valueOf(row.get("status"))));
             leaves.add(item);
         }
+        long leaveCount = count("SELECT COUNT(*) FROM mpe_student_leave WHERE student_id = :studentId",
+                params().addValue("studentId", scope.studentId()));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("stats", List.of(
                 metric("本月出勤", "未接入", "天", "check-circle"),
                 metric("准时到校率", "未接入", null, "clock"),
                 metric("在线直播出勤", "未接入", null, "video"),
-                metric("请假记录", String.valueOf(leaves.size()), "次", "file-text")));
+                metric("请假记录", String.valueOf(leaveCount), "次", "file-text")));
         result.put("periods", List.of());
         result.put("grid", List.of());
         result.put("attendance", List.of());
@@ -481,8 +483,19 @@ public class StudentBffService {
         java.time.LocalDate leaveDate;
         try { leaveDate = java.time.LocalDate.parse(date); }
         catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "请假日期格式应为 YYYY-MM-DD"); }
+        java.time.LocalDate today = java.time.LocalDate.now(clock.withZone(ZONE));
+        if (leaveDate.isBefore(today) || leaveDate.isAfter(today.plusDays(365))) {
+            throw new BusinessException(ErrorCode.VALIDATION, "请假日期需为今天起365天内");
+        }
         String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();
         if (reason.isEmpty() || reason.length() > 200) throw new BusinessException(ErrorCode.VALIDATION, "请假事由需为1到200字");
+        if (count("""
+                SELECT COUNT(*) FROM mpe_student_leave
+                WHERE student_id = :studentId AND leave_date = :leaveDate AND status = 'PENDING'
+                """, params().addValue("studentId", scope.studentId())
+                .addValue("leaveDate", java.sql.Date.valueOf(leaveDate))) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
+        }
         long id = insertReturning("""
                 INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
                 VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')

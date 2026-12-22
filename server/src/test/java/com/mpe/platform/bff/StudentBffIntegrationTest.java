@@ -128,14 +128,21 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-bad",
                         Map.of("type", "病假", "date", "not-a-date", "reason", "测试")))
                 .andExpect(status().isBadRequest());
+        String leaveDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(2).toString();
         mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-1",
-                        Map.of("type", "病假", "date", "2026-12-24", "reason", "感冒休息")))
+                        Map.of("type", "病假", "date", leaveDate, "reason", "感冒休息")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.leave.status").value("待审批"))
                 .andExpect(jsonPath("$.data.leave.id").isNotEmpty());
+        mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-dup",
+                        Map.of("type", "病假", "date", leaveDate, "reason", "重复申请")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-past",
+                        Map.of("type", "病假", "date", "2020-01-01", "reason", "过去日期")))
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get("/v1/bff/student/schedule").header("Authorization", bearer))
                 .andExpect(jsonPath("$.data.leaves[0].type").value("病假"))
-                .andExpect(jsonPath("$.data.leaves[0].date").value("2026-12-24"))
+                .andExpect(jsonPath("$.data.leaves[0].date").value(leaveDate))
                 .andExpect(jsonPath("$.data.leaves[0].status").value("待审批"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_student_leave WHERE student_id = ?",
                 Integer.class, studentId)).isEqualTo(1);

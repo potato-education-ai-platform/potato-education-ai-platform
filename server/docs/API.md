@@ -143,6 +143,18 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 学生作业、练习、社区、消息、直播、成长、课表等页面与家长端全部 BFF 仍为后续批次；无来源内容不伪造。前端 Profile/Home/Courses/CourseDetail/Classroom 已切 `/v1/bff/student`，mock 前缀回退保留。
 
+### 3C.1 学生课表/请假/成长/工具/探索（第二批，V17）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/student/schedule` | `stats`（未接入课表/考勤明确显示未接入，真实请假记录数）、`leaveTypes`、`leaves` 来自 `mpe_student_leave`（status PENDING→待审批）；`periods/grid/attendance` 无真实来源为空，不生成假课表/考勤 |
+| POST | `/v1/bff/student/leave` | `{type∈病假\|事假\|其他,date:YYYY-MM-DD,reason≤200}`；校验日期格式必填，写入本人 PENDING 请假申请并审计，返回 `{ok,leave:{id,type,date,reason,status:'待审批'}}`；不伪造已批准状态、不写家长/教师审批（审批流程未接入） |
+| GET | `/v1/bff/student/growth` | 真实已完成课时/已选课程计数；`radar/trend/medals/milestones` 无数据源为空，`unlocked=0`，`comment` 明确无足够真实学情，不冒充 AI 生成；前端去掉“AI模拟评语”提示，改占位说明 |
+| GET | `/v1/bff/student/tools` | 返回产品提供的6个学生本机工具元数据（计算器/思维导图/单词/古诗/公式/计划）；工具实际计算/内容保存在浏览器本地，不是服务端AI |
+| GET | `/v1/bff/student/explore` | 无真实专题数据源时 `topics:[]`、chips 仅全部、banner 明确“探索内容尚未接入”，不复制演示专题；后续需运营/内容表才能提供真实内容 |
+
+V17 `mpe_student_leave(id, student_id, school_id, leave_type, leave_date, reason, status, timestamps)`，外键到学生/学校。前端 Schedule/Growth/Tools/Explore 已切 BFF。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

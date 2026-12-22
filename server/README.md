@@ -23,8 +23,9 @@
 | 教师端 BFF（备课/作业/题库） | V15：新增 `/v1/bff/teacher/{lessons,homework,question-bank}` 读接口与 `lessons/create`、`question-bank/basket`、`question-bank/paper` 写接口；课程/课时复用 `CurriculumCommandService` 合法性/审计；展示真实教师课程、教案、作业与题库，支持教师课程内建教案、题库试题篮持久化和组卷校验；`homework/create` 因当前前端不采集题目，会明确 422 拒绝，避免发布无法提交/批改的无题作业（不伪造题目）。教师社区/消息/直播及学生、家长 BFF 尚未完成 |
 | 教师端 BFF（社区/消息/直播边界） | `GET /v1/bff/teacher/community` 只读本校已发布 POST；`topics` 走既有 `GovernanceService.submitContent` 进入 PENDING_REVIEW（前端提示已提交审核、不立即显示）；`interact` 仅点赞真实持久化，mark/book/follow 明确501。`GET /messages` 空会话+真实班级选项，`messages/broadcast` 仅向本人有效任教班 ACTIVE 学生写站内 `TEACHER_BROADCAST` 通知，`messages/send` 501。`GET /live` 返回明确未接入的离线空壳，quiz/end 501不落状态。教师全部页面已切 `/v1/bff/teacher`；作业创建仍受无题目422边界，真实上传/直播/私信基础设施未接入 |
 | 学生端 BFF（核心） | V16：`/v1/bff/student/profile` GET/POST、`/unbind`、`/home`、`/courses`、`/course-detail?id=`、`/classroom`、`/classroom/notes`；个人资料/偏好/目标真实读写并审计（学生不能改班，手机号需验证故明确422），解绑立即撤销家长 ACTIVE/未来绑定；课程与课堂仅本人已选 PUBLISHED 课程/真实进度，课堂笔记按 lessonId 持久化并仅本人已选课程可写；未选课课时状态为 locked 不假装可播。学生作业/练习/社区/消息/直播/成长等其余页面与家长全部 BFF 尚未完成 |
+| 学生端 BFF（课表/成长/工具/探索） | V17：新增 `/v1/bff/student/schedule`（课表/考勤无来源时明确空，真实请假列表）、`/leave`（病假/事假/其他+日期+事由，真实写 PENDING 申请并审计）、`/growth`（仅真实已完成课时/已选课程指标，radar/trend/勋章/里程碑空、评语诚实占位，不再声称 AI 模拟）、`/tools`（6个本机工具元数据）、`/explore`（无专题数据源时明确空态，不复制演示专题）；四页已切 BFF。学生作业/练习/社区/消息/直播/成长其余与家长全部 BFF 尚未完成 |
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
-| 数据库 | Flyway V1—V16：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮、学生偏好/课堂笔记；MySQL 8.0+、InnoDB、utf8mb4 |
+| 数据库 | Flyway V1—V17：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮、学生偏好/课堂笔记/请假申请；MySQL 8.0+、InnoDB、utf8mb4 |
 
 ### 尚未实现（后续迭代）
 
@@ -210,6 +211,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `743ff69` | 教师收尾：社区已发布只读/审核发帖/点赞、消息广播真实通知与未接入501、直播离线壳/501；教师全部视图 BFF |
 | `864e87c` | 学生核心 BFF：V16 学生偏好/笔记，profile/home/courses/course-detail/classroom/notes/unbind，五页切 BFF（33项测试） |
 | `a94aa42` | 学生 BFF 复核修复：完课指标包含已完课 enrollment、未选课课时 locked、课堂返回 courseId/lessonId 并按 lessonId 存笔记、审计只记接受字段、解绑覆盖未来失效绑定 |
+| `7496a8c` | 学生课表/请假/成长/工具/探索 BFF，V17 请假表，真实请假写入与诚实空态，四页切 BFF |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
