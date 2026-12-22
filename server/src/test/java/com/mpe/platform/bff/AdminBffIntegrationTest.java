@@ -112,12 +112,22 @@ class AdminBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.status").value("off"));
         assertThat(jdbc.queryForObject("SELECT status FROM mpe_course WHERE id = ?", String.class,
                 Long.parseLong(courseId))).isEqualTo("OFFLINE");
+        mockMvc.perform(get("/v1/admin/courses").param("status", "OFFLINE").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
         mockMvc.perform(jsonPost("/v1/bff/admin/courses/status", bearer, "bff-course-on-2",
                         Map.of("id", courseId, "status", "on")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("on"));
         assertThat(jdbc.queryForObject("SELECT status FROM mpe_course WHERE id = ?", String.class,
                 Long.parseLong(courseId))).isEqualTo("PUBLISHED");
+        mockMvc.perform(jsonPost("/v1/bff/admin/courses/status", bearer, "bff-course-on-3",
+                        Map.of("id", courseId, "status", "on")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("on"));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM mpe_audit_log WHERE action = 'COURSE_REPUBLISHED' AND resource_id = ?
+                """, Integer.class, courseId)).isEqualTo(1);
         mockMvc.perform(get("/v1/bff/admin/course-detail").param("id", courseId).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("BFF 管理课程（修订）"))

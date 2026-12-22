@@ -838,7 +838,7 @@ public class AdminBffService {
                     UPDATE mpe_course SET status = 'PUBLISHED', updated_at = :now, version = version + 1
                     WHERE id = :id AND school_id = :schoolId AND status = 'OFFLINE' AND published_at IS NOT NULL
                     """, params().addValue("now", Timestamp.from(now())).addValue("id", id).addValue("schoolId", schoolId));
-            if (updated != 1 && !"PUBLISHED".equals(currentStatus)) {
+            if (updated != 1 && !"PUBLISHED".equals(latestCourseStatus(id, schoolId))) {
                 throw new BusinessException(ErrorCode.BUSINESS_RULE,
                         "只有审核通过并曾发布的课程可以重新上架；草稿需先由教师提交审核");
             }
@@ -848,16 +848,25 @@ public class AdminBffService {
                     UPDATE mpe_course SET status = 'OFFLINE', updated_at = :now, version = version + 1
                     WHERE id = :id AND school_id = :schoolId AND status = 'PUBLISHED'
                     """, params().addValue("now", Timestamp.from(now())).addValue("id", id).addValue("schoolId", schoolId));
-            if (updated != 1 && !"OFFLINE".equals(currentStatus)) {
+            if (updated != 1 && !"OFFLINE".equals(latestCourseStatus(id, schoolId))) {
                 throw new BusinessException(ErrorCode.BUSINESS_RULE, "只有已发布课程可以下架");
             }
         }
-        auditService.record(schoolId, principal.accountId(), up ? "COURSE_REPUBLISHED" : "COURSE_OFFLINED",
-                "COURSE", String.valueOf(id), Map.of("status", next));
+        if (updated == 1) {
+            auditService.record(schoolId, principal.accountId(), up ? "COURSE_REPUBLISHED" : "COURSE_OFFLINED",
+                    "COURSE", String.valueOf(id), Map.of("status", next));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ok", true);
         result.put("status", next);
         return result;
+    }
+
+    private String latestCourseStatus(long id, long schoolId) {
+        return jdbc.queryForList("""
+                SELECT status FROM mpe_course WHERE id = :id AND school_id = :schoolId
+                """, params().addValue("id", id).addValue("schoolId", schoolId), String.class)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "课程不存在"));
     }
 
     @Transactional

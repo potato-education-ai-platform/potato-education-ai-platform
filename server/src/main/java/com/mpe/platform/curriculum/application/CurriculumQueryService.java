@@ -26,7 +26,7 @@ import java.util.Set;
 @Service
 public class CurriculumQueryService {
     private static final Set<String> COURSE_STATUSES =
-            Set.of("DRAFT", "PENDING_REVIEW", "PUBLISHED", "REJECTED", "ARCHIVED");
+            Set.of("DRAFT", "PENDING_REVIEW", "PUBLISHED", "REJECTED", "ARCHIVED", "OFFLINE");
 
     private final CurriculumRepository repository;
     private final OrganizationAccessService access;
@@ -153,4 +153,3 @@ public class CurriculumQueryService {
         return Math.min(100, sum / lessonCount);
     }
 }
-
