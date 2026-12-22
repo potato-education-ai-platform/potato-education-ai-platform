@@ -528,3 +528,9 @@
   - 文件上传/网页提交仍未实现：`submissionUnavailable:true`+message；POST submit/withdraw 仍501，不保存文件/假回执/不撤回；SubmitView 在提交流程顶部常驻警告并说明按钮不会成功。`/practice` 仍 unavailable。
 - 测试 StudentBffIntegrationTest：真实插入 PUBLISHED MATH作业（种子班级/教师），GET 断言 todo 真实 title/subject/subjectKey/deadline、submissionUnavailable、stats4、subjects2、submitFlow modes；submit/withdraw 501仍覆盖。targeted通过，typecheck通过。
 - 独立审查 `bff-homework-real-read-review`（c403a67）：**P0=0、P1=0，通过**；P2=4（回执仍称本机保存/撤回按钮看似可用、teacherNote实为学生提交说明、urgent统计硬编码0、gradedAt/rank/题型技术值未美化）。`c017748` 修复：SubmitView 撤回按钮禁用并标“未接入”，warn 提及撤回；回执改为“读取自学校作业记录/以老师批改结果为准”；contentText 改 studentNote 并显示“我的提交说明”，真实 attachmentKey 映射文件名；urgent 统计按真实 todo urgent 计数。rank/gradedAt 诚实显示“—”及题型技术值保留为已记录限制。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 28. 2026-12-22 晚：学生真实社区读取与真实点赞
+
+- `0829638`：StudentBffService 注入 GovernanceRepository。`GET /v1/bff/student/community` 改读真实同校 PUBLISHED POST（listPublished），映射 author/avatar/time/title/body/text/真实 likes/comments/likedByMe、cat campus/catLabel校园动态，media/tags空、saved/reported false、mine false；chips 只保留真实归类的 all/campus；groups/stars/reportReasons仍空。
+- 新增 `POST /v1/bff/student/community/like`：studentScope→postId 校验→同校 PUBLISHED POST→on Boolean→likedBy/insertLike幂等/deleteLike仅已赞→真实变化写 STUDENT_COMMUNITY_LIKED/UNLIKED 审计→返回最新likes/liked；独立幂等 scope。CommunityView `toggleLike` 改 async 调 BFF 并采用服务端返回的 liked/likes，pendingLike 禁用防连点；收藏/入组/发帖/举报仍501。
+- 测试 StudentBffIntegrationTest 插入真实PUBLISHED POST：GET posts1/BFF社区真实帖/campus/likes0、chips2、groups/stars空；like on→true/1，GET回读true/1，unlike→false/0；targeted通过，typecheck通过。独立审查（bff-community-real-review）与全量测试待收尾。

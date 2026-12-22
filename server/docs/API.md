@@ -248,6 +248,12 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 - 仍为边界：`submissionUnavailable:true` 与 message 明确 **文件上传/网页提交尚未接入**；`POST /homework/submit`、`/homework/withdraw` 仍501（不保存文件/不生成回执/不撤回）。HomeworkSubmitView 在提交流程顶部显示警告，说明只可查看真实作业/已有回执与结果，按钮不会成功，不会生成假回执。练习 `/practice` 仍 unavailable。
 - 测试：StudentBffIntegrationTest 插入真实 PUBLISHED MATH 作业并断言 GET 返回 todo 真实映射（标题/数学/math/deadline）、submissionUnavailable、stats4、subjects2、submitFlow scope；submit/withdraw 501仍覆盖。
 
+### 3E.1 学生真实社区读取与真实点赞（`0829638`）
+
+- `GET /v1/bff/student/community`：studentScope 后调用 `GovernanceRepository.listPublished(schoolId,"POST",accountId,100)`，只返回同校 PUBLISHED POST；映射真实 author/avatar首字/time/title/body/text、真实 likeCount、commentCount、likedByMe；media/tags 空、saved/reported false、mine false；chips 只声明真实归类 all/campus（“全部动态/校园动态”）；groups/stars/reportReasons 仍空，不伪造小组/榜单。
+- `POST /v1/bff/student/community/like`：`{postId,on:boolean}`；studentScope→同校 PUBLISHED POST 校验否则404；on 布尔校验；likedBy 后 insertLike 幂等/已赞才 deleteLike；只有真实变化写 STUDENT_COMMUNITY_LIKED/UNLIKED 审计；返回 `{ok,liked:on,likes:最新计数}`；独立 scope `bff:student:community:like`。CommunityView 点赞改为调用该接口并以服务端 liked/likes 更新，pendingLike 禁用防连点。
+- 其它社区保存/加入小组/发帖/举报仍明确501；不能本地假成功。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

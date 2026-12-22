@@ -592,8 +592,8 @@ public class StudentBffService {
             p.put("author", author);
             p.put("avatar", author.isEmpty() ? "同" : author.substring(0, 1));
             p.put("time", row.publishedAt() == null ? "" : dtf.format(row.publishedAt()));
-            p.put("cat", "note");
-            p.put("catLabel", "学习笔记");
+            p.put("cat", "campus");
+            p.put("catLabel", "校园动态");
             p.put("title", row.title() == null ? "学习动态" : row.title());
             p.put("body", row.body());
             p.put("text", row.body());
@@ -609,7 +609,7 @@ public class StudentBffService {
             posts.add(p);
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("chips", List.of(option("all", "全部动态"), option("note", "学习笔记")));
+        result.put("chips", List.of(option("all", "全部动态"), option("campus", "校园动态")));
         result.put("posts", posts);
         result.put("groups", List.of());
         result.put("stars", List.of());
