@@ -66,3 +66,7 @@ cd web; npm ci; cd ..
 - 非管理员账户静默安装：成功（exit 0）
 - 安装后通过 VBS → PowerShell 隐藏启动：health UP、首页 200、学生首页/管理员大盘均可访问
 - 运行中直接卸载：exit 0；两个进程退出；安装目录、开始菜单、桌面快捷方式移除；`%LOCALAPPDATA%\EduPotatoData` 保留
+- 本地覆盖升级：0.1.0 → 0.1.1 exit 0，配置 SHA256 不变；升级后 health UP、首页 200，再卸载确认端口释放、数据保留
+- GitHub `v0.1.0` Release（`https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0`）由 Actions 自动产出成功；实际下载 MSI（104,717,293 bytes）与 `.sha256` 后校验一致：`2e35a5d500d8a22d23f80aeab2e247c6b24fd5587c12193d25ed3ffe8f485928`
+- 用 GitHub 下载的 MSI 做全新安装：exit 0；首次 bootstrap 生成 MySQL 数据与随机凭据；快捷方式启动后健康、首页及管理员/教师/学生/家长四端登录均通过；卸载 exit0，快捷方式/程序/进程清理干净、数据保留
+- GitHub Actions 运行：分支手动触发 `51104373225` success（只上传 artifact）；标签 `v0.1.0` 触发 `51105593651` success（上传 artifact 并创建 Release）。首次标签运行因 Oracle 下载拒绝失败，已改为发布并校验固定 MySQL 运行时资产 `runtime-mysql-9.7.0`（56.3MB，SHA256 `4b7e504a069b1760a96b332e84afab386f1c90c7e56840aef74d8cf82295a080`）

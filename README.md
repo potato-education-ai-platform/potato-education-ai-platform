@@ -12,6 +12,8 @@
 前往 [GitHub Releases](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases) 下载最新版本的
 `EduPotato-Demo-Setup-<version>-x64.msi`。这是**一个 MSI 完整演示包**（无需管理员权限，无需另装 Java/MySQL/Node）：
 
+- 当前已发布：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
+
 - 安装后从开始菜单或桌面打开 **EduPotato Demo**，浏览器访问 `http://127.0.0.1:18080/`
 - 自带 Spring Boot 后端（内嵌生产前端）、精简 Java 17 运行时与本机 MySQL 运行时
 - 首次安装自动初始化演示数据；数据与日志在 `%LOCALAPPDATA%\EduPotatoData`，卸载默认保留
