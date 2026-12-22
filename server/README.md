@@ -17,15 +17,15 @@
 | 课程与学习 | V4 课程表/课时/选课/课时进度/课程审核；教师创建自己课程与课时、提交审核；管理员仅审核本校课程（通过发布/拒绝，教师可修改重提）；学生仅浏览本校 PUBLISHED 课程、选课、更新逐课时不回退进度（播放位置不超时长）、查看逐课时/整体进度并在全部完成时完课 |
 | 内容治理与管理读模型 | V5 通用内容先审后发：学校成员提交 POST/COMMENT 进入 `PENDING_REVIEW`；仅本校管理员可查询审核任务并 APPROVE→PUBLISHED 或 REJECT→REJECTED（条件更新防重复裁决）；作者/本校管理员看详情，学校成员读已发布流；管理员可读本校概览统计与按动作筛选的审计日志 |
 | 通知与社区 | V7—V9 站内通知及未读/已读接口；课程/内容审核结果同事务通知作者。本校已发布帖子流、已发布评论列表、评论（两入口统一）必须关联本校已发布 POST 并限2000字，先审后发且由 V8 CHECK 兜底；点赞按用户唯一、重复赞/取消自然幂等，查看者得到 `likedByMe`、帖子含点赞数/已发布评论数；通知收件箱/未读专用索引 |
-| AI 适配与评测 | V10—V11 供应商无关 `AiProvider` + 明确标注 `LOCAL_RULE_DEMO/NOT_A_REAL_LLM` 的本地确定性适配器（不联网、不伪造大模型答案）；学习助手调用保存问题 HMAC-SHA256 摘要（可配置服务端密钥）/结构化步骤/低置信度/安全标记与耗时，不保存问题原文；同账号每分钟默认10次限流用独立配额锚点行锁保证并发原子、Idem-Key、审计；Provider 返回 null/空白/超长/缺人工复核标记时合同校验失败并记录 FAILED；任何 AI 回答强制人工复核，所有者可把成功的 AI 草稿提交 governance 审核且最多一次，不会自动发布；管理员可运行本地适配器契约评测并留存逐用例结果（不代表模型质量） |
+| AI 适配、管理员配置与评测 | V10—V12：保留明确标注 `LOCAL_RULE_DEMO/NOT_A_REAL_LLM` 的本地确定性适配器供旧 `/v1/ai/tutor` 与契约评测；新增管理员后台按学校配置真实 Provider（provider/baseUrl/对话·图片·视频模型/Key/总开关/每日额度/超时），Key 以 AES-256-GCM 密文保存、接口只回脱敏尾4位、留空不覆盖、清除即停用、连接测试可用临时 Key 但不落盘；实现 `/v1/ai/chat`、`/v1/ai/status`、`/v1/ai/usage`、图片生成、视频异步创建/查询（Agnes）与四端 AI 页面 bootstrap；真实聊天日志只存 HMAC 摘要/模型/耗时/状态，不存问题/回答原文（幂等缓存的回复加密保存），调用按账号配额锚点锁原子计数、失败也审计。管理端可运行本地契约评测 |
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
-| 数据库 | Flyway V1—V11：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、幂等、Outbox、审计（含本校查询复合索引）、文件元数据；MySQL 8.0+、InnoDB、utf8mb4 |
+| 数据库 | Flyway V1—V12：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据；MySQL 8.0+、InnoDB、utf8mb4 |
 
 ### 尚未实现（后续迭代）
 
-- 当前 50 屏前端的真实 HTTP 接入与页面状态切换；目前前端仍是本地演示状态。
-- 课程资料/视频仅存对象 key、尚未接入上传与播放服务；管理后台其余写操作（用户禁用/角色授予、班级写操作）；社区关注/通知触发更多事件；无限制私信/家长-教师消息因未成年人安全边界尚未开放；真实大模型供应商接入/凭据管理和第三方机审尚未接入（当前 AI 为本地规则演示适配器，不是真实模型）。
-- 真实对象存储上传、OCR、语音、大模型问答、内容审核供应商适配。
+- 前端 2026-12-22 发布的真实 HTTP 层已与后端完成 AI 主线兼容（Cookie 会话、Idempotency-Key、AI 配置/聊天/多模态/各端 AI 页面 bootstrap），但其余非 AI 页面所需的 BFF 接口（首页、课表、管理设置、财务、直播等）仍非全部实现。
+- 课程资料/视频仅存对象 key、尚未接入上传与播放服务；管理后台其余写操作（用户禁用/角色授予、班级写操作）；社区关注/通知触发更多事件；无限制私信/家长-教师消息因未成年人安全边界尚未开放；第三方内容机审尚未接入。
+- 管理员填写真实 OpenAI 兼容 / Agnes AI 配置与调用链已实现并经本地假上游测试；**未使用任何真实凭据调用供应商**，上线前仍须小额度验证模型名、参数、超时与计费规则；真实对象存储上传、OCR、语音供应商适配未实现。
 - 支付（本项目只应做订单登记与状态回写，不做真实扣款）、心理/生涯高敏感域、直播。
 - 刷新令牌家族绝对有效期上限、密码修改/找回、短信验证码、管理端令牌管理。
 - 软删除、报告规则版本、数据保留定时清理、完整的分页/排序和前端 BFF 聚合接口。
@@ -41,7 +41,7 @@ server/src/main/java/com/mpe/platform/
 ├── curriculum/    # 课程/课时、教师提审、管理员审核、学生选课与学习进度
 ├── governance/    # 内容先审后发、审核任务/发布流、管理概览与审计日志查询
 ├── communication/ # 站内通知、已发布社区帖子/评论流、评论提交与点赞
-├── ai/            # 供应商无关 AI 入口、本地演示适配、调用治理、人工复核衔接与契约评测
+├── ai/            # 真实 Provider 网关、管理员配置/密钥加密、限流配额、媒体任务、模板评测与本地演示适配
 └── compliance/    # 追加式审计
 ```
 
@@ -92,7 +92,7 @@ mvn spring-boot:run
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ```
 
-最近一次验证：`mvn test` **27 个测试全部通过**（认证/锁定/多角色/并发刷新竞态、数据范围、作业主链路、幂等过期与清理、报告投影、Outbox 重试与并发死信、课程审核发布/选课/进度及并发回归、内容审核发布/拒绝与并发裁决、通知与社区评论/点赞、AI 本地适配/并发限流原子性/合同校验/评测/人工审核）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库。
+最近一次验证：`mvn test` **30 个测试全部通过**（既有认证/数据范围/作业/报告/课程/治理/通信/AI本地适配回归，加上管理员加密 AI 配置、假上游真实聊天/配额、Agnes 图片/视频契约、Cookie 会话与安全校验、AI 页面 bootstrap）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库；真实 Provider 测试只连接测试内本地 `HttpServer`，不使用真实 API Key 或收费调用。前端 `npm run typecheck`、`vitest` 121+17 项、`build:prod`、`test:prod-scan` 40/40 通过。
 
 ### 使用 Docker Compose（可选，尚未在本机实跑）
 
@@ -120,8 +120,10 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `MPE_ACCESS_TOKEN_TTL_MINUTES` / `MPE_REFRESH_TOKEN_TTL_DAYS` | 默认 `30` / `7` |
 | `MPE_COOKIE_SECURE` / `MPE_COOKIE_SAME_SITE` | 基础默认 `true` / `Lax`；本地开发脚本与本地 Compose 显式设 `false`。HTTPS 部署禁止设为 `false` |
 | `MPE_CORS_ORIGINS` | 基础默认空；本地开发脚本提供 `http://localhost:5173,http://127.0.0.1:5173` |
-| `MPE_PRIVACY_HMAC_SECRET` | 请求幂等哈希与 AI 问题摘要的 keyed HMAC-SHA256 密钥。**dev/test profile 之外不配置会 fail-closed 拒绝启动**；生产必须设置独立强密钥。轮换会使 24 小时内的旧幂等键重放摘要不匹配，需按运维窗口安排 |
+| `MPE_PRIVACY_HMAC_SECRET` | 请求幂等哈希、AI 问题摘要的 keyed HMAC-SHA256 密钥，同时用于派生管理员 AI API Key 的 AES-256-GCM 加密密钥。**dev/test profile 之外不配置会 fail-closed 拒绝启动**；生产必须设置独立强密钥并持久保存。轮换会使 24 小时内的旧幂等键重放摘要不匹配，且已保存的 AI Key 密文无法解密，必须由管理员在后台重新填写；请按运维窗口安排 |
 | `MPE_AI_MAX_REQUESTS_PER_MINUTE` | 单个账号 AI 学习助手最近 60 秒调用上限，默认 `10`；并发用 V11 配额锚点行锁原子计数 |
+| `MPE_AI_ALLOWED_HOSTS` | 生产 AI 上游主机允许列表，逗号分隔，默认只允许 `apihub.agnes-ai.com`；**只加入官方可信 HTTPS 主机，不要把任意域名加入 allowlist**。管理员保存/测试/调用都必须通过该列表与公网地址校验 |
+| `MPE_AI_USAGE_ZONE` | AI 每日配额的自然日时区，默认 `Asia/Shanghai` |
 
 ## 5. 演示账号（仅 `MPE_SEED_ENABLED=true`）
 
@@ -144,8 +146,8 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 
 核心调用顺序：
 
-1. `POST /v1/auth/login` 获取 `accessToken`（响应体）与 `mpe_refresh`（HttpOnly Cookie）。
-2. 后续请求带 `Authorization: Bearer <accessToken>`；写操作额外带唯一的 `Idem-Key` 请求头。
+1. `POST /v1/auth/login`：可提交前端字段 `{role:"admin", account, password}`（兼容 `loginName`）；响应体含 `accessToken/role/name/mustChangePassword`，并设置 HttpOnly `mpe_access`（Path=/）与 `mpe_refresh`（Path=/v1/auth）Cookie。浏览器前端只需 `credentials:include`，旧 API 客户端仍可用 `Authorization: Bearer`。
+2. 写操作携带唯一的幂等键；现有客户端可用 `Idem-Key`，2026-12-22 前端使用 `Idempotency-Key`，后端两者等价。Cookie 认证的非安全方法在浏览器提供 `Origin` 时会校验来源（`MPE_CORS_ORIGINS` 或同源）；生产必须显式配置实际前端来源，不要设 `SameSite=None` 而不做来源限制。
 3. 教师 `GET /v1/teacher/questions?subjectCode=MATH` 取题，`POST /v1/teacher/homework/create` 发布。
 4. 学生 `GET /v1/student/homework` 查看，`POST /v1/homework/submit` 提交。
 5. 教师 `GET /v1/teacher/homework/{homeworkId}/submissions` 查看，`POST /v1/homework/review` 复核。
@@ -186,12 +188,17 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `e315c90` | AI 适配与评测：本地规则演示适配器明确非真实 LLM、问题仅存哈希、限流/审计、AI 草稿只经人工审核且最多提交一次、管理契约评测（V10，测试总数 24） |
 | `80c875b` | AI 审查修复：V11 配额锚点使并发限流原子（10成功/2限流）、Provider 输出合同校验与 FAILED 记录、请求/AI 摘要改 keyed HMAC-SHA256（测试总数 26） |
 | `9959f1d` | AI 复核加固：安全标记仅允许大写标识符、生产非 dev/test 使用默认 HMAC 密钥时 fail-closed、本地 run-dev 显式 dev profile（测试总数 27） |
+| `f3c5cf5` | 合并 2026-12-22 远端 main 前端发布（含 aiConfig/aiMedia 契约、production http/auth） |
+| `faeb5b0` | 管理员按校加密 AI 配置与真实 Provider：V12、Key AES-GCM、config/clear/test、status/usage/chat、Cookie/Bearer 会话、Idempotency-Key 兼容、Agnes 图片/视频与四端 AI bootstrap（测试总数 29） |
+| `80d5159` | 前端管理员 AI 配置面板（脱敏/留空不覆盖/测试/清除确认）、image/video 模型字段、真实模式拍照经 aiChatWithMedia |
+| `0b58f1c` | AI 安全复核修复：Base URL 变化必须重填 Key、生产主机允许列表、真实回复不落调用历史、视频轮询行锁、Cookie Origin 校验、错误码唯一（测试总数 30） |
+| `cc4258f` | 聊天幂等缓存仅保存 AES-GCM 加密回复；Origin 拒绝响应格式清理 |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
 ## 9. 下一步建议
 
-1. 先让前端以真实认证 + 作业主链路替换演示层，验证跨端联调；再按页面逐屏补 BFF 查询接口。
+1. 先按前端 2026-12-22 发布逐屏验证真实接口；AI 主线已兼容，其余页面仍按缺失 BFF 继续补齐。
 2. 增加文件上传（预签名）、真实 OCR 队列和 AI 适配器；当前 `attachment_key`/`content_text` 已预留提交扩展点，但未提供上传端点。
-3. 继续扩充管理后台写操作、社区关注/实时通知；接入真实大模型/第三方机审时实现新的 `AiProvider` Bean，必须保留限流/输入隐私/调用审计/强制人工复核，不得直接自动发布模型输出。
+3. 在管理员后台 `/admin/ai` 配置真实 API Key（Key 只密文保存）；上线前用沙箱/免费小额度实测 Agnes 模型名与视频参数；其他供应商请实现新 Provider 或加入允许列表并保留限流/隐私/审计/强制人工复核，不得自动发布模型输出。
 4. 真实上线前补：密钥管理、HTTPS、CORS 限域、Cookie 安全、数据加密/脱敏、备份恢复、监控告警、等保和未成年人信息合规评审。

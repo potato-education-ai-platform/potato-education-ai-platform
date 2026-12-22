@@ -309,3 +309,42 @@
 - 子线程最终复核 d53915a **通过：P0=0/P1=0/P2=0**；确认 Compose/dev-env 本地启动恢复、生产/混合 profile 默认弱密钥 fail-closed 正确；全套最终复跑 **27项通过**（`maven-ai-all.log`），0 失败/错误。
 - 主线程打包并以 `SPRING_PROFILES_ACTIVE=dev` 重启后端，日志确认 active profile dev、开发库成功应用 V10 与 V11（`now at version v11`），健康检查 UP。真实 HTTP 冒烟 `AI_SMOKE_OK`：`/v1/ai/info` 返回 local-rule/realLlm=false/requiresHumanReview=true；学生调用 `/v1/ai/tutor` 成功返回结构化流程、LOW、三项安全标记，回答不含问题原文/时间戳，同 Idem-Key 重放同 invocation；AI 草稿送审前不在公共发布流，submit-review 得 content=5 PENDING_REVIEW，管理员在待审任务通过后才进入发布流；管理员 `/v1/admin/ai/evaluations` 得3/3、scorePercent=100（本地契约评测，非模型质量）。
 - AI 模块提交 `e315c90`、`80c875b`、`9959f1d`、`d53915a`、`55f0bc5` 已通过 VPN 代理 `127.0.0.1:7890` 正常推送（非强推）至远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `55f0bc53eb0aebc5b189ed7310929e3a7be67d6d` 一致。至此既定顺序的课程/治理/通信/AI 四个后续里程碑均完成并闭环；真实大模型供应商接入仍因无凭据且需合同/安全评审保持未接入，当前本地确定性适配器已明确标注不冒充真实模型。
+
+## 11. 2026-12-22 前端发布接入与管理员真实 AI Key（18:26 起）
+
+### 18:26—18:34 检查与合并前端发布
+
+- 用户要求检查当天前端改动、把 API Key 改为管理员后台手动填写，并让填写后的 AI 接管网站各 AI 输出/互动；仍遵守独立审查、按时间开发日志、里程碑小提交、推送前测试与权限声音提醒等要求。前一日在对话中暴露的那把 Key 未使用、未落盘，本次所有 Provider 测试使用本地假上游与明显测试用假 Key。
+- `git fetch origin` 发现 `origin/main` 有今天的新提交 `31cd059`（前端全面清算、production auth/http、aiConfig/aiMedia 契约、50屏）与 `e6302be`。特性分支通过 `f3c5cf5` 合并（仅根 README 冲突，采用 main 最新版），未 force。**合并没有修改 `server/`**，后端需要自行追前端契约。
+- 差距审查：
+  - 新前端统一发送 `Idempotency-Key`，后端旧接口只认 `Idem-Key`，且 CORS 未允许新头；
+  - 前端真实登录发送 `{role lowercase, account, password}`、读 `data.role/name/mustChangePassword`，`/v1/auth/me` 读 `role/name`；后端原只认 `loginName`、大写 role、嵌套 account；
+  - 前端真实模式只靠 `credentials:include` 的 HttpOnly Cookie，而原后端只在响应体返回 accessToken、只写 `mpe_refresh` Path=/v1/auth；refresh 与后续 API 无法用 Cookie 自动认证；
+  - 前端新增 `/v1/admin/ai/config`、`/key/clear`、`/test`、`/v1/ai/status`、`/usage`、`/chat`、`/v1/ai/images`、`/v1/ai/videos` 创建与查询，以及四端 AI 页面 bootstrap `/v1/{student ai-tutor, teacher/parent/admin assistant}`；后端尚未实现；
+  - 管理员 AI 配置表单在今日前端清理中因“无真实后端”被移除；需要补回管理员入口；拍照解题预览此前只挂消息未传给后端；
+  - 其余大量非 AI production BFF 仍未实现，不属本轮“AI 接管”范围，继续在 README 注明。
+
+### 18:34—18:46 首版后端与管理员 UI（faeb5b0 / 80d5159）
+
+- **V12 `mpe_ai_config`**：每校一行 provider/base_url/model/image_model/video_model/api_key_ciphertext/api_key_last4/enabled/daily_quota/timeout_fallback/timeout_ms/updater/version；`mpe_ai_daily_usage` 按账号+日期+角色；`mpe_ai_video_task` 存内部 UUID videoId→上游 video_id/model/baseUrl/归属/状态/进度/URL/安全 error。
+- **密钥安全**：`AiKeyCipher` 用 `MPE_PRIVACY_HMAC_SECRET` 经 HMAC 域分离派生 AES-256 密钥，AES-GCM 随机12字节 IV/128bit tag，`v1:`+base64(iv|ciphertext) 入库；API 仅返回 `keyConfigured/keyMasked`（后4位），留空保存不覆盖，clear 清密文+禁用；审计只记录 provider/model/enabled/dailyQuota/keyUpdated 等不含 Key。默认模型名按 Agnes 当前公开资料预填 `agnes-2.5-flash`、`agnes-image-2.5-flash`、`agnes-video-v2.0`，管理员可改。
+- **管理员 API**：`/v1/admin/ai/config` GET/POST、`/key/clear`、`/test`，activeRole ADMIN + 本校；`/test` 用最小 chat 请求验证，临时 Key 不保存、错误不返上游原文。`/v1/ai/status|usage|chat`：role 必须等于 activeRole；家长可通过有效绑定孩子取得学校；状态不抛未配置错误、usage 未用返回 null；`/chat` 映射历史+system+文本/图片/视频块到 OpenAI 兼容 `/chat/completions`，返回前端 AiChatResult；同账号分钟限流 + 每日配额（V11 配额锚点锁串行），成功后扣每日量；实际回答不写 invocation history（后续 cc4258f 将幂等缓存 reply 加密）。
+- **管理员真实 Provider + 媒体**：`AiUpstreamClient` 调 OpenAI 兼容 chat、Agnes `/images/generations`、`/videos` 与宿主根 `/agnesapi?video_id=&model_name=`；`AiMediaService` 校验 mode/媒体组合/URL/Data URI 类型/数据量上限，图片归一 url 或 b64/revisedPrompt；视频创建经 IdempotencyService 保存，同 key 重放不重打；上游超时/5xx/IO 等不确定结果持久 FAILED 任务并作为幂等响应提交（不重复付费），明确4xx/auth/429 用 REQUIRES_NEW failure recorder 记录后抛安全错误；owner-only 查询，终态不可逆、后续以行锁串行轮询（0b58f1c 修复）。
+- **前端生产兼容**：`TokenAuthenticationFilter` 在无有效 Bearer 时读取 `mpe_access` HttpOnly Cookie；登录/刷新同时发 `mpe_access`(Path=/) 与 `mpe_refresh`(Path=/v1/auth)，logout 清两者；HttpOnly/Secure/SameSite 沿用安全配置。`LoginRequest` 支持 `account` 别名与小写 role；`AuthSessionResponse` 增 `role` lower/`name`/`mustChangePassword=false`；`AccountView` 增 `role/name`。`IdempotencyHeaderCompatibilityFilter` 把 `Idempotency-Key` 映射到 `Idem-Key`；CORS 允许两个头并保持 credentials。新增 `/v1/student/ai-tutor`、`/v1/{teacher,parent,admin}/assistant` 返回静态展示元数据，不返回虚构答案。
+- **前端（80d5159）**：新增管理员 AI 页面顶部 `AdminAiConfigPanel.vue`（provider/baseUrl/三模型/密码输入 Key/额度/超时/开关、留空不覆盖、脱敏状态、测试连接、清除二次确认；不写浏览器存储）；aiConfig 增 imageModel/videoModel；`useChat` 在真实模式且带图片时调 `aiChatWithMedia`，AiTutorView 将拍照预览传入，保留 mock 分支；原普通文本聊天和教师 AI 按钮走 `/v1/ai/chat`。默认 `/api` 需部署反向代理到后端 `/v1`，或设置 `VITE_API_BASE_URL=http://127.0.0.1:8080`。
+- **验证**：后端 `mvn test` 29 项通过（新增 `AiRuntimeIntegrationTest` 用 JDK HttpServer 假上游，不调用真实供应商；真实聊天、配额、加密、cookie、bootstrap、图片、视频创建/轮询/归属/失败幂等）。前端 `npm run typecheck`、vitest 121+15（后新增2项真实模式拍照测试共17）、`build:prod`、`SCAN_SKIP_BUILD=1 npm run test:prod-scan` 40/40。`npm run test:prod-scan` 默认在 Windows 运行 `node_modules/.bin/vite` 无 `.cmd` 报 status=null，这是前端脚本已有 Windows 兼容问题；已先独立 build:prod 成功再用 SCAN_SKIP_BUILD=1 完成扫描。首次回归因新一天 MySQL 3308 未运行失败，启动专用 MySQL 后 27 项回归通过，非代码问题。
+
+### 18:44—18:47 独立审查、安全修复与复核
+
+- 独立审查子线程首轮 runtime-review：**P0=0、P1=2、P2=4**：
+  - P1-1 已存 Key 外带：`testConnection` 允许只覆盖 baseUrl 而沿用解密后的 stored Key；`save` 改 baseUrl 可保留旧 Key，后续请求会把 Key 发往新主机；
+  - P1-2 DNS rebinding SSRF：URL 校验先解析公网，但 HttpClient 发请求时再次解析，管理员自控域名可先过校验再解析到内网；IPv4-mapped/NAT64 等未强化；
+  - P2：真实模型回复可能复述提问，落 invocation.answer_text 或幂等 response_json；视频轮询并发旧响应可覆盖 completed；Cookie 认证缺 Origin/CSRF 约束；NOT_IMPLEMENTED 与 AI_TIMEOUT 共用 MPE-05-002。
+- 主线程 `0b58f1c` 修复：
+  - save/test 中任何 baseUrl 改动必须同时提供新 apiKey，否则拒绝且不发 stored Key；测试攻击路径 `/evil/v1` 断言 0 调用、原配置未变；
+  - 生产/非dev-test 上游主机必须命中 `MPE_AI_ALLOWED_HOSTS`（默认仅 apihub.agnes-ai.com，精确小写），再解析公网地址；只有 dev/test 允许 localhost 假上游；README 明确只加入官方可信域名；残余为运维显式允许域自身的配置信任边界；
+  - 真实聊天 invocation.answer_text 固定 null，不落模型输出；后续 `cc4258f` 又将 `/v1/ai/chat` 的幂等 reply 做成 `CachedChatResult.replyEncrypted`（AES-GCM），同 Key 重放时仅在控制器内存解密，response_json 只有密文/状态，integration 断言 DB 无明文模型回复且重放仍返原回复；
+  - getVideo 用 `findVideoTaskForUpdate` 行锁串行，同任务终态先行返回；
+  - 新增 `CookieOriginGuardFilter`：无 Bearer 且有 access Cookie 的 POST/PUT/PATCH/DELETE 若带 Origin，必须匹配 cors origins/自身同源，否则 403（测试 evil Origin 清 Key 被拒且密文未变），拒绝响应后续清理为 data:null/MDC traceId；
+  - `NOT_IMPLEMENTED` 改未使用 `MPE-05-005`，AI_TIMEOUT 保留前端契约 MPE-05-002 且唯一；补 `AiUrlPolicyTest`，全套后端 30/30 通过；前端 real-mode useChat 图片/纯文本测试2项新增，vitest 121+17 通过。
+- 复核：runtime-rereview 确认两个 P1 关闭、P2-2/3/4 关闭，仅余 P2-1 reply 在幂等缓存明文；`cc4258f` 加密缓存后 `runtime-rereview-2` 只读复核 **通过：P0=0、P1=0、P2=0**。未使用任何真实 API Key/收费调用，真实 Agnes 协议与模型能力仍须上线前以小额度凭据验证。

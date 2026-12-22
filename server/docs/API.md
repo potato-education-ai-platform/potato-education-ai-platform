@@ -5,8 +5,8 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 ## 1. 通用约定
 
 - JSON 使用 camelCase；时间使用 ISO-8601 UTC（例如 `2026-12-23T10:00:00Z`）。
-- 除 `/v1/auth/login`、`/v1/auth/refresh`、`/v1/auth/logout` 和健康检查外，均需 `Authorization: Bearer <accessToken>`。
-- 所有写操作（作业创建、提交、复核）必须带 `Idem-Key` 请求头；每个独立业务动作生成一个新 key，重试同一动作使用原 key。幂等键区分大小写，记录保留 24 小时；过期后相同 key 可以开始新的动作。
+- 除 `/v1/auth/login`、`/v1/auth/refresh`、`/v1/auth/logout` 和健康检查外，均需登录。API 客户端可带 `Authorization: Bearer <accessToken>`；浏览器前端使用登录/刷新设置的 HttpOnly `mpe_access` Cookie（`credentials:include`），两个方式等价，Bearer 优先。
+- 所有写操作必须带幂等键；兼容 `Idem-Key` 与 2026-12-22 前端发送的 `Idempotency-Key`（二者等价，旧名优先）。每个独立业务动作生成一个新 key，重试同一动作使用原 key。幂等键区分大小写，记录保留 24 小时；过期后相同 key 可以开始新的动作。Cookie 认证的非安全请求若含浏览器 `Origin`，必须匹配 `MPE_CORS_ORIGINS` 或同源，否则 403 `MPE-02-002`。
 - 成功响应统一：
 
 ```json
@@ -28,26 +28,26 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 公开接口。请求体：
 
 ```json
-{"loginName":"TEA12345","password":"12345678","role":"TEACHER"}
+{"account":"TEA12345","password":"12345678","role":"teacher"}
 ```
 
-`role` 可省略仅当账号只有一个角色；多角色账号必须指定。成功时：
+兼容旧字段 `loginName` 与大写 `role`；`role` 可省略仅当账号只有一个角色，多角色账号必须指定。成功时：
 
-- 响应体 `data`：`tokenType`、`accessToken`、`expiresInSeconds`、`accessExpiresAt`、`account`（含 `id/loginName/displayName/schoolId/activeRole/roles`）。
-- 响应头 `Set-Cookie: mpe_refresh=<随机刷新令牌>; Path=/v1/auth; HttpOnly; SameSite=Lax; ...`。刷新令牌不在 JSON 中返回。
+- 响应体 `data`：`tokenType`、`accessToken`、`expiresInSeconds`、`accessExpiresAt`、`account`（含 `id/loginName/displayName/schoolId/activeRole/roles`），并附前端兼容别名 `role`（小写）、`name`、`mustChangePassword=false`（当前真实账号无需强制改密）。
+- 响应头设置 `mpe_access=<accessToken>; Path=/; HttpOnly; SameSite=...` 与 `mpe_refresh=<随机刷新令牌>; Path=/v1/auth; HttpOnly`。刷新令牌不在 JSON 中返回；退出同时清空两条 Cookie。
 - 角色/密码错误、账号禁用或锁定统一返回相同的 401 `MPE-02-001`“账号或密码错误”，避免账号状态枚举；连续 5 次错误密码锁定 10 分钟（期间即使密码正确也返回同一通用 401）。
 
 ### POST `/v1/auth/refresh`
 
-公开接口，仅使用 `mpe_refresh` Cookie。成功返回新的 `accessToken` 与轮换后的刷新 Cookie；旧刷新令牌立即不可再用。若检测到已轮换的旧刷新令牌被重放，服务端会撤销该令牌之后的整条轮换会话链，并要求重新登录。未登录/过期/重放/账号无效返回 401。
+公开接口，仅使用 `mpe_refresh` Cookie。成功返回新的 `accessToken`、设置新的 `mpe_access` 与轮换后的刷新 Cookie；旧刷新令牌立即不可再用。若检测到已轮换的旧刷新令牌被重放，服务端会撤销该令牌之后的整条轮换会话链，并要求重新登录。未登录/过期/重放/账号无效返回 401。
 
 ### POST `/v1/auth/logout`
 
-公开接口；尽可能撤销 Bearer 对应会话，并用 Cookie 撤销对应会话；同时返回已过期的 `mpe_refresh` Cookie。
+公开接口；尽可能撤销 Bearer 或 Cookie 对应会话，并用 Cookie 撤销对应会话；同时清除已过期的 `mpe_access` 与 `mpe_refresh` Cookie。
 
 ### GET `/v1/auth/me`
 
-需要登录。返回当前账号的 `account` 信息（含有效 `activeRole` 与账号拥有的全部 roles；**只有 activeRole 生效**）。
+需要登录。返回当前账号的 `id/loginName/displayName/schoolId/activeRole/roles`，另含前端兼容别名 `role`（小写 activeRole）与 `name`（displayName）；**只有 activeRole 生效**。
 
 ## 3. 身份/组织读接口
 
@@ -198,7 +198,48 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 ## 8. AI 学习助手、人工复核与评测（ai）
 
-当前仅提供**本地确定性规则演示适配器**：`provider=local-rule`、`model=deterministic-template-v1`、`promptVersion=tutor-prompt-v1`，不联网、不调用真实大模型，不给出可靠学科答案，并在输出/安全标记中明确 `LOCAL_RULE_DEMO`、`NOT_A_REAL_LLM`。真实模型尚未配置；后续新 Provider 仍必须保持以下治理边界。
+AI 有两层：**管理员配置的真实供应商运行时**（前端各角色 AI 入口使用）和**旧本地确定性展示/评测适配器**（供兼容与契约测试，不能代表真实模型）。二者都保留限流、隐私、审计和人工复核边界。
+
+### 8.1 管理员配置真实 Provider（ADMIN，按学校）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/admin/ai/config` | 返回本学校的脱敏配置：`provider/baseUrl/model/imageModel/videoModel/keyConfigured/keyMasked/enabled/dailyQuota/timeoutFallback/timeoutMs`，绝不返回 Key 明文或密文 |
+| POST | `/v1/admin/ai/config` | 必填幂等键；可部分更新上述字段及 `apiKey`。`apiKey` 留空表示不覆盖已存 Key；**修改 Base URL 时必须同时重新填写新 Key**，否则 400，防止已存 Key 被转发到其他主机。保存即写审计 `AI_CONFIG_UPDATED`（不含 Key）并返回 `{config: masked, simulated:false}` |
+| POST | `/v1/admin/ai/key/clear` | 必填幂等键；清除密文与尾4位并关闭总开关；返回脱敏配置 |
+| POST | `/v1/admin/ai/test` | 必填幂等键；用已保存或本次临时字段向当前配置发一条最小对话测试。若覆盖 Base URL 与已保存不同且未提供本次临时 `apiKey`，返回 `ok:false` 且不调用上游；临时 Key 不落盘。返回 `{ok,message,latencyMs,simulated:false}`，不返回上游原始错误体 |
+
+- Key 存储：服务端以安装级 HMAC 密钥派生出的 AES-256-GCM 密钥加密（随机 12 字节 IV、128-bit tag），数据库只存 `v1:` 前缀密文与末4位；`MPE_PRIVACY_HMAC_SECRET` 轮换会使已存 AI Key 无法解密，必须由管理员在后台重填。API 响应、审计、调用记录和日志均不写明文 Key。
+- Base URL：生产/非 dev-test 仅允许在 `MPE_AI_ALLOWED_HOSTS`（默认 `apihub.agnes-ai.com`）中的 HTTPS 公网主机，拒绝本机/内网/保留 IP、重定向及 URL 内凭据；只有 dev/test profile 允许 localhost 用于假上游联调。不要把任意域名加入 allowlist。
+- `provider` 支持 `agnes`（Agnes 多模态/图片/视频网关）和 `openai-compatible`（自定义 OpenAI 兼容网关，需运维把官方可信主机加入允许列表）；`imageModel/videoModel` 为空时对应媒体接口返回未配置。默认预填 `agnes-2.5-flash` / `agnes-image-2.5-flash` / `agnes-video-v2.0`，可在管理员后台修改。
+
+### 8.2 真实 AI 运行时（登录用户）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/ai/status?role=` | 前端状态检查：仅允许当前 activeRole（不区分大小写）；返回 `configured/enabled/dailyQuota/remaining/simulated:false/model`。未配置或停用是正常 200 状态，不抛异常。家长可经有效绑定孩子所属学校使用 |
+| GET | `/v1/ai/usage?role=` | 当前账号当日该角色已用/配额/剩余；未使用过返回 `data:null` |
+| POST | `/v1/ai/chat` | 必填幂等键（`Idem-Key/Idempotency-Key`）；`role` 必须与当前 activeRole 一致（不可信客户端角色会被 403）；`text?/skill?/history?[(user|assistant,≤10,内容≤4000)]/images?[≤8]/videos?[≤1]`，text 与媒体至少一项，媒体 Data URI 仅支持 png/jpeg/webp/gif 或 mp4/webm 且总量≤25MB。返回 `{mode,reply?,remaining?,message?,simulated:false}`：未配置、停用、每日/每分钟配额、超时、上游错误均映射为对应 mode 或错误。成功实际调用配置的上游 `/chat/completions`；系统提示按角色/技能限定适龄、安全并拒绝提示注入 |
+
+- 每日配额按账号+角色+自然日（`MPE_AI_USAGE_ZONE`，默认 Asia/Shanghai）计数，仅成功调用扣减；每分钟上限 `MPE_AI_MAX_REQUESTS_PER_MINUTE`（默认10）由 V11 配额锚点行锁串行。上游调用持有该锚点锁，失败也会留下 `FAILED` 调用与审计并计入分钟频率但不扣每日额。
+- 真实聊天响应仅返回当次调用方；`mpe_ai_invocation` 不存问题/回答原文（只存 HMAC 摘要、provider/model/状态/耗时），但为同幂等键重放所需，聊天 `reply` 以 AES-GCM 密文保存在 `mpe_idempotency_record.response_json`（24 小时后清理）。聊天使用 `requiresHumanReview=true` 的审计记录但不自动把对话内容发布到社区；若用户将 AI 草稿分享，仍必须走 `submit-review` + governance 人工审核。
+- 浏览器认证用 HttpOnly Cookie；旧 `Idempotency-Key` 由过滤器映射到 `Idem-Key`，CORS 允许两个头。跨源前端必须配置 `MPE_CORS_ORIGINS`；Cookie 携带 `Origin` 的写请求非法来源返回 403。
+
+### 8.3 多模态、图片与视频（按 README/前端 aiMedia 契约）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/v1/ai/images` | 必填幂等键；`prompt` 非空≤4000、`size∈1K/2K/3K/4K`、`ratio?`、`images?`（URL 或 Data URI）、`returnBase64?`。需配置 `imageModel`；调用上游 `/images/generations`，归一化为 `{images:[{url?,b64_json?,revisedPrompt?}],created,simulated:false}`；失败映射统一错误码，不泄上游原始错误 |
+| POST | `/v1/ai/videos` | 必填幂等键；Agnes 视频创建：`prompt`、`mode∈text|keyframe|reference`、`seconds?`（4–12 字符串）、`size?∈720P/1080P/1K/2K`、`aspectRatio?`、`seed?`、`firstFrame?/lastFrame?`（仅 keyframe）、`images?/audios?/videos?[{url,startSeconds?,requireAudio?}]`（仅 reference）。返回统一任务 `{taskId,videoId,status:queued|in_progress|completed|failed,progress,url,error,model,seconds,size}`。同一幂等 Key 重放不重打上游；上游超时/5xx 等不确定结果会持久化 FAILED 任务并随幂等结果返回（不重复提交付费任务），明确 4xx/认证/限流则抛安全错误且不保留成功任务 |
+| GET | `/v1/ai/videos/{videoId}` | 仅任务所属账号可查；未结束返回 200+当前状态（不表示失败），服务端按保存的 `videoId→upstream_video_id/model/baseUrl` 查询 Agnes 宿主根 `/agnesapi?video_id=&model_name=`；终态 completed 返回 url，failed 返回脱敏 error；同任务轮询以行锁串行，已完成/失败状态不可被旧响应覆盖。查询超时/网络失败不把已创建任务判为失败 |
+
+### 8.4 各端 AI 页面 bootstrap
+
+前端真实模式加载 AI 页面所需读模型：`GET /v1/student/ai-tutor`（STUDENT，返回空历史初始项、技能与欢迎语）、`GET /v1/teacher/assistant`、`GET /v1/parent/assistant`、`GET /v1/admin/assistant`（对应角色）。只返回展示元数据，不返回虚构答案；实际问答全部走 `/v1/ai/chat`。管理员 AI 运营助手页（`/admin/ai`）展示真实配置面板，页面刷新仍显示脱敏状态。
+
+### 8.5 本地确定性演示与契约评测（兼容/测试用）
+
+以下为**本地确定性规则演示适配器**：`provider=local-rule`、`model=deterministic-template-v1`、`promptVersion=tutor-prompt-v1`，不联网、不调用真实大模型，不给出可靠学科答案，并在输出/安全标记中明确 `LOCAL_RULE_DEMO`、`NOT_A_REAL_LLM`。它不是点击管理员 Key 后各端 AI 使用的运行时；各端问答由上面 8.2 的真实 Provider 接管。
 
 | 方法 | 路径 | 角色 | 说明 |
 | --- | --- | --- | --- |
@@ -209,7 +250,7 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | POST | `/v1/admin/ai/evaluations` | ADMIN | 必填 `Idem-Key`；用内置3个固定用例验证当前适配器契约（非空回答、步骤、置信度、非真实模型/人工复核标记）。返回并保存运行与逐用例结果；`scorePercent` 只是本地契约通过率，不代表模型质量，不调用真实模型 |
 | GET | `/v1/admin/ai/evaluations/{runId}` | ADMIN | 仅本校评测记录及逐用例结果；不存在/外校404 |
 
-AI 调用强制 `requiresHumanReview=true`、`confidence` 为 LOW/MEDIUM/HIGH；当前本地适配器固定 LOW。审计 `AI_TUTOR_ANSWERED/AI_TUTOR_FAILED/AI_DRAFT_SUBMITTED_FOR_REVIEW/AI_EVALUATION_RUN` 仅记技术 ID/耗时/状态/内部错误码，不记问题原文或回答正文。幂等记录 `request_hash` 也使用 keyed HMAC-SHA256；密钥轮换会影响未过期幂等键重放匹配，上线后需按运维窗口谨慎轮换。评测直接调用当前 Provider，不占用户限流额度；目前未实现流式输出、会话上下文、真实模型 HTTP 客户端或自动评分。
+本地接口调用强制 `requiresHumanReview=true`、`confidence` 为 LOW/MEDIUM/HIGH；当前本地适配器固定 LOW。审计 `AI_TUTOR_ANSWERED/AI_TUTOR_FAILED/AI_DRAFT_SUBMITTED_FOR_REVIEW/AI_EVALUATION_RUN` 仅记技术 ID/耗时/状态/内部错误码，不记问题原文或回答正文。幂等记录 `request_hash` 与 AI 输入摘要使用 keyed HMAC-SHA256；密钥轮换会影响未过期幂等键及加密缓存，上线后需按运维窗口谨慎轮换。评测直接调用本地适配器，不占用户限流额度；真实 `/v1/ai/chat` 已实现对话上下文（最多10条）但不持久化会话、不实现流式、自动评分或媒体生成 UI。当前未使用真实 API Key 对其供应商做验收，上线前须在沙箱/免费小额度验证上游协议与计费。
 
 ## 9. 错误码
 
@@ -226,7 +267,13 @@ AI 调用强制 `requiresHumanReview=true`、`confidence` 为 LOW/MEDIUM/HIGH；
 | `MPE-03-404` | 404 | 资源不存在（或报告未生成） |
 | `MPE-03-409` | 409 | 状态冲突（重复提交/复核、请求处理中） |
 | `MPE-03-410` | 409 | 幂等 key 重用于不同请求体 |
-| `MPE-04-001` | 502 | 外部依赖错误（预留） |
+| `MPE-04-001` | 502 | 外部依赖（含 AI 上游）暂时不可用 |
+| `MPE-03-002` | 429 | 今日 AI 配额或请求频率达到上限（前端 quota-exceeded 映射） |
+| `MPE-04-002` | 503 | AI 服务停用/降级或上游受限（前端错误） |
+| `MPE-05-002` | 504 | AI 上游响应超时（前端 timeout 映射） |
+| `MPE-05-003` | 408 | 请求取消 |
+| `MPE-05-004` | 503 | AI 尚未配置（前端 not-configured 映射） |
+| `MPE-05-005` | 501 | 功能尚未实现（保留，不再与 AI 超时冲突） |
 | `MPE-05-001` | 500 | 未预期系统错误（响应不暴露堆栈） |
 
 ## 10. 健康检查
