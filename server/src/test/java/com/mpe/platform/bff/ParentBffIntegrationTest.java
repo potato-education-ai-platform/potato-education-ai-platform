@@ -135,6 +135,22 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(jsonPost("/v1/bff/parent/children/bind", bearer, "parent-child-bind-1",
                         Map.of("studentNo", "20260703", "code", "123456")))
                 .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/parent/messages").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.childName").value("马小薯"))
+                .andExpect(jsonPath("$.data.notice.title").value("消息服务尚未接入"))
+                .andExpect(jsonPath("$.data.conversations").isEmpty())
+                .andExpect(jsonPath("$.data.meetingStatus").isEmpty());
+        mockMvc.perform(get("/v1/bff/parent/messages").param("childId", String.valueOf(otherChild))
+                        .header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.empty").value(true));
+        mockMvc.perform(jsonPost("/v1/bff/parent/messages/send", bearer, "parent-message-send-1",
+                        Map.of("childId", String.valueOf(ownChild), "convId", "x", "text", "不会成功")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/parent/messages/meeting", bearer, "parent-message-meeting-1",
+                        Map.of("childId", String.valueOf(ownChild), "id", "m1", "action", "join")))
+                .andExpect(status().isNotImplemented());
         mockMvc.perform(get("/v1/bff/parent/schedule").param("childId", String.valueOf(ownChild))
                         .header("Authorization", bearer))
                 .andExpect(status().isOk())

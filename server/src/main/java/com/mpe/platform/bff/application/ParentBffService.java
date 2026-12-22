@@ -414,6 +414,29 @@ public class ParentBffService {
         throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "孩子绑定码、学校确认与关系管理流程尚未接入，连接受理也未保存");
     }
 
+    public Map<String, Object> messages(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        Map<String, Object> notice = new LinkedHashMap<>();
+        notice.put("title", "消息服务尚未接入");
+        notice.put("text", "当前没有真实的班级通知或家校会话数据；消息发送与家长会回复尚未接入，不会伪造老师回复。");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(idOf(child)));
+        result.put("childName", child.get("name"));
+        result.put("notice", notice);
+        result.put("conversations", List.of());
+        result.put("dayLabel", "");
+        result.put("reply", "");
+        result.put("meetingStatus", Map.of());
+        return result;
+    }
+
+    public Map<String, Object> unsupportedMessageAction(AuthPrincipal principal, Map<String, Object> body) {
+        parentScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "家校消息发送与家长会回复尚未接入，未发送或保存任何内容");
+    }
+
     private ParentScope parentScope(AuthPrincipal principal) {
         if (principal == null || !"PARENT".equalsIgnoreCase(principal.activeRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅家长可以使用家长端接口");

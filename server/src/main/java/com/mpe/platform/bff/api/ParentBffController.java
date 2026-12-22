@@ -110,6 +110,30 @@ public class ParentBffController {
                 () -> service.unsupportedChildAction(principal, body)));
     }
 
+    @GetMapping("/messages")
+    public ApiResponse<Map<String, Object>> messages(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.messages(principal, childId));
+    }
+
+    @PostMapping("/messages/send")
+    public ApiResponse<Map<String, Object>> sendMessage(@AuthenticationPrincipal AuthPrincipal principal,
+                                                        @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                        @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                        @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:messages:send", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedMessageAction(principal, body)));
+    }
+
+    @PostMapping("/messages/meeting")
+    public ApiResponse<Map<String, Object>> meetingReply(@AuthenticationPrincipal AuthPrincipal principal,
+                                                         @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                         @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                         @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:messages:meeting", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedMessageAction(principal, body)));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
                                     Supplier<Map<String, Object>> action) {
