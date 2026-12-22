@@ -496,11 +496,16 @@ public class StudentBffService {
                 .addValue("leaveDate", java.sql.Date.valueOf(leaveDate))) > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
         }
-        long id = insertReturning("""
-                INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
-                VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
-                """, params().addValue("studentId", scope.studentId()).addValue("schoolId", scope.schoolId())
-                .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        long id;
+        try {
+            id = insertReturning("""
+                    INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
+                    VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
+                    """, params().addValue("studentId", scope.studentId()).addValue("schoolId", scope.schoolId())
+                    .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
+        }
         auditService.record(scope.schoolId(), principal.accountId(), "STUDENT_LEAVE_SUBMITTED", "STUDENT_LEAVE",
                 String.valueOf(id), Map.of("type", type));
         Map<String, Object> leave = new LinkedHashMap<>();

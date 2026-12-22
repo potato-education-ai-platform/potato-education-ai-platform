@@ -155,6 +155,20 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 V17 `mpe_student_leave(id, student_id, school_id, leave_type, leave_date, reason, status, timestamps)`，外键到学生/学校。前端 Schedule/Growth/Tools/Explore 已切 BFF。
 
+## 3D. 家长端 BFF（核心批次）
+
+所有 `/v1/bff/parent/*` 要求 activeRole PARENT，并且只能访问 `mpe_guardian` 本人 `mpe_guardian_student_binding` 中 `status=ACTIVE` 且 `(revoked_at IS NULL OR revoked_at > now)` 的学生（种子父账号绑定马小薯）。其他人孩子、未知 childId、缺失 childId 都返回 `{empty:true}`，不回退到其他孩子。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/parent/children?childId=` | `childId/childName/children`（绑定孩子真实姓名、班、学号、学校、头像字）；仅绑定 ACTIVE 学生账号可见；`settings` 仅返回默认展示值（maxHours/nightOff/community/gameLimit/nightWindow），`scopeNote` 明确设备/权限控制未接入、保存不会生效；`slider` 1–4/0.5，`pendingChildren/guardians` 空 |
+| GET | `/v1/bff/parent/home?childId=` | `stats` 真实已完成课时、已选课程、请假申请数；`todayTimeline/homeworkFeed/todos/quickEntries` 无真实数据源为空；`aiBrief` 明确暂无足够真实学情、非生成式摘要；`leaveRecords` 真实记录 |
+| GET | `/v1/bff/parent/report?childId=&range=` | **仅累计口径**（range 固定返回 term，ranges 仅 `{key:'term',label:'累计'}`；前端范围切换只保留“累计（当前仅支持）”）：真实累计已完成课时/累计已选课程/请假申请数；考试记录标“未接入”而不显示0场；`bars/radar/exams` 空、`fullMark '—'`；`advice/adviceFallback` 明确暂无真实考试数据、非周期结论、`adviceGenerated:false`；前端标题/导出标题改“家长伴学建议（暂无个性化生成）”，不宣称AI |
+| GET | `/v1/bff/parent/schedule?childId=` | 课表 days周一至周五、`timetable:[]`，`attendance:{tag:'未接入',timeline:[],summary}`，stats 未接入/请假记录真实数，leaveTypes/leaveRecords；不造考勤结论 |
+| POST | `/v1/bff/parent/leave` | `{childId,type∈病假\|事假\|其他,date:YYYY-MM-DD,reason≤200}`；child 必须当前有效绑定 ACTIVE 学生（否则403）；date 今天起365天内；同学生同日 PENDING 冲突409；写 `mpe_student_leave` PENDING+审计，返回 `{ok,leave.status:'待审批'}`；与学生在同一表，学生端可见；无审批通过流程。V18 生成列唯一约束 `(pending_student_id,pending_leave_date)` 仅对 PENDING 生效，并发/跨家长/学生互抢时数据库兜底且服务捕获为409 |
+
+已切 BFF：Parent HomeView/ReportView/ScheduleView。未切/未实现：ChildView（孩子中心、settings/save、绑定码、邀请家人）、成长档案 Portfolio、Message、Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education、Profile（通知设置）。这些领域外部能力未接入，不伪造。V18 新增 PENDING 请假唯一约束（复用 V17 mpe_student_leave）。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

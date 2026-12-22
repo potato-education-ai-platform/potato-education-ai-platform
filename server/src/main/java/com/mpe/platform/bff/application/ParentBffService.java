@@ -62,6 +62,7 @@ public class ParentBffService {
         if (child == null) return Map.of("empty", true);
         long studentId = idOf(child);
         List<Map<String, Object>> leaves = leaves(scope, studentId);
+        long leaveCount = leaveCount(studentId);
         long completed = count("""
                 SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
                 WHERE e.student_id = :studentId AND lp.status = 'COMPLETED'
@@ -74,7 +75,7 @@ public class ParentBffService {
         result.put("stats", List.of(
                 metric("已完成课时", String.valueOf(completed), "节", "check-circle"),
                 metric("已选课程", String.valueOf(enrolled), "门", "book-open"),
-                metric("请假申请", String.valueOf(leaves.size()), "次", "file-text")));
+                metric("请假申请", String.valueOf(leaveCount), "次", "file-text")));
         result.put("todayTimeline", List.of());
         result.put("homeworkFeed", List.of());
         Map<String, Object> brief = new LinkedHashMap<>();
@@ -94,7 +95,8 @@ public class ParentBffService {
         ParentScope scope = parentScope(principal);
         Map<String, Object> child = child(scope, rawChildId);
         if (child == null) return Map.of("empty", true);
-        String range = List.of("week", "month", "term").contains(rawRange) ? rawRange : "term";
+        // 当前只提供累计口径；不把全历史累计数字伪装成周/月统计。
+        String range = "term";
         long studentId = idOf(child);
         long completed = count("""
                 SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
@@ -102,16 +104,18 @@ public class ParentBffService {
                 """, params().addValue("studentId", studentId));
         long enrolled = count("SELECT COUNT(*) FROM mpe_course_enrollment WHERE student_id = :studentId",
                 params().addValue("studentId", studentId));
-        String advice = "当前暂无足够的真实考试/测验数据生成个性化建议；课程进度与请假记录为真实数据。";
+        long leaveCount = leaveCount(studentId);
+        String advice = "当前暂无足够的真实考试/测验数据生成个性化建议；下方为累计课程进度与请假记录，并非本周/本月统计。";
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("childId", String.valueOf(studentId));
         result.put("childName", child.get("name"));
         result.put("range", range);
-        result.put("ranges", List.of(option("week", "本周"), option("month", "本月"), option("term", "本学期")));
+        result.put("ranges", List.of(option("term", "累计")));
         result.put("stats", List.of(
-                metric("已完成课时", String.valueOf(completed), "节", "check-circle"),
-                metric("已选课程", String.valueOf(enrolled), "门", "book-open"),
-                metric("考试记录", "0", "条", "file-text")));
+                metric("累计已完成课时", String.valueOf(completed), "节", "check-circle"),
+                metric("累计已选课程", String.valueOf(enrolled), "门", "book-open"),
+                metric("请假申请", String.valueOf(leaveCount), "次", "file-text"),
+                metric("考试记录", "未接入", null, "file-text")));
         result.put("fullMark", "—");
         result.put("bars", List.of());
         result.put("radar", List.of());
@@ -128,6 +132,7 @@ public class ParentBffService {
         if (child == null) return Map.of("empty", true);
         long studentId = idOf(child);
         List<Map<String, Object>> leaves = leaves(scope, studentId);
+        long leaveCount = leaveCount(studentId);
         Map<String, Object> attendance = new LinkedHashMap<>();
         attendance.put("tag", "未接入");
         attendance.put("timeline", List.of());
@@ -138,7 +143,7 @@ public class ParentBffService {
         result.put("stats", List.of(
                 metric("课表", "未接入", null, "calendar"),
                 metric("考勤", "未接入", null, "check-circle"),
-                metric("请假申请", String.valueOf(leaves.size()), "次", "file-text")));
+                metric("请假申请", String.valueOf(leaveCount), "次", "file-text")));
         result.put("days", List.of("周一", "周二", "周三", "周四", "周五"));
         result.put("timetable", List.of());
         result.put("attendance", attendance);
@@ -172,13 +177,17 @@ public class ParentBffService {
                 .addValue("leaveDate", java.sql.Date.valueOf(leaveDate))) > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
         }
-        jdbc.update("""
-                INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
-                VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
-                """, params().addValue("studentId", studentId).addValue("schoolId",
-                        jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
-                                params().addValue("studentId", studentId), Long.class))
-                .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        try {
+            jdbc.update("""
+                    INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
+                    VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
+                    """, params().addValue("studentId", studentId).addValue("schoolId",
+                            jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
+                                    params().addValue("studentId", studentId), Long.class))
+                    .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
+        }
         auditService.record(jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
                         params().addValue("studentId", studentId), Long.class), principal.accountId(), "PARENT_LEAVE_SUBMITTED", "STUDENT",
                 String.valueOf(studentId), Map.of("type", type));
@@ -208,6 +217,11 @@ public class ParentBffService {
         return out;
     }
 
+    private long leaveCount(long studentId) {
+        return count("SELECT COUNT(*) FROM mpe_student_leave WHERE student_id = :studentId",
+                params().addValue("studentId", studentId));
+    }
+
     private Map<String, Object> child(ParentScope scope, String rawChildId) {
         long id;
         try { id = Long.parseLong(rawChildId == null ? "" : rawChildId); }
@@ -227,7 +241,7 @@ public class ParentBffService {
                 JOIN mpe_school sch ON sch.id = s.school_id
                 LEFT JOIN mpe_class_student cs ON cs.student_id = s.id AND cs.left_at IS NULL
                 LEFT JOIN mpe_class c ON c.id = cs.class_id
-                WHERE g.account_id = :accountId
+                WHERE g.account_id = :accountId AND a.status = 'ACTIVE'
                 ORDER BY s.id, c.id
                 """, params().addValue("accountId", scope.accountId()).addValue("now", Timestamp.from(scope.now())));
         Map<Long, Map<String, Object>> unique = new LinkedHashMap<>();

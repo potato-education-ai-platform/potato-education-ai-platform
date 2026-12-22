@@ -30,11 +30,8 @@ const childName = computed(function () { return session.child ? mergeChildProfil
 
 // 时间范围 + 当前孩子都是取数参数：切换后重新取数，切换中保留旧内容
 const range = ref('term')
-const rangeOptions = [
-  { key: 'week', label: '本周' },
-  { key: 'month', label: '本月' },
-  { key: 'term', label: '本学期' }
-]
+// 当前 BFF 只提供累计口径，不能把累计数字显示成周/月结论。
+const rangeOptions = [{ key: 'term', label: '累计（当前仅支持）' }]
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value, range: range.value }
 const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/report', params)

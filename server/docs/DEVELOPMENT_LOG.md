@@ -432,3 +432,15 @@
   - tools：仅6个本机工具元数据（计算器/思维导图/单词/古诗/公式/计划），实际功能在浏览器本地，不宣称服务端 AI。
   - explore：无真实专题数据时 topics=[]、chips 仅 all、banner 明确“探索内容尚未接入”，不复制演示专题。
 - Schedule/Growth/Tools/Explore 四前端切 BFF，mock 前缀回退保留。测试 StudentBffIntegrationTest 扩展：schedule 空 periods、空 leaves；非法日期 400；合法病假写库、回读待审批；growth stats4/空数组/comment；tools 6项；explore 空 topic/banner；targeted通过，typecheck通过。独立审查 `bff-student-extra-review`（7496a8c）：**P0=0、P1=0、P2=3**（请假日期范围/重复申请、请假总数受100条LIMIT影响、Growth标题仍写AI评语）；`8f4f443` 修复：date须今天起365天内、同学生同日PENDING冲突409、请假统计独立COUNT、Growth标题改“学习反馈（占位说明）”。全量测试 33/33 通过（最终重跑）。
+
+## 18. 2026-12-22 晚：家长端核心 BFF
+
+- `6440384` 新增 `ParentBffService/Controller`，家长端三页切 BFF；无新迁移，复用 V17 `mpe_student_leave`。
+- 数据边界：parentScope 要求 activeRole PARENT + 本人 `mpe_guardian`（按 account）；children/home/report/schedule 均只通过本人 binding（status=ACTIVE，revoked_at NULL 或 >now）找孩子，childId 必须等于某个绑定学生 id，否则 `{empty:true}`；自己孩子不存在跨校数据时不会查到他校孩子（种子父账号绑定马小薯）。
+- `GET children`：绑定孩子真实姓名/班/学号/学校；settings 默认仅展示，scopeNote 明确设备权限未接入；guardians/pendingChildren 空。
+- `GET home`：stats 真实已完成课时/已选课程/请假数；todayTimeline/homeworkFeed/todos/quickEntries 空；aiBrief 明确暂无足够真实学情；leaveRecords 真实。
+- `GET report`：week/month/term 白名单（未知 term）；stats 真实；bars/radar/exams 空、fullMark '—'、advice/adviceFallback 明确暂无真实考试数据、adviceGenerated=false；前端标题/导出改为“家长伴学建议（暂无个性化生成）”，不再把占位建议称 AI。
+- `GET schedule`：days 周一至周五、timetable=[]、attendance.tag='未接入' 且空 timeline/summary 说明；请假真实列表。
+- `POST leave`：仅本人绑定孩子，type 三选一、date 今天起365天内、reason1–200、同学生同日 PENDING 409、真实写 PENDING+审计，返回待审批；与学生在同一表，学生端也可见。
+- 测试 `ParentBffIntegrationTest`：绑定孩子真实字段、他人/未知/空childId empty、报告白名单/空数据、空课表、越权请假403/过去日期400/合法写库/重复409/回读、教师调用403、绑定撤销后 empty；targeted通过，typecheck通过。
+- 独立审查 `bff-parent-core-review`（6440384）：**P0=0、P1=2、P2=3**。P1-1 report 把累计数字显示为周/月；P1-2 PENDING 同学生同日 COUNT+INSERT 可并发绕过。修复：report 只提供累计口径（ranges 仅累计，前端下拉只剩“累计（当前仅支持）”，标签明确“累计已完成课时/累计已选课程”，考试“未接入”不再显示0条）；新增 V18 生成列唯一约束 `(pending_student_id,pending_leave_date)` 仅 PENDING 生效，学生/家长服务捕获 DuplicateKeyException 为409，测试额外断言绕过预检查的重复 raw insert 被数据库拒绝。P2：请假统计改全量 COUNT 不受LIMIT100；停用学生账号不再作为可读/可请假绑定；homeworkFeed 等仍诚实空。全量测试和推送待最终收尾。

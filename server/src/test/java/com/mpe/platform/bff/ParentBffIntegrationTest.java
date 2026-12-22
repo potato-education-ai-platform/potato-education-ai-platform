@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,8 +57,10 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
                         .param("range", "bogus").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.range").value("term"))
-                .andExpect(jsonPath("$.data.ranges.length()").value(3))
-                .andExpect(jsonPath("$.data.stats.length()").value(3))
+                .andExpect(jsonPath("$.data.ranges.length()").value(1))
+                .andExpect(jsonPath("$.data.ranges[0].label").value("累计"))
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.stats[0].label").value("累计已完成课时"))
                 .andExpect(jsonPath("$.data.bars").isEmpty())
                 .andExpect(jsonPath("$.data.radar").isEmpty())
                 .andExpect(jsonPath("$.data.exams").isEmpty())
@@ -102,6 +105,12 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.leaveRecords[0].status").value("待审批"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_student_leave WHERE student_id = ?",
                 Integer.class, ownChild)).isEqualTo(1);
+        // 即使绕过服务的预检查，数据库唯一约束也必须兜底阻止第二条同学生同日 PENDING。
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
+                VALUES (?, 1, '事假', ?, '绕过服务预检查的重复申请', 'PENDING')
+                """, ownChild, java.sql.Date.valueOf(leaveDate)))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
 
         LoginSession teacher = login("TEA12345", "12345678", "TEACHER");
         mockMvc.perform(get("/v1/bff/parent/home").param("childId", String.valueOf(ownChild))
