@@ -119,6 +119,41 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                         Map.of("courseTitle", "不存在课程", "lessonNo", 1, "text", "不应保存")))
                 .andExpect(status().isNotFound());
 
+        // 课表/考勤无真实数据源为空，请假申请真实落库并回读。
+        mockMvc.perform(get("/v1/bff/student/schedule").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.periods").isEmpty())
+                .andExpect(jsonPath("$.data.leaves").isEmpty());
+        mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-bad",
+                        Map.of("type", "病假", "date", "not-a-date", "reason", "测试")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(jsonPost("/v1/bff/student/leave", bearer, "student-leave-1",
+                        Map.of("type", "病假", "date", "2026-12-24", "reason", "感冒休息")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.leave.status").value("待审批"))
+                .andExpect(jsonPath("$.data.leave.id").isNotEmpty());
+        mockMvc.perform(get("/v1/bff/student/schedule").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.leaves[0].type").value("病假"))
+                .andExpect(jsonPath("$.data.leaves[0].date").value("2026-12-24"))
+                .andExpect(jsonPath("$.data.leaves[0].status").value("待审批"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_student_leave WHERE student_id = ?",
+                Integer.class, studentId)).isEqualTo(1);
+        mockMvc.perform(get("/v1/bff/student/growth").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.radar").isArray())
+                .andExpect(jsonPath("$.data.medals").isArray())
+                .andExpect(jsonPath("$.data.comment").isNotEmpty());
+        mockMvc.perform(get("/v1/bff/student/tools").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list.length()").value(6))
+                .andExpect(jsonPath("$.data.list[0].key").value("calc"));
+        mockMvc.perform(get("/v1/bff/student/explore").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.topics").isEmpty())
+                .andExpect(jsonPath("$.data.banner.title").value("探索内容尚未接入"));
+
         LoginSession teacher = login("TEA12345", "12345678", "TEACHER");
         mockMvc.perform(get("/v1/bff/student/profile").header("Authorization", teacher.bearer()))
                 .andExpect(status().isForbidden());

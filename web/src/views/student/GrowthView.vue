@@ -10,7 +10,7 @@ import RadarChart from '@/components/charts/RadarChart.vue'
 import LineChart from '@/components/charts/LineChart.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
 
-const { data, loading, error, reload } = useAsync<any>('/v1/student/growth')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/growth')
 
 // AI 评语详情（5.4）：用 Modal 直接展示接口已返回的评语、雷达与趋势数据，不新增伪造内容
 const detailOpen = ref(false)
@@ -114,7 +114,7 @@ defineOptions({ name: 'student-growth-GrowthView' })
       </section>
 
       <Modal :open="detailOpen" title="AI 综合评语与建议" size="md" @close="detailOpen = false">
-        <AlertBar tone="info" title="AI 模拟评语">以下评语为 AI 模拟内容，未接入真实模型服务商，仅供学习参考。</AlertBar>
+            <AlertBar tone="info" title="评语说明">当前没有足够的真实学情数据时展示占位说明，不代表 AI 模型生成；可在 AI 学伴中获取个性化建议。</AlertBar>
         <div class="row row-start" style="gap: 16px; margin-top: 16px">
           <MascotArt mood="happy" :size="64" />
           <p style="line-height: 1.75">{{ data.comment }}</p>

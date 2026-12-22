@@ -83,6 +83,35 @@ public class StudentBffController {
                 body, () -> service.saveNote(principal, body)));
     }
 
+    @GetMapping("/schedule")
+    public ApiResponse<Map<String, Object>> schedule(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.schedule(principal));
+    }
+
+    @PostMapping("/leave")
+    public ApiResponse<Map<String, Object>> leave(@AuthenticationPrincipal AuthPrincipal principal,
+                                                 @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                 @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:student:leave", firstKey(idemKey, idempotencyKey), body,
+                () -> service.submitLeave(principal, body)));
+    }
+
+    @GetMapping("/growth")
+    public ApiResponse<Map<String, Object>> growth(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.growth(principal));
+    }
+
+    @GetMapping("/tools")
+    public ApiResponse<Map<String, Object>> tools(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.tools(principal));
+    }
+
+    @GetMapping("/explore")
+    public ApiResponse<Map<String, Object>> explore(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.explore(principal));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String idemKey, Object request,
                                     Supplier<Map<String, Object>> action) {

@@ -12,7 +12,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/schedule')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/schedule')
 
 const open = ref(false)
 const type = ref('病假')
@@ -55,7 +55,7 @@ async function submit() {
   const key = newIdempotencyKey('student-leave')
   const payload = { type: type.value, date: date.value, reason: reason.value.trim() }
   try {
-    const res = await apiPost<any>('/v1/student/leave', payload, key)
+    const res = await apiPost<any>('/v1/bff/student/leave', payload, key)
     const leave = res.data && res.data.leave ? res.data.leave : { ...payload, status: '待审批' }
     if (data.value) {
       const prev = Array.isArray(data.value.leaves) ? data.value.leaves : []

@@ -439,6 +439,136 @@ public class StudentBffService {
         return result;
     }
 
+    // ------------------------------------------------------------------ schedule/growth/tools/explore
+    public Map<String, Object> schedule(AuthPrincipal principal) {
+        StudentScope scope = studentScope(principal);
+        List<Map<String, Object>> leaveRows = jdbc.queryForList("""
+                SELECT id, leave_type, DATE_FORMAT(leave_date, '%Y-%m-%d') AS leave_date, reason, status
+                FROM mpe_student_leave WHERE student_id = :studentId ORDER BY id DESC LIMIT 100
+                """, params().addValue("studentId", scope.studentId()));
+        List<Map<String, Object>> leaves = new ArrayList<>();
+        for (Map<String, Object> row : leaveRows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", String.valueOf(row.get("id")));
+            item.put("type", String.valueOf(row.get("leave_type")));
+            item.put("date", String.valueOf(row.get("leave_date")));
+            item.put("reason", String.valueOf(row.get("reason")));
+            item.put("status", leaveStatus(String.valueOf(row.get("status"))));
+            leaves.add(item);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("stats", List.of(
+                metric("本月出勤", "未接入", "天", "check-circle"),
+                metric("准时到校率", "未接入", null, "clock"),
+                metric("在线直播出勤", "未接入", null, "video"),
+                metric("请假记录", String.valueOf(leaves.size()), "次", "file-text")));
+        result.put("periods", List.of());
+        result.put("grid", List.of());
+        result.put("attendance", List.of());
+        result.put("leaveTypes", List.of("病假", "事假", "其他"));
+        result.put("leaves", leaves);
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> submitLeave(AuthPrincipal principal, Map<String, Object> body) {
+        StudentScope scope = studentScope(principal);
+        String type = body.get("type") == null ? "" : String.valueOf(body.get("type")).trim();
+        if (!List.of("病假", "事假", "其他").contains(type)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "请假类型不正确");
+        }
+        String date = body.get("date") == null ? "" : String.valueOf(body.get("date")).trim();
+        java.time.LocalDate leaveDate;
+        try { leaveDate = java.time.LocalDate.parse(date); }
+        catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "请假日期格式应为 YYYY-MM-DD"); }
+        String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();
+        if (reason.isEmpty() || reason.length() > 200) throw new BusinessException(ErrorCode.VALIDATION, "请假事由需为1到200字");
+        long id = insertReturning("""
+                INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
+                VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
+                """, params().addValue("studentId", scope.studentId()).addValue("schoolId", scope.schoolId())
+                .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        auditService.record(scope.schoolId(), principal.accountId(), "STUDENT_LEAVE_SUBMITTED", "STUDENT_LEAVE",
+                String.valueOf(id), Map.of("type", type));
+        Map<String, Object> leave = new LinkedHashMap<>();
+        leave.put("id", String.valueOf(id));
+        leave.put("type", type);
+        leave.put("date", date);
+        leave.put("reason", reason);
+        leave.put("status", "待审批");
+        return Map.of("ok", true, "leave", leave);
+    }
+
+    public Map<String, Object> growth(AuthPrincipal principal) {
+        StudentScope scope = studentScope(principal);
+        long completed = count("""
+                SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
+                WHERE e.student_id = :studentId AND lp.status = 'COMPLETED'
+                """, params().addValue("studentId", scope.studentId()));
+        long enrolled = count("SELECT COUNT(*) FROM mpe_course_enrollment WHERE student_id = :studentId",
+                params().addValue("studentId", scope.studentId()));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("stats", List.of(
+                metric("已完成课时", String.valueOf(completed), "节", "check-circle"),
+                metric("已选课程", String.valueOf(enrolled), "门", "book-open"),
+                metric("已获勋章", "0", "枚", "medal"),
+                metric("本周排名", "未接入", null, "trophy")));
+        result.put("radar", List.of());
+        result.put("trend", List.of());
+        result.put("comment", "当前暂无足够的真实学情数据生成综合评语；请完成课程与作业，或前往 AI 学伴获取个性化建议。");
+        result.put("unlocked", 0);
+        result.put("medals", List.of());
+        result.put("milestones", List.of());
+        return result;
+    }
+
+    public Map<String, Object> tools(AuthPrincipal principal) {
+        studentScope(principal);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (String[] t : new String[][]{
+                {"calc", "科学计算器", "计算表达式与常用科学函数", "calculator"},
+                {"mind", "思维导图笔记", "整理知识框架（本机编辑）", "mindmap"},
+                {"words", "英语单词本", "本地单词记忆练习", "book"},
+                {"poem", "古诗词背诵助手", "本地背诵与自测", "book-open"},
+                {"formula", "公式速查手册", "本地公式速查", "sigma"},
+                {"plan", "学习计划清单", "本地任务清单", "list-checks"}}) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("key", t[0]); item.put("title", t[1]); item.put("desc", t[2]); item.put("icon", t[3]);
+            list.add(item);
+        }
+        return Map.of("list", list);
+    }
+
+    public Map<String, Object> explore(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> banner = new LinkedHashMap<>();
+        banner.put("title", "探索内容尚未接入");
+        banner.put("desc", "当前没有可用的真实探索专题。");
+        banner.put("detail", "探索内容需要编辑运营后台配合，当前后端没有专题数据源；未使用演示专题冒充真实内容。");
+        banner.put("cover", "geo");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("chips", List.of(option("all", "全部推荐")));
+        result.put("banner", banner);
+        result.put("topics", List.of());
+        return result;
+    }
+
+    private String leaveStatus(String status) {
+        return switch (status) {
+            case "APPROVED" -> "已批准";
+            case "REJECTED" -> "已驳回";
+            default -> "待审批";
+        };
+    }
+
+    private long insertReturning(String sql, MapSqlParameterSource params) {
+        org.springframework.jdbc.support.KeyHolder keys = new org.springframework.jdbc.support.GeneratedKeyHolder();
+        jdbc.update(sql, params, keys, new String[]{"id"});
+        Number id = keys.getKey();
+        if (id == null) throw new IllegalStateException("insert failed");
+        return id.longValue();
+    }
+
     // ------------------------------------------------------------------ scope/helpers
     private StudentScope studentScope(AuthPrincipal principal) {
         if (principal == null || !"STUDENT".equalsIgnoreCase(principal.activeRole())) {
