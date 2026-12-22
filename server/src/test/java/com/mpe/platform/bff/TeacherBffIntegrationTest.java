@@ -44,6 +44,34 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.roster[?(@.name == '马小薯')].studentNo").value("20260702"))
                 .andExpect(jsonPath("$.data.stats[0].value").value("2"))
                 .andExpect(jsonPath("$.data.notices").isArray());
+        // 同班另一位教师的作业/成绩不得进入当前教师名册聚合，且已批改状态必须用 REVIEWED。
+        long teacherId = jdbc.queryForObject("SELECT id FROM mpe_teacher WHERE account_id = ?", Long.class,
+                teacher.accountId());
+        long teacher2Id = jdbc.queryForObject("""
+                SELECT t.id FROM mpe_teacher t JOIN mpe_account a ON a.id = t.account_id
+                WHERE a.login_name = 'TEA67890'
+                """, Long.class);
+        jdbc.update("""
+                INSERT INTO mpe_teacher_assignment (teacher_id, class_id, subject_code, assignment_type)
+                VALUES (?, ?, 'MATH', 'SUBJECT')
+                """, teacher2Id, Long.parseLong(classId));
+        long ownHomework = insertHomework(teacherId, Long.parseLong(classId), "本教师补测作业", "20.00");
+        long otherHomework = insertHomework(teacher2Id, Long.parseLong(classId), "其他教师补测作业", "99.00");
+        long student1 = jdbc.queryForObject("""
+                SELECT s.id FROM mpe_student s JOIN mpe_account a ON a.id = s.account_id WHERE a.login_name = 'STU12345'
+                """, Long.class);
+        jdbc.update("""
+                INSERT INTO mpe_submission (homework_id, student_id, status, content_text, submitted_at,
+                    final_score, review_status) VALUES (?, ?, 'REVIEWED', '答案', NOW(6), 14.00, 'REVIEWED')
+                """, ownHomework, student1);
+        jdbc.update("""
+                INSERT INTO mpe_submission (homework_id, student_id, status, content_text, submitted_at,
+                    final_score, review_status) VALUES (?, ?, 'REVIEWED', '答案', NOW(6), 99.00, 'REVIEWED')
+                """, otherHomework, student1);
+        mockMvc.perform(get("/v1/bff/teacher/classes").param("classId", classId).header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roster[?(@.name == '马小薯')].score").value("70.0"))
+                .andExpect(jsonPath("$.data.roster[?(@.name == '马小薯')].submitRate").value(100));
         mockMvc.perform(get("/v1/bff/teacher/profile").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.realName").value("王老师"))
@@ -60,6 +88,9 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stats.length()").value(4))
                 .andExpect(jsonPath("$.data.distribution.length()").value(4))
+                .andExpect(jsonPath("$.data.stats[?(@.label == '班级均分')].value").value("70.0"))
+                .andExpect(jsonPath("$.data.distribution[1].label").value("及格"))
+                .andExpect(jsonPath("$.data.distribution[1].value").value(1))
                 .andExpect(jsonPath("$.data.warnings").isArray());
 
         // 首页未读通知是真实 DB 数据；待办完成态写入服务端并在回读生效。
@@ -115,5 +146,16 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
             throws Exception {
         return post(path).header("Authorization", bearer).header("Idempotency-Key", idemKey)
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+    }
+
+    private long insertHomework(long teacherId, long classId, String title, String totalScore) {
+        jdbc.update("""
+                INSERT INTO mpe_homework (school_id, class_id, subject_code, title, due_at, status,
+                    total_score, created_by_teacher_id, published_at)
+                SELECT school_id, ?, 'MATH', ?, DATE_ADD(NOW(6), INTERVAL 1 DAY), 'PUBLISHED', ?, ?, NOW(6)
+                FROM mpe_teacher WHERE id = ?
+                """, classId, title, new java.math.BigDecimal(totalScore), teacherId, teacherId);
+        return jdbc.queryForObject("SELECT id FROM mpe_homework WHERE title = ? AND created_by_teacher_id = ?",
+                Long.class, title, teacherId);
     }
 }

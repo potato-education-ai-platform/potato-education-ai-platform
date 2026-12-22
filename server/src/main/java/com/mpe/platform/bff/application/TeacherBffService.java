@@ -104,7 +104,7 @@ public class TeacherBffService {
 
     @Transactional
     public Map<String, Object> toggleTask(AuthPrincipal principal, Map<String, Object> body) {
-        teacherScope(principal);
+        TeacherScope scope = teacherScope(principal);
         String id = required(body, "id", "缺少待办编号");
         if (!TASK_IDS.contains(id)) throw new BusinessException(ErrorCode.VALIDATION, "未知的待办编号");
         if (!(body.get("done") instanceof Boolean done)) {
@@ -114,6 +114,8 @@ public class TeacherBffService {
                 INSERT INTO mpe_teacher_task_state (account_id, task_key, done) VALUES (:accountId, :key, :done)
                 ON DUPLICATE KEY UPDATE done = VALUES(done)
                 """, params().addValue("accountId", principal.accountId()).addValue("key", id).addValue("done", done ? 1 : 0));
+        auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_TASK_TOGGLED",
+                "TEACHER_TASK", id, Map.of("done", done));
         return Map.of("ok", true, "id", id, "done", done);
     }
 
@@ -213,17 +215,21 @@ public class TeacherBffService {
         }
         List<Map<String, Object>> rosterRows = jdbc.queryForList("""
                 SELECT s.id, s.student_no, a.display_name, s.account_id,
-                       (SELECT ROUND(AVG(sr.final_score),1) FROM mpe_submission sr
+                       (SELECT ROUND(AVG(sr.final_score * 100.0 / hr.total_score),1) FROM mpe_submission sr
                         JOIN mpe_homework hr ON hr.id = sr.homework_id
                         WHERE sr.student_id = s.id AND hr.class_id = :classId
-                          AND sr.review_status = 'COMPLETED' AND sr.final_score IS NOT NULL) AS avg_score,
+                          AND hr.created_by_teacher_id = :teacherId
+                          AND hr.total_score > 0
+                          AND sr.review_status = 'REVIEWED' AND sr.final_score IS NOT NULL) AS avg_score,
                        (SELECT COUNT(*) FROM mpe_submission ss JOIN mpe_homework hh ON hh.id = ss.homework_id
-                        WHERE ss.student_id = s.id AND hh.class_id = :classId) AS submitted_count,
-                       (SELECT COUNT(*) FROM mpe_homework hh WHERE hh.class_id = :classId AND hh.status = 'PUBLISHED') AS homework_count
+                        WHERE ss.student_id = s.id AND hh.class_id = :classId
+                          AND hh.created_by_teacher_id = :teacherId) AS submitted_count,
+                       (SELECT COUNT(*) FROM mpe_homework hh WHERE hh.class_id = :classId
+                          AND hh.created_by_teacher_id = :teacherId AND hh.status = 'PUBLISHED') AS homework_count
                 FROM mpe_class_student cs JOIN mpe_student s ON s.id = cs.student_id
                 JOIN mpe_account a ON a.id = s.account_id
                 WHERE cs.class_id = :classId AND cs.left_at IS NULL ORDER BY s.id
-                """, params().addValue("classId", klass.id()));
+                """, params().addValue("classId", klass.id()).addValue("teacherId", scope.teacherId()));
         List<Map<String, Object>> roster = new ArrayList<>();
         for (Map<String, Object> row : rosterRows) {
             Object avg = row.get("avg_score");
@@ -307,7 +313,8 @@ public class TeacherBffService {
             return empty;
         }
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT ROUND(AVG(s.final_score),1) AS avg_score, COUNT(s.final_score) AS graded,
+                SELECT ROUND(AVG(CASE WHEN h.total_score > 0 THEN s.final_score * 100.0 / h.total_score END),1) AS avg_score,
+                       COUNT(CASE WHEN h.total_score > 0 AND s.final_score IS NOT NULL THEN 1 END) AS graded,
                        COUNT(DISTINCT s.student_id) AS submitted_students
                 FROM mpe_submission s JOIN mpe_homework h ON h.id = s.homework_id
                 WHERE h.class_id = :classId AND h.created_by_teacher_id = :teacherId
@@ -320,12 +327,14 @@ public class TeacherBffService {
                 params().addValue("id", klass.id()));
         List<Map<String, Object>> distribution = new ArrayList<>();
         String[] labels = {"不及格", "及格", "良好", "优秀"};
-        String[] ranges = {"s.final_score < 60", "s.final_score >= 60 AND s.final_score < 75",
-                "s.final_score >= 75 AND s.final_score < 90", "s.final_score >= 90"};
+        String pct = "(s.final_score * 100.0 / h.total_score)";
+        String[] ranges = {pct + " < 60", pct + " >= 60 AND " + pct + " < 75",
+                pct + " >= 75 AND " + pct + " < 90", pct + " >= 90"};
         for (int i = 0; i < labels.length; i++) {
             long count = count("SELECT COUNT(*) FROM mpe_submission s JOIN mpe_homework h ON h.id = s.homework_id "
-                    + "WHERE h.class_id = :classId AND h.created_by_teacher_id = :teacherId AND s.final_score IS NOT NULL AND "
-                    + ranges[i], params().addValue("classId", klass.id()).addValue("teacherId", scope.teacherId()));
+                    + "WHERE h.class_id = :classId AND h.created_by_teacher_id = :teacherId AND s.final_score IS NOT NULL "
+                    + "AND h.total_score > 0 AND " + ranges[i],
+                    params().addValue("classId", klass.id()).addValue("teacherId", scope.teacherId()));
             Map<String, Object> bar = new LinkedHashMap<>();
             bar.put("label", labels[i]);
             bar.put("value", count);
@@ -353,7 +362,7 @@ public class TeacherBffService {
         ClassAccess klass = resolveClass(scope, body.get("classId") == null ? null : String.valueOf(body.get("classId")), true);
         auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_ANALYTICS_EXPORTED", "ANALYTICS",
                 String.valueOf(klass.id()), Map.of("classId", klass.id()));
-        return Map.of("ok", true, "taskId", "export-analytics-" + now().toEpochMilli());
+        return Map.of("ok", true);
     }
 
     // ------------------------------------------------------------------ scope/helpers
@@ -427,7 +436,7 @@ public class TeacherBffService {
         item.put("id", key);
         item.put("label", label);
         item.put("done", done);
-        item.put("tag", Map.of("text", "待完成", "tone", tone));
+        item.put("tag", done ? Map.of("text", "已完成", "tone", "ok") : Map.of("text", "待完成", "tone", tone));
         return item;
     }
 

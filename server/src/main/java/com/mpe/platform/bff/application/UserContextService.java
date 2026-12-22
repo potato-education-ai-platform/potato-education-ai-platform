@@ -33,16 +33,16 @@ public class UserContextService {
         result.put("role", role);
         result.put("name", principal.displayName());
         if ("teacher".equals(role)) {
-            result.put("teacher", teacherContext(principal.accountId()));
+            result.put("teacher", teacherContext(principal.accountId(), principal.schoolId()));
         } else if ("parent".equals(role)) {
             result.put("parent", parentContext(principal.accountId()));
         } else if ("student".equals(role)) {
-            result.put("student", studentContext(principal.accountId()));
+            result.put("student", studentContext(principal.accountId(), principal.schoolId()));
         }
         return result;
     }
 
-    private Map<String, Object> teacherContext(long accountId) {
+    private Map<String, Object> teacherContext(long accountId, Long schoolId) {
         Instant now = Instant.now(clock);
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT c.id, c.class_name, c.grade_code,
@@ -53,8 +53,9 @@ public class UserContextService {
                     AND ta.active_from <= :now AND (ta.active_to IS NULL OR ta.active_to > :now)
                 JOIN mpe_class c ON c.id = ta.class_id
                 WHERE t.account_id = :accountId AND c.school_id = t.school_id
+                  AND t.school_id = :schoolId
                 GROUP BY c.id, c.class_name, c.grade_code ORDER BY c.id
-                """, Map.of("accountId", accountId, "now", Timestamp.from(now)));
+                """, Map.of("accountId", accountId, "now", Timestamp.from(now), "schoolId", schoolId == null ? -1 : schoolId));
         List<Map<String, Object>> classes = new ArrayList<>();
         String defaultId = "";
         for (Map<String, Object> row : rows) {
@@ -112,14 +113,14 @@ public class UserContextService {
         return parent;
     }
 
-    private Map<String, Object> studentContext(long accountId) {
+    private Map<String, Object> studentContext(long accountId, Long schoolId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS student_id, s.student_no, c.id AS class_id, c.class_name
                 FROM mpe_student s
                 LEFT JOIN mpe_class_student cs ON cs.student_id = s.id AND cs.left_at IS NULL
                 LEFT JOIN mpe_class c ON c.id = cs.class_id
-                WHERE s.account_id = :accountId ORDER BY c.id LIMIT 1
-                """, Map.of("accountId", accountId));
+                WHERE s.account_id = :accountId AND s.school_id = :schoolId ORDER BY c.id LIMIT 1
+                """, Map.of("accountId", accountId, "schoolId", schoolId == null ? -1 : schoolId));
         Map<String, Object> student = new LinkedHashMap<>();
         student.put("studentId", "");
         student.put("classId", "");
