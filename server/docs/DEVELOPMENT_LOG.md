@@ -485,4 +485,5 @@
 
 - `5258b48`（无新迁移）：StudentBffService/Controller 新增 `GET /v1/bff/student/community`（静态chips4、posts/groups/stars/reportReasons空、saved/joined false）、`/messages`（contacts/notices[]、threads{}、quickReplies[]、message未接入说明）、`/live`（{empty:true,reason:'live-not-connected'}）、`/portfolio`（chips5静态、metrics/records空、term暂无成长档案数据）。POST community/save、community/groups/join、community/posts、messages/send 全部先studentScope再501不写状态。
 - CommunityView/MessageView/LiveView/PortfolioView 切 BFF；LiveView 加 data.empty AlertBar 分支，在正常直播UI前显示“直播课堂尚未接入”，不显示正在直播/在线/考题，不启用连麦，不调用摄像头麦克风。其余页面空数据由原有空态处理。
-- 测试 StudentBffIntegrationTest 增四GET形状、community save/groups join/posts与messages send 501；targeted通过，typecheck通过。独立审查（bff-student-community-review）和全量测试待收尾。
+- 测试 StudentBffIntegrationTest 增四GET形状、community save/groups join/posts与messages send 501；targeted通过，typecheck通过。
+- 独立审查 `bff-student-community-review`（5258b48）：**P0=0、P1=1、P2=3**。P1：MessageView 未消费 message 提示、空会话仍显示输入框和“本机保存”承诺 → `8d723f9` 已加 unconnected 分支显示服务端 message 并隐藏聊天/输入；P2：社区弹窗旧文案已改为以后端结果为准、作品集空记录禁用下载并显示未接入空态、community三个写接口拆分为独立幂等 scope。Live empty 分支/空数据模板已核安全。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
