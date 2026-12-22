@@ -212,10 +212,12 @@ V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night
 | --- | --- | --- |
 | GET | `/v1/bff/parent/health?childId=` | 仅本人绑定 ACTIVE 孩子，否则 empty；stats 4 项全标“未接入”；fitness/screen/mood 均为明确未接入的空结构（bars/raw/tips/weekBars 空、donut value0/label 未接入），不提供医疗/心理诊断；counselTimes/counselBookings 空；counselHint 说明未接入；mood.actionLabel “心理老师预约（未接入）” |
 | POST | `/v1/bff/parent/health/counsel` | 明确 501：健康档案与心理老师预约未接入，未保存任何预约或健康信息 |
-| GET | `/v1/bff/parent/fees?childId=&paid=` | 仅本人绑定 ACTIVE 孩子，否则 empty；stats 空、chips 五个静态分类、pending null、orders/invoices/services/payMethods 空、`noPaymentBackend:true`；不生成任何假账单/支付方式/缴费状态。FeesView 主内容顶部常驻警告：账单/支付/退款未接入，不显示真实账单也不会付款 |
+| GET | `/v1/bff/parent/fees?childId=&paid=` | 仅本人绑定 ACTIVE 孩子，否则 empty；stats 空、chips 五个静态分类、pending null、orders/invoices/services/payMethods 空、`noPaymentBackend:true`；不生成任何假账单/支付方式/缴费状态。FeesView 主内容顶部常驻警告并识别 noPaymentBackend：显示中性“暂无真实账单数据”，不显示绿色“所有账单均已结清”、不推算0笔/¥0，不合并本机演示办理记录 |
 | POST | `/v1/bff/parent/fees/pay` | 明确 501：真实支付渠道、账单与退款未接入，未发起支付或更改订单状态 |
 
 家长端全部页面（Home/Report/Schedule/Profile/Portfolio/Child/Message/Education/Safety/Health/Fees）已切 `/v1/bff/parent`。支付、医疗/健康诊断、设备管控、真实家庭邀请/绑定码、短信推送仍明确未接入，不伪造成功。学生端仍有作业/练习/社区/消息/直播/AI工具/作品集等待补。
+
+HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示，页面常驻“未接入不代表健康正常、不提供医疗或心理诊断建议”警告。
 
 ## 4. 作业与学情
 
