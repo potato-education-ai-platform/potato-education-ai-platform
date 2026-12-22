@@ -7,21 +7,85 @@
 **本轮交付：** 2026-12-22 前端整改、全面清算与 AI 底层接口适配  
 **技术栈：** Vue 3 + TypeScript + Vue Router + Pinia + Vite 6 + Tailwind CSS 4
 
-## Windows 单机演示安装包（MSI）
+## Windows 单机演示版下载安装教程
 
-前往 [GitHub Releases](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases) 下载最新版本的
-`EduPotato-Demo-Setup-<version>-x64.msi`。这是**一个 MSI 完整演示包**（无需管理员权限，无需另装 Java/MySQL/Node）：
+这是一个**一个 MSI 完整演示包**，面向 Windows 10/11 x64 单机演示。无需管理员权限，也无需预先安装 Java、MySQL 或 Node.js。
 
-- 当前已发布：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
+当前版本：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
 
-- 安装后从开始菜单或桌面打开 **EduPotato Demo**，浏览器访问 `http://127.0.0.1:18080/`
-- 自带 Spring Boot 后端（内嵌生产前端）、精简 Java 17 运行时与本机 MySQL 运行时
-- 首次安装自动初始化演示数据；数据与日志在 `%LOCALAPPDATA%\EduPotatoData`，卸载默认保留
-- 从 Windows“已安装的应用/应用和功能”可正常卸载程序、快捷方式；停止演示进程后再卸载更干净
-- 演示账号与使用说明见安装目录 `README.txt` 或 [installer/README.md](installer/README.md)
-- 发布流水线：`.github/workflows/release-msi.yml`，推送 `v0.1.0` 这类标签时自动测试、构建 MSI 并发布 Release
+### 1. 下载 MSI
 
-> 单机演示包只监听 `127.0.0.1`，不开放局域网，也不包含任何真实 AI Provider API Key；支付、短信、直播推流、文件上传、设备管控、健康遥测等未接入能力保持明确边界。
+1. 打开本仓库的 [GitHub Releases 页面](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases)。
+2. 在最新的正式版本（目前是 `EduPotato Demo v0.1.0`）下方找到 **Assets**。
+3. 点击下载安装包：
+   - [EduPotato-Demo-Setup-0.1.0-x64.msi（约 100MB）](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.0/EduPotato-Demo-Setup-0.1.0-x64.msi)
+   - 同时下载校验文件 [EduPotato-Demo-Setup-0.1.0-x64.msi.sha256](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.0/EduPotato-Demo-Setup-0.1.0-x64.msi.sha256)（可选，但推荐）
+4. 如果浏览器提示下载可能不安全，请先确认文件来自本仓库 Release 页面，并完成下面的 SHA256 校验。
+
+> Releases 列表里还有一个名为 `Runtime dependency: MySQL 9.7.0 ...` 的 Pre-release，它只是给自动构建用的运行时依赖，**普通用户不需要下载**。
+
+### 2. 校验安装包（推荐）
+
+打开 PowerShell，运行：
+
+```powershell
+Get-FileHash "$env:USERPROFILE\Downloads\EduPotato-Demo-Setup-0.1.0-x64.msi" -Algorithm SHA256
+```
+
+把输出的 `Hash` 与下载的 `.msi.sha256` 文件第一段字符串比较；`v0.1.0` 的值为：
+
+```text
+2e35a5d500d8a22d23f80aeab2e247c6b24fd5587c12193d25ed3ffe8f485928
+```
+
+两者一致说明文件下载完整；不一致时不要安装，请重新从本仓库 Release 下载。
+
+### 3. 安装
+
+1. 双击下载好的 `EduPotato-Demo-Setup-0.1.0-x64.msi`。
+2. 等待安装完成。这个安装包是**每用户安装**，不弹 UAC，也不需要管理员权限。
+3. 如果 Windows SmartScreen 提示“Windows 已保护你的电脑”：本安装包当前未做代码签名。确认下载来源并已通过上面的 SHA256 校验后，点击“更多信息” → “仍要运行”。
+4. 安装程序会创建开始菜单和桌面快捷方式 **EduPotato Demo**。
+
+默认安装目录：`%LOCALAPPDATA%\Programs\EduPotato`
+
+### 4. 启动和访问
+
+1. 从开始菜单或桌面打开 **EduPotato Demo**。
+2. 程序会在后台启动本机 MySQL 与 Spring Boot 后端。第一次启动可能需要几秒到几十秒，请等它完成。
+3. 默认浏览器会自动打开 <http://127.0.0.1:18080/>；如果没有自动打开，请手动在浏览器输入这个地址。
+4. 单机演示版只监听 `127.0.0.1`，仅本机可访问，不会开放局域网。
+
+演示账号（由本机 seed 初始化）：
+
+| 端 | 账号 | 初始密码 |
+| --- | --- | --- |
+| 管理员 | `admin` | `12345` |
+| 教师 | `TEA12345` | `12345678` |
+| 学生 | `STU12345` | `123456` |
+| 家长 | `PAR12345` | `1234567` |
+
+如果首次登录要求修改密码，按页面提示设置新密码即可。
+
+### 5. 数据、升级与卸载
+
+- 本机数据、配置和日志：`%LOCALAPPDATA%\EduPotatoData`
+- **升级**：从 Releases 下载新版本 MSI，直接双击安装覆盖旧版本，无需先卸载；数据库内容和本机配置默认保留。
+- **卸载**：打开 Windows“设置 → 应用 → 已安装的应用”（Windows 10 为“应用和功能”），找到 **EduPotato Demo** → 卸载。卸载会自动停止本安装启动的 MySQL 和后端进程，并移除程序目录、开始菜单和桌面快捷方式。
+- **卸载不会删除用户数据**；如果确认不再需要数据，卸载后可手动删除：
+
+```powershell
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\EduPotatoData"
+```
+
+### 6. 常见问题
+
+- **浏览器打不开页面**：首次启动稍等 10–30 秒后刷新；可查看 `%LOCALAPPDATA%\EduPotatoData\logs\backend.out.log`、`backend.err.log` 和 `mysql.err`。
+- **关闭浏览器后服务还在吗**：关闭浏览器不会停止本机服务，这是正常的；直接卸载即可自动停止。也可运行安装目录下的 `scripts\stop-demo.ps1`。
+- **端口冲突**：本机演示使用 `18080`（网页/后端）和 `33306`（MySQL）。如果这两个端口被其他程序占用，先关闭占用程序再启动。
+- **AI 功能**：安装包不包含任何真实 AI Provider API Key；需要在管理后台自行配置。
+
+> 当前边界：这是单机演示包，不开放局域网；支付、短信、直播推流、真实文件上传、设备管控、健康遥测等未接入能力保持明确的未接入提示。更多实现与验收记录见 [installer/README.md](installer/README.md)。
 
 ## 一、快速体验
 
