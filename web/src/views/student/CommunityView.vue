@@ -158,7 +158,7 @@ async function submit() {
     postTitle.value = ''
     postText.value = ''
     postTags.value = ''
-    ui.toast('已发布，并保存在本机')
+    ui.toast('动态已提交')
   } catch (e) {
     formError.value = (e as ApiException).userMessage || '动态没能发布，请稍后重试。'
   } finally {
@@ -346,7 +346,7 @@ defineOptions({ name: 'student-community-CommunityView' })
         </div>
       </div>
       <AlertBar v-if="formError" tone="bad" title="动态没能发布">{{ formError }}</AlertBar>
-      <p class="hint">发布后会立即出现在动态列表里，并保存在本机。</p>
+          <p class="hint">当前社区服务尚未接入时不会发布或保存；接入后以后端结果为准。</p>
       <template #foot>
         <button class="btn" type="button" :disabled="submitting" @click="closeForm">取消</button>
         <button class="btn btn-primary" type="button" :disabled="submitting" :aria-busy="submitting" @click="submit">

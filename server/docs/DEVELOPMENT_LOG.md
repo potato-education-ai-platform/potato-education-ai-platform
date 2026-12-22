@@ -480,3 +480,9 @@
 - HealthView/FeesView 路径切 BFF；FeesView 顶部常驻 AlertBar“账单、支付与退款服务尚未接入；当前不显示真实账单，也不会发起任何支付”；HealthView 预约按钮文案标未接入，空 counselTimes 不能选择时间提交。家长全部页面已切 `/v1/bff/parent`。
 - 测试 ParentBffIntegrationTest 增 health own stats4/fitness未接入/空bars/screen0/mood tips空/actionLabel未接入/counselTimes/bookings空、other child empty、counsel501；fees own stats空/chips5/orders/invoices/services/payMethods空/noPaymentBackend、other empty、pay501；targeted通过，typecheck通过。
 - 独立审查 `bff-parent-health-fees-review`（dc3907c）：**P0=0、P1=1、P2=2**。P1：FeesView 空数据仍渲染绿色“所有账单均已结清”并推算0笔/¥0；`d1eb74c` 修复：noPaymentBackend 显示中性“暂无真实账单数据”，stats/chips不显示假0且不合并本机演示服务记录，不出现已结清。P2：HealthView 未接入仍用 tag-ok/check/happy 正向暗示 → 已改中性tag、去掉happy吉祥物、常驻不提供诊断提示；isolation已确认。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 24. 2026-12-22 晚：学生社区/消息/直播/作品集边界
+
+- `5258b48`（无新迁移）：StudentBffService/Controller 新增 `GET /v1/bff/student/community`（静态chips4、posts/groups/stars/reportReasons空、saved/joined false）、`/messages`（contacts/notices[]、threads{}、quickReplies[]、message未接入说明）、`/live`（{empty:true,reason:'live-not-connected'}）、`/portfolio`（chips5静态、metrics/records空、term暂无成长档案数据）。POST community/save、community/groups/join、community/posts、messages/send 全部先studentScope再501不写状态。
+- CommunityView/MessageView/LiveView/PortfolioView 切 BFF；LiveView 加 data.empty AlertBar 分支，在正常直播UI前显示“直播课堂尚未接入”，不显示正在直播/在线/考题，不启用连麦，不调用摄像头麦克风。其余页面空数据由原有空态处理。
+- 测试 StudentBffIntegrationTest 增四GET形状、community save/groups join/posts与messages send 501；targeted通过，typecheck通过。独立审查（bff-student-community-review）和全量测试待收尾。

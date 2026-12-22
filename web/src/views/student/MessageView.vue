@@ -19,6 +19,9 @@ const notices = computed<any[]>(() => (data.value && data.value.notices) || [])
 const active = computed<any>(function () {
   return contacts.value.find(function (c) { return c.id === activeId.value }) || contacts.value[0] || null
 })
+const unconnected = computed(function () {
+  return !!(data.value && data.value.message && contacts.value.length === 0)
+})
 // 会话记录来自接口：每位联系人的历史消息（对方消息 + 本机持久化的已发送消息），刷新后保留
 const thread = computed<any[]>(function () {
   const list = data.value && data.value.threads && active.value ? data.value.threads[active.value.id] : null
@@ -90,6 +93,10 @@ defineOptions({ name: 'student-message-MessageView' })
     <AlertBar v-else-if="error" tone="bad" title="家校沟通没能加载出来">
       {{ error }}
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
+    </AlertBar>
+
+    <AlertBar v-else-if="unconnected" tone="info" title="消息服务尚未接入">
+      {{ (data && data.message && data.message.text) || '当前没有真实师生会话数据，消息发送尚未接入。' }}
     </AlertBar>
 
     <template v-else-if="data">

@@ -219,6 +219,19 @@ V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night
 
 HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示，页面常驻“未接入不代表健康正常、不提供医疗或心理诊断建议”警告。
 
+## 3E. 学生剩余页面边界批次（无新迁移）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/student/community` | studentScope；chips 四个静态分类；posts/groups/stars/reportReasons 均空，saved/joined=false；不复制演示帖子、不伪造同学互动。CommunityView 切 BFF；卡片无内容，发布/收藏/加入小组入口调用501不会本地成功 |
+| POST | `/v1/bff/student/community/save`、`/community/groups/join`、`/community/posts` | 均明确 501（社区收藏、小组加入、发帖尚未接入），不保存收藏、不加入/退出小组、不发布动态 |
+| GET | `/v1/bff/student/messages` | contacts/notices/quickReplies 空、threads {}；message 明确“消息服务尚未接入/无真实师生会话/发送未接入”；MessageView 切 BFF，空联系人安全 |
+| POST | `/v1/bff/student/messages/send` | 明确 501，不发送/不保存任何消息 |
+| GET | `/v1/bff/student/live` | 返回 `{empty:true,reason:'live-not-connected'}`；LiveView 在直播UI前显示 AlertBar“直播课堂尚未接入”，不显示正在直播/在线/考题，不启用在线课堂控制；无推流/连麦/实时聊天/答题 |
+| GET | `/v1/bff/student/portfolio` | studentScope；chips 五个静态分类，metrics/records 空，term“暂无成长档案数据”；不复制荣誉/评价/作品，PortfolioView 切 BFF 并显示空态 |
+
+学生仍余 Homework/HomeworkSubmit、Practice、AiTutor 四页待后续；这些外部/模型能力不伪造。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

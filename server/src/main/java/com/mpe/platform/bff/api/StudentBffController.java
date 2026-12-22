@@ -141,13 +141,34 @@ public class StudentBffController {
         return ApiResponse.ok(service.portfolio(principal));
     }
 
-    @PostMapping({"/community/save", "/community/groups/join", "/community/posts"})
-    public ApiResponse<Map<String, Object>> communityAction(@AuthenticationPrincipal AuthPrincipal principal,
-                                                            @RequestHeader(name = "Idem-Key", required = false) String idemKey,
-                                                            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-                                                            @RequestBody(required = false) Map<String, Object> body) {
+    @PostMapping("/community/save")
+    public ApiResponse<Map<String, Object>> communitySave(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody(required = false) Map<String, Object> body) {
+        return communityAction(principal, "save", idemKey, idempotencyKey, body);
+    }
+
+    @PostMapping("/community/groups/join")
+    public ApiResponse<Map<String, Object>> communityJoin(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody(required = false) Map<String, Object> body) {
+        return communityAction(principal, "join", idemKey, idempotencyKey, body);
+    }
+
+    @PostMapping("/community/posts")
+    public ApiResponse<Map<String, Object>> communityPost(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody(required = false) Map<String, Object> body) {
+        return communityAction(principal, "post", idemKey, idempotencyKey, body);
+    }
+
+    private ApiResponse<Map<String, Object>> communityAction(AuthPrincipal principal, String action, String idemKey,
+                                                             String idempotencyKey, Map<String, Object> body) {
         Map<String, Object> request = body == null ? Map.of() : body;
-        return ApiResponse.ok(run(principal, "bff:student:community:write", firstKey(idemKey, idempotencyKey),
+        return ApiResponse.ok(run(principal, "bff:student:community:" + action, firstKey(idemKey, idempotencyKey),
                 request, () -> service.unsupportedStudentAction(principal, request,
                         "学生社区收藏、小组加入与发帖尚未接入，未保存或发布任何内容")));
     }
