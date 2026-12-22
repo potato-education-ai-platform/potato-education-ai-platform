@@ -2,6 +2,9 @@ package com.mpe.platform.bff.application;
 
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.StudentHomeworkView;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmissionView;
+import com.mpe.platform.assessment.application.AssessmentQueryService;
 import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseDetailView;
 import com.mpe.platform.curriculum.application.CurriculumQueryService;
@@ -36,13 +39,16 @@ public class StudentBffService {
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditService auditService;
     private final CurriculumQueryService curriculumQuery;
+    private final AssessmentQueryService assessmentQueryService;
     private final Clock clock;
 
     public StudentBffService(NamedParameterJdbcTemplate jdbc, AuditService auditService,
-                             CurriculumQueryService curriculumQuery, Clock clock) {
+                             CurriculumQueryService curriculumQuery, AssessmentQueryService assessmentQueryService,
+                             Clock clock) {
         this.jdbc = jdbc;
         this.auditService = auditService;
         this.curriculumQuery = curriculumQuery;
+        this.assessmentQueryService = assessmentQueryService;
         this.clock = clock;
     }
 
@@ -624,19 +630,118 @@ public class StudentBffService {
 
     public Map<String, Object> homework(AuthPrincipal principal) {
         studentScope(principal);
+        List<Map<String, Object>> todo = new ArrayList<>();
+        List<Map<String, Object>> submitted = new ArrayList<>();
+        List<Map<String, Object>> graded = new ArrayList<>();
+        Map<String, Object> receipts = new LinkedHashMap<>();
+        Map<String, Object> results = new LinkedHashMap<>();
+        Map<String, String> subjectOptions = new LinkedHashMap<>();
+        subjectOptions.put("all", "全部科目");
+        Instant now = now();
+        DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZONE);
+        for (StudentHomeworkView hw : assessmentQueryService.studentHomeworks(principal)) {
+            String id = String.valueOf(hw.id());
+            String subject = subjectLabel(hw.subjectCode());
+            String subjectKey = subjectKey(hw.subjectCode());
+            subjectOptions.putIfAbsent(subjectKey, subject);
+            String publish = hw.publishedAt() == null ? "" : dateFormat.format(hw.publishedAt());
+            String deadline = hw.dueAt() == null ? "" : dateFormat.format(hw.dueAt());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", id);
+            item.put("title", hw.title());
+            item.put("subject", subject);
+            item.put("subjectKey", subjectKey);
+            item.put("publish", publish);
+            item.put("deadline", deadline);
+            long countdown = hw.dueAt() != null && hw.dueAt().isAfter(now)
+                    ? java.time.Duration.between(now, hw.dueAt()).getSeconds() : 0L;
+            item.put("countdown", countdown);
+            item.put("urgent", countdown > 0 && countdown <= 24 * 3600L);
+            if (hw.submissionId() == null) {
+                todo.add(item);
+                continue;
+            }
+            SubmissionView submission = assessmentQueryService.studentSubmission(principal, hw.submissionId());
+            boolean isGraded = submission.finalScore() != null || "REVIEWED".equals(submission.reviewStatus());
+            int answered = submission.answers() == null ? 0 : submission.answers().size();
+            int totalQuestions = hw.questions() == null ? 0 : hw.questions().size();
+            Map<String, Object> receipt = new LinkedHashMap<>();
+            receipt.put("no", "SUB-" + submission.id());
+            receipt.put("at", submission.submittedAt() == null ? "" : dateFormat.format(submission.submittedAt()));
+            Map<String, Object> pages = new LinkedHashMap<>();
+            pages.put("picked", answered);
+            pages.put("total", totalQuestions);
+            receipt.put("pages", pages);
+            receipt.put("pageUnit", "题");
+            receipt.put("mode", submission.attachmentKey() != null ? "附件提交" : "逐题在线作答");
+            receipt.put("expect", isGraded ? "已完成批改" : "等待老师批改");
+            receipt.put("files", List.of());
+            receipt.put("teacherNote", submission.contentText() == null ? "" : submission.contentText());
+            receipts.put(id, receipt);
+            if (!isGraded) {
+                item.put("sub", "提交于 " + receipt.get("at") + " · 等待批改");
+                item.put("tag", Map.of("text", "待批改", "tone", "info"));
+                submitted.add(item);
+                continue;
+            }
+            java.math.BigDecimal full = java.math.BigDecimal.ZERO;
+            List<Map<String, Object>> wrong = new ArrayList<>();
+            if (submission.answers() != null) {
+                for (var answer : submission.answers()) {
+                    full = full.add(answer.maxScore() == null ? java.math.BigDecimal.ZERO : answer.maxScore());
+                    if (!Boolean.TRUE.equals(answer.correct())) {
+                        Map<String, Object> w = new LinkedHashMap<>();
+                        w.put("no", "第 " + answer.order() + " 题");
+                        w.put("point", answer.questionType() == null ? "错题" : answer.questionType());
+                        w.put("advice", answer.teacherComment() == null || answer.teacherComment().isBlank()
+                                ? "请重新订正并复习该知识点" : answer.teacherComment());
+                        wrong.add(w);
+                    }
+                }
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("score", submission.finalScore());
+            result.put("full", full);
+            result.put("rank", "—");
+            result.put("gradedAt", "—");
+            result.put("wrong", wrong);
+            results.put(id, result);
+            item.put("sub", "得分 " + submission.finalScore() + " / " + full);
+            item.put("tag", Map.of("text", "已批改"));
+            graded.add(item);
+        }
+        List<Map<String, Object>> subjects = new ArrayList<>();
+        for (var entry : subjectOptions.entrySet()) subjects.add(option(entry.getKey(), entry.getValue()));
+        List<Map<String, Object>> stats = List.of(
+                metric("待完成", String.valueOf(todo.size()), "份", "clipboard"),
+                metric("已提交", String.valueOf(submitted.size()), "份", "send"),
+                metric("已批改", String.valueOf(graded.size()), "份", "check-circle"),
+                metric("即将截止", "0", "份", "clock"));
+        Map<String, Object> flowScope = new LinkedHashMap<>();
+        flowScope.put("maxPages", 6);
+        flowScope.put("modes", List.of("整页提交（推荐）"));
+        Map<String, Object> submitFlow = new LinkedHashMap<>();
+        submitFlow.put("scope", flowScope);
+        submitFlow.put("result", null);
+        Map<String, Object> exam = new LinkedHashMap<>();
+        exam.put("tags", List.of());
+        exam.put("title", "在线考试尚未接入");
+        exam.put("start", "—");
+        exam.put("duration", 0);
+        exam.put("total", 0);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("unavailable", true);
-        result.put("message", "作业列表、文件提交与批改结果尚未接入 BFF；当前未展示或保存任何作业/提交，也不会伪造提交回执。");
-        result.put("todo", List.of());
-        result.put("submitted", List.of());
-        result.put("graded", List.of());
-        result.put("exam", List.of());
-        result.put("stats", List.of());
-        result.put("subjects", List.of(option("all", "全部科目")));
-        result.put("sorts", List.of());
-        result.put("submitFlow", null);
-        result.put("receipts", Map.of());
-        result.put("results", Map.of());
+        result.put("todo", todo);
+        result.put("submitted", submitted);
+        result.put("graded", graded);
+        result.put("exam", exam);
+        result.put("stats", stats);
+        result.put("subjects", subjects);
+        result.put("sorts", List.of(option("newest", "最近发布"), option("deadline", "截止时间")));
+        result.put("submitFlow", submitFlow);
+        result.put("receipts", receipts);
+        result.put("results", results);
+        result.put("submissionUnavailable", true);
+        result.put("message", "作业列表、回执与批改结果读取自已发布作业；文件上传与网页提交尚未接入，提交将明确失败。");
         return result;
     }
 

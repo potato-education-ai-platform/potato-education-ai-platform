@@ -296,6 +296,10 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
         <span>本页是作业提交的唯一落点：待完成 → 上传与确认范围；已提交 → 回执；已批改 → 批改结果。练习中心不再承载提交。</span>
       </div>
 
+      <AlertBar v-if="data.submissionUnavailable" tone="warn" title="文件上传与网页提交尚未接入">
+        当前仅能查看真实作业信息、已有回执与批改结果；拍摄/上传和提交按钮不会成功，服务端会明确拒绝，不会生成假回执。
+      </AlertBar>
+
       <ol v-if="viewStep !== 'result'" class="wf-steps">
         <li
           v-for="(s, i) in steps"
@@ -487,7 +491,7 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
               <div><span class="hint">作业</span><b>{{ (item && item.title) || title }}</b></div>
               <div><span class="hint">回执号</span><b class="num">{{ receipt.no }}</b></div>
               <div><span class="hint">提交时间</span><b class="num">{{ receipt.at }}</b></div>
-              <div><span class="hint">提交页数</span><b class="num">{{ receipt.pages.picked }} / {{ receipt.pages.total }} 页</b></div>
+        <div><span class="hint">提交内容</span><b class="num">{{ receipt.pages.picked }} / {{ receipt.pages.total }} {{ receipt.pageUnit || '页' }}</b></div>
               <div><span class="hint">提交方式</span><b>{{ receipt.mode }}</b></div>
               <div><span class="hint">预计批改</span><b>{{ receipt.expect }}</b></div>
             </div>

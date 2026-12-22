@@ -199,14 +199,33 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.metrics").isEmpty())
                 .andExpect(jsonPath("$.data.records").isEmpty())
                 .andExpect(jsonPath("$.data.term").value("暂无成长档案数据"));
+        Long homeworkClass = jdbc.queryForObject("""
+                SELECT class_id FROM mpe_class_student WHERE student_id = ? AND left_at IS NULL ORDER BY id DESC LIMIT 1
+                """, Long.class, studentId);
+        Long homeworkTeacher = jdbc.queryForObject("""
+                SELECT t.id FROM mpe_teacher t JOIN mpe_account a ON a.id = t.account_id WHERE a.login_name = 'TEA12345'
+                """, Long.class);
+        jdbc.update("""
+                INSERT INTO mpe_homework (school_id, class_id, subject_code, title, description, due_at, status,
+                    total_score, created_by_teacher_id, published_at)
+                VALUES (1, ?, 'MATH', 'BFF真实作业', '来自真实assessment作业表', DATE_ADD(NOW(6), INTERVAL 2 DAY),
+                    'PUBLISHED', 10.00, ?, NOW(6))
+                """, homeworkClass, homeworkTeacher);
         mockMvc.perform(get("/v1/bff/student/homework").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.unavailable").value(true))
-                .andExpect(jsonPath("$.data.todo").isEmpty())
+                .andExpect(jsonPath("$.data.unavailable").doesNotExist())
+                .andExpect(jsonPath("$.data.submissionUnavailable").value(true))
+                .andExpect(jsonPath("$.data.todo.length()").value(1))
+                .andExpect(jsonPath("$.data.todo[0].title").value("BFF真实作业"))
+                .andExpect(jsonPath("$.data.todo[0].subject").value("数学"))
+                .andExpect(jsonPath("$.data.todo[0].subjectKey").value("math"))
+                .andExpect(jsonPath("$.data.todo[0].deadline").isNotEmpty())
                 .andExpect(jsonPath("$.data.submitted").isEmpty())
                 .andExpect(jsonPath("$.data.graded").isEmpty())
-                .andExpect(jsonPath("$.data.exam").isEmpty())
-                .andExpect(jsonPath("$.data.submitFlow").doesNotExist());
+                .andExpect(jsonPath("$.data.exam.title").value("在线考试尚未接入"))
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.subjects.length()").value(2))
+                .andExpect(jsonPath("$.data.submitFlow.scope.modes[0]").value("整页提交（推荐）"));
         mockMvc.perform(jsonPost("/v1/bff/student/homework/submit", bearer, "student-homework-submit-1",
                         Map.of("homeworkId", "1", "mode", "整页提交", "pages", java.util.List.of())))
                 .andExpect(status().isNotImplemented());
