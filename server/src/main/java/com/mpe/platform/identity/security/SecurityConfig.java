@@ -71,7 +71,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(properties.corsAllowedOrigins() == null
                 ? List.of() : properties.corsAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idem-Key", "X-Trace-Id"));
+            configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idem-Key",
+                    "Idempotency-Key", "X-Trace-Id"));
         configuration.setExposedHeaders(List.of("X-Trace-Id"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);

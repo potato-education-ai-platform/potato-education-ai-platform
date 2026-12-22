@@ -26,6 +26,7 @@ import java.time.Duration;
 @RequestMapping("/v1/auth")
 public class AuthController {
     public static final String REFRESH_COOKIE = "mpe_refresh";
+    public static final String ACCESS_COOKIE = "mpe_access";
 
     private final AuthService authService;
     private final SecurityProperties properties;
@@ -57,6 +58,7 @@ public class AuthController {
         }
         authService.logoutByRefreshToken(refreshToken);
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, accessCookie("", Duration.ZERO).toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
                 .body(ApiResponse.ok());
     }
@@ -69,6 +71,8 @@ public class AuthController {
     private ResponseEntity<ApiResponse<AuthSessionResponse>> withRefreshCookie(IssuedAuth issued, long maxAgeSeconds) {
         ResponseCookie cookie = refreshCookie(issued.refreshToken(), Duration.ofSeconds(maxAgeSeconds));
         return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, accessCookie(issued.response().accessToken(),
+                        Duration.ofSeconds(issued.response().expiresInSeconds())).toString())
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(ApiResponse.ok(issued.response()));
     }
@@ -82,5 +86,14 @@ public class AuthController {
                 .maxAge(maxAge)
                 .build();
     }
-}
 
+    private ResponseCookie accessCookie(String value, Duration maxAge) {
+        return ResponseCookie.from(ACCESS_COOKIE, value)
+                .httpOnly(true)
+                .secure(properties.cookieSecure())
+                .sameSite(properties.cookieSameSite())
+                .path("/")
+                .maxAge(maxAge)
+                .build();
+    }
+}
