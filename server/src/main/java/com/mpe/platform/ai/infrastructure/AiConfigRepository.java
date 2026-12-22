@@ -123,6 +123,12 @@ public class AiConfigRepository {
                 AiConfigRepository::mapVideoTask);
     }
 
+    public Optional<AiVideoTask> findVideoTaskForUpdate(String videoId, long requesterAccountId) {
+        return db.queryOne(videoSelect() + " WHERE video_id = :videoId AND requester_account_id = :accountId FOR UPDATE",
+                new MapSqlParameterSource().addValue("videoId", videoId).addValue("accountId", requesterAccountId),
+                AiConfigRepository::mapVideoTask);
+    }
+
     public int updateVideoTask(String videoId, String status, int progress, String url, String error) {
         return db.update("""
                 UPDATE mpe_ai_video_task

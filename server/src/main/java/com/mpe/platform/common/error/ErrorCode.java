@@ -21,7 +21,7 @@ public enum ErrorCode {
     AI_CANCELED("MPE-05-003", HttpStatus.REQUEST_TIMEOUT, "AI 请求已取消"),
     AI_NOT_CONFIGURED("MPE-05-004", HttpStatus.SERVICE_UNAVAILABLE, "AI 服务尚未配置"),
     SYSTEM("MPE-05-001", HttpStatus.INTERNAL_SERVER_ERROR, "系统内部错误"),
-    NOT_IMPLEMENTED("MPE-05-002", HttpStatus.NOT_IMPLEMENTED, "功能尚未实现");
+    NOT_IMPLEMENTED("MPE-05-005", HttpStatus.NOT_IMPLEMENTED, "功能尚未实现");
 
     private final String code;
     private final HttpStatus status;

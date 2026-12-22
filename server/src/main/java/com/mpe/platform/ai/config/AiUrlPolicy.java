@@ -1,6 +1,7 @@
 package com.mpe.platform.ai.config;
 
 import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.Inet4Address;
@@ -9,6 +10,8 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 管理端配置的上游地址会由服务端主动访问，必须限制为 https 公网地址；
@@ -17,11 +20,15 @@ import java.util.Locale;
 @Component
 public class AiUrlPolicy {
     private final boolean localProfiles;
+    private final Set<String> allowedHosts;
 
-    public AiUrlPolicy(Environment environment) {
+    public AiUrlPolicy(Environment environment, @Value("${mpe.ai.allowed-hosts:apihub.agnes-ai.com}") String allowedHosts) {
         String[] active = environment.getActiveProfiles();
         this.localProfiles = active.length > 0
                 && Arrays.stream(active).allMatch(p -> p.equals("dev") || p.equals("test"));
+        this.allowedHosts = Arrays.stream(allowedHosts.split(","))
+                .map(String::trim).filter(value -> !value.isBlank())
+                .map(value -> value.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
     }
 
     public String normalizeBaseUrl(String raw) {
@@ -61,6 +68,9 @@ public class AiUrlPolicy {
         } else {
             if (!scheme.equals("https")) {
                 throw new IllegalArgumentException("接口地址必须使用 https");
+            }
+            if (!localProfiles && !allowedHosts.contains(host.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("接口地址主机不在允许列表，请先由运维配置 MPE_AI_ALLOWED_HOSTS");
             }
             validatePublicHost(host);
         }
@@ -130,4 +140,3 @@ public class AiUrlPolicy {
         return true;
     }
 }
-

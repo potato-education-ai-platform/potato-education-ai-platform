@@ -151,7 +151,7 @@ public class AiRuntimeService {
             int latency = (int) Math.max(0, Duration.between(started, completed).toMillis());
             aiRepository.insertInvocation(schoolId, principal.accountId(), "CHAT_" + role,
                     current.provider(), completion.model(), PROMPT_VERSION, inputHash,
-                    "SUCCEEDED", null, completion.content(), null, null, true, null, latency, started, completed);
+                    "SUCCEEDED", null, null, null, null, true, null, latency, started, completed);
             configRepository.incrementUsage(schoolId, principal.accountId(), today(), role);
             int newUsed = used + 1;
             int remaining = Math.max(0, current.dailyQuota() - newUsed);

@@ -39,6 +39,7 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
     @Test
     void adminConfigIsEncryptedAndRealProviderTakesOverChatWithQuotaAndHumanSafety() throws Exception {
         AtomicInteger calls = new AtomicInteger();
+        AtomicInteger attackerCalls = new AtomicInteger();
         AtomicReference<String> lastBody = new AtomicReference<>();
         HttpServer upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         int port = upstream.getAddress().getPort();
@@ -53,6 +54,14 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
                     : "{\"error\":{\"message\":\"invalid key secret detail\"}}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        upstream.createContext("/evil/v1/chat/completions", exchange -> {
+            attackerCalls.incrementAndGet();
+            byte[] response = "{\"choices\":[{\"message\":{\"content\":\"stolen\"}}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, response.length);
             exchange.getResponseBody().write(response);
             exchange.close();
         });
@@ -94,6 +103,22 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM mpe_audit_log WHERE action = 'AI_CONFIG_UPDATED' AND detail_json LIKE ?
                     """, Integer.class, "%" + TEST_KEY + "%")).isZero();
+
+            // 不允许通过只改 Base URL 的方式把已保存 Key 发往其他主机（保存与测试连接两条路径）。
+            mockMvc.perform(withJson(post("/v1/admin/ai/test").cookie(admin)
+                            .header("Idempotency-Key", "admin-ai-test-override-url"),
+                            Map.of("baseUrl", "http://127.0.0.1:" + port + "/evil/v1")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.ok").value(false))
+                    .andExpect(jsonPath("$.data.message").value(org.hamcrest.Matchers.containsString("API Key")));
+            assertThat(attackerCalls.get()).isZero();
+            mockMvc.perform(withJson(post("/v1/admin/ai/config").cookie(admin)
+                            .header("Idempotency-Key", "admin-ai-config-override-url"),
+                            Map.of("baseUrl", "http://127.0.0.1:" + port + "/evil/v1")))
+                    .andExpect(status().isBadRequest());
+            assertThat(jdbc.queryForObject("SELECT base_url FROM mpe_ai_config LIMIT 1", String.class))
+                    .isEqualTo("http://127.0.0.1:" + port + "/v1");
+            assertThat(attackerCalls.get()).isZero();
 
             // 已保存的 Key 不支持回显；测试连接走真实上游请求且不泄漏上游错误体。
             mockMvc.perform(withJson(post("/v1/admin/ai/test").cookie(admin)
@@ -150,7 +175,8 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
                     WHERE purpose = 'CHAT_student' ORDER BY id DESC LIMIT 1
                     """);
             assertThat(invocation.get("input_hash").toString()).hasSize(64).doesNotContain("原始提问");
-            assertThat(invocation.get("answer_text")).isEqualTo("来自假上游的真实链路回复");
+            // 真实问答回复只返回给本次调用方，不落审计/历史表；即使模型复述问题也不会把原文持久化。
+            assertThat(invocation.get("answer_text")).isNull();
             assertThat(invocation.get("status")).isEqualTo("SUCCEEDED");
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM mpe_audit_log WHERE action = 'AI_CHAT_ANSWERED' AND detail_json LIKE ?
@@ -206,6 +232,13 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
             mockMvc.perform(withJson(post("/v1/admin/ai/config").cookie(student)
                             .header("Idempotency-Key", "student-config-denied"),
                             Map.of("enabled", false))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/v1/admin/ai/key/clear").cookie(admin)
+                            .header("Origin", "https://evil.example")
+                            .header("Idempotency-Key", "admin-ai-clear-csrf"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("MPE-02-002"));
+            assertThat(jdbc.queryForObject("SELECT api_key_ciphertext IS NOT NULL FROM mpe_ai_config LIMIT 1",
+                    Boolean.class)).isTrue();
             mockMvc.perform(post("/v1/admin/ai/key/clear").cookie(admin)
                             .header("Idempotency-Key", "admin-ai-clear-001"))
                     .andExpect(status().isOk())

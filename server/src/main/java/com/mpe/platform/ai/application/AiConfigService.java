@@ -83,11 +83,16 @@ public class AiConfigService {
         String ciphertext = current.apiKeyCiphertext();
         String last4 = current.apiKeyLast4();
         boolean keyChanged = false;
+        boolean baseUrlChanged = !baseUrl.equals(current.baseUrl());
         if (patch.apiKey() != null && !patch.apiKey().isBlank()) {
             String key = validateKey(patch.apiKey());
             ciphertext = cipher.encrypt(key);
             last4 = key.substring(Math.max(0, key.length() - 4));
             keyChanged = true;
+        }
+        if (baseUrlChanged && !keyChanged && current.keyConfigured()) {
+            throw new BusinessException(ErrorCode.VALIDATION,
+                    "修改接口地址时必须同时重新填写 API Key，不能把已保存的密钥发往新主机");
         }
         boolean enabled = patch.enabled() == null ? current.enabled() : patch.enabled();
         int dailyQuota = patch.dailyQuota() == null ? current.dailyQuota() : patch.dailyQuota();
@@ -158,6 +163,9 @@ public class AiConfigService {
             if (request.apiKey() != null && !request.apiKey().isBlank()) {
                 apiKey = validateKey(request.apiKey());
             } else if (current.keyConfigured()) {
+                if (!baseUrl.equals(current.baseUrl())) {
+                    return testFailed(started, "修改接口地址时必须同时填写 API Key，已保存的密钥不会发往其他主机");
+                }
                 apiKey = cipher.decrypt(current.apiKeyCiphertext());
             } else {
                 return testFailed(started, "请先填写 API Key 后再测试连接");

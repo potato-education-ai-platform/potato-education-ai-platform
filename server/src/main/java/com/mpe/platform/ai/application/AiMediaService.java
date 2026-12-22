@@ -222,7 +222,7 @@ public class AiMediaService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AiVideoTaskView getVideo(AuthPrincipal principal, String videoId) {
-        AiVideoTask task = configRepository.findVideoTask(videoId, principal.accountId())
+        AiVideoTask task = configRepository.findVideoTaskForUpdate(videoId, principal.accountId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "AI 视频任务不存在"));
         if ("completed".equals(task.status()) || "failed".equals(task.status())) {
             return toVideoView(task);
