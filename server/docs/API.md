@@ -47,7 +47,11 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 ### GET `/v1/auth/me`
 
-需要登录。返回当前账号的 `id/loginName/displayName/schoolId/activeRole/roles`，另含前端兼容别名 `role`（小写 activeRole）与 `name`（displayName）；**只有 activeRole 生效**。
+需要登录。返回当前账号的 `id/loginName/displayName/schoolId/activeRole/roles/mustChangePassword`，另含前端兼容别名 `role`（小写 activeRole）与 `name`（displayName）；**只有 activeRole 生效**。
+
+### POST `/v1/auth/account` 与 `/v1/auth/first-password`
+
+两者都要求已登录（Bearer 或 Cookie），且只能操作当前 activeRole 的账号。请求 `{role, account, name, password?, currentPassword?}`：`role` 必须等于当前 activeRole（不区分大小写），`account` 为新的登录名（3–40、无空白、唯一），`name` 为显示名。`/v1/auth/first-password` 仅当账号 `must_change_password=1` 时可调用、`password` 必填；普通 `/v1/auth/account` 修改密码必须提供 `currentPassword` 且校验通过。密码 6–64 位；成功改密会保留当前会话并撤销该账号其他会话。**`mustChangePassword=true` 的主体通过认证过滤器限制只能调用 `/v1/auth/me`、`/account`、`/first-password`、`/logout`、`/refresh` 与登录；其他业务接口返回 403 `MPE-02-002`“首次登录必须先修改初始密码”，直到真正设置新密码。只改显示名/账号不会清除标记。**
 
 ## 3. 身份/组织读接口
 
@@ -56,6 +60,24 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 | GET | `/v1/teacher/classes` | TEACHER | 当前任课/班主任的有效班级列表（按班级聚合学科和任职类型） |
 | GET | `/v1/parent/children` | PARENT | 当前有效绑定的孩子列表（返回 `studentId`，不是登录账号 ID） |
 | GET | `/v1/admin/users` | ADMIN | 只返回账号 `schoolId` 所属学校的用户摘要，不返回密码/令牌 |
+
+## 3A. 管理后台 BFF（`/v1/bff/admin/*`）
+
+2026-12-22 新前端生产版管理后台使用以下 BFF。所有接口要求 activeRole ADMIN，并按会话学校（`principal.schoolId`）隔离；旧 `/v1/admin/*` 等接口保持不变。所有写接口支持 `Idem-Key`/`Idempotency-Key`，记录审计，业务失败随幂等事务回滚。`users/create`、`teachers/create` 返回一次性 `loginName` 与 `initialPassword`（首次登录必须改密）；响应在幂等缓存中仅保存 `enc:` AES-GCM 密文，重放时内存解密；前端不再把密码放 toast，而是下载本地初始凭据 CSV 并中和公式注入。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/admin/dashboard?range=today\|7d\|month` | 真实数据库统计与审计活动趋势、待审课程/内容待办；未接入支付时本月营收 `¥0`；`POST /dashboard/export` 记审计并返回任务 ID（CSV 由前端本地生成） |
+| GET | `/v1/bff/admin/users` | 返回 `stats/grades/roleOptions/list`；列表含本校职工学生及有 ACTIVE 绑定孩子的家长；不返回手机号（`—`） |
+| POST | `/v1/bff/admin/users/{create,update,status,import}` | 新建学生/教师/管理员（家长须走绑定流程）；更新姓名/学生班级；启禁用（不能禁用当前管理员）；导入最多 200 行且整事务回滚；仅 role/status 对应字段按契约校验 |
+| GET | `/v1/bff/admin/teachers`；POST `.../create`、`.../export` | 真实教师/任教学科/班级聚合；新建教师生成账号与初始密码并写入教师档案；导出记审计 |
+| GET | `/v1/bff/admin/classes`；POST `.../create`、`.../update` | `stats/grades/classes/teachers`；班主任/状态存 `mpe_class_profile`；在班人数始终按真实 `mpe_class_student` 统计，忽略客户端传入人数 |
+| GET | `/v1/bff/admin/courses`、`/course-detail?id=`；POST `.../create`、`.../update`、`.../status`、`.../review` | 课程列表/详情/创建草稿/编辑；`status` 仅允许 **PUBLISHED→OFFLINE→PUBLISHED**（重新上架要求 `published_at` 非空），DRAFT/REJECTED/PENDING_REVIEW 不能直接上架；`review` 复用 `CurriculumCommandService.reviewCourse` 的提审后审核/通知/课时约束。重复目标状态幂等不改审计 |
+| GET | `/v1/bff/admin/review`；POST `.../decision` | 仅列出 `mpe_content_review_task` PENDING；审核复用 `GovernanceService.decideTask`（通过/驳回通知作者，驳回必填理由）；课程审核在课程 BFF 处理，当前未聚合到该队列 |
+| GET | `/v1/bff/admin/finance`；POST `.../export`、`.../refund` | 财务页返回 `stats:¥0`、月份选项、趋势空集、订单空列表（不编造订单）；导出只记审计；退款因订单/支付域未实现返回 404，不写成功状态 |
+| GET | `/v1/bff/admin/settings`；POST `.../save`、`.../toggle` | `mpe_admin_setting` 持久化学校名/学期/角色说明/通知模板/护眼开关（学校名同时更新 `mpe_school.school_name`）；`logs` 来自最近 20 条真实审计；通知模板仅为配置，短信/微信通道未接入 |
+
+课程状态 `OFFLINE` 已加入旧 `GET /v1/admin/courses?status=` 白名单；`/v1/teacher|student|parent` 的 BFF 批次尚未在本文档列出（下一批）。
 
 ## 4. 作业与学情
 

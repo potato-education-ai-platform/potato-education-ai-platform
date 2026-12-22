@@ -351,3 +351,31 @@
 - 最终本地验证：`mvn test` **30 项通过**（`maven-ai-runtime-all.log`，包含 `AiUrlPolicyTest`、`AiRuntimeIntegrationTest` 2项）；前端 `typecheck` 通过，`vitest` 121+17=138 项通过（新增真实模式 useChat 拍照/纯文本2项），`build:prod` 通过，`SCAN_SKIP_BUILD=1 npm run test:prod-scan` 40/40（`docs/release/qa/prod-scan.*` 的自动改动未提交，保留原发布记录）。
 - **真实本机 Tomcat 冒烟**：启动项目专用 MySQL、临时 Node 假上游（127.0.0.1:18081）与以 dev profile 启动的 Spring Boot；开发库 `mpe_platform` 成功迁移 V12，健康检查 UP。通过新前端格式 `{account, password, role lowercase}` 登录管理员，Cookie 会话成功（`mpe_access`）；GET `/v1/admin/ai/config` 初始 keyConfigured=false；用仅测试用假 Key 保存 config（Idempotency-Key 请求头）返回 keyConfigured=true、后4位 masked、enabled=true、simulated=false；`/v1/admin/ai/test` 返回 ok=true、latency=82ms；学生 Cookie 查询 status configured=true/enabled=true/remaining=10，POST `/v1/ai/chat` 返回 mode=ok、reply=假上游冒烟回复、remaining=9，同 Idem-Key 重放同 reply；POST `/v1/ai/images` 返回归一化 URL；POST `/v1/ai/videos` 返回内部 UUID、in_progress，GET 两次从 in_progress/60 到 completed/URL；`/v1/admin/assistant` bootstrap 返回 AI运营助手；清除 Key 后 keyConfigured=false/enabled=false，status 也 false/false，`REAL_BACKEND_AI_SMOKE_OK`。冒烟中的 Key 是明显标记的测试假值，未使用聊天中暴露过的真实 Key；假上游进程已停止，后端保留运行 health=UP。控制台中文显示乱码仅 PowerShell 输出编码，JSON 由 UTF-8 正常序列化，接口/测试断言通过。
 - 本次发布分支合并今日 `origin/main` 后提交 `faeb5b0`、`80d5159`、`0b58f1c`、`cc4258f`、`5efb782`、`9eda2c5` 及 merge `f3c5cf5`，已通过 VPN 本地代理正常推送（非强推）到远端 `feat/backend-mvp`；`git ls-remote` 确认远端 SHA 与本地 HEAD `9eda2c50032cf70fbb9aa91c45636c343e99352a` 一致，远端 main 仍 `e6302be`。GitHub sudo 邮箱验证由用户本人在 Edge 完成（已播放声音提醒），临时 OAuth 在最终核对后撤销。管理员现在可在登录后的「AI 运营助手」页顶部填写 API Key 并测试/保存/清除；**请用户自行使用重新生成的 Key，不要继续使用聊天中曾明文暴露的旧 Key**。
+
+## 12. 2026-12-22 晚：非 AI 前端 BFF 补齐（第一批：共享账号 + 管理后台）
+
+### 范围判断与命名
+
+- 用户追问“为何其他非 AI BFF 仍未实现”后要求再做一轮补齐。全仓生产 API 路径扫描到约 112 个（含动态模板与旧遗留），对照后端 64 个映射与既有测试，确认差距为历史按业务域实现 MVP 与最新前端 50 屏全量生产层之间的覆盖差，不是本次 AI 改动引入。独立只读契约分析进一步确认：教师/学生/家长前端仍调用旧 `/v1/*` 或缺失接口，旧控制器占用相同路径，不能在不动旧测试/旧 API 的前提下直接改形状。
+- 决定采用 **`/v1/bff/{admin,teacher,student,parent}/**` 新命名空间**：旧 `/v1/admin|teacher|student|parent` 控制器、既有语义测试完全保留；新前端页面只切换 BFF 前缀。演示模式 `runMock` 在查 Mock resolver 前把 `/v1/bff/` 去前缀，继续命中既有 registry，因此 dev/demo 不回退失败，正式构建则走真实 BFF。
+- 第一批范围：共享账号设置 + 管理后台 8 个页面（dashboard/users/teachers/classes/courses/review/finance/settings）。教师、学生、家长端未在本批实现，后续继续。
+
+### 实现（f1e89a0）
+
+- **V13**：`mpe_account.must_change_password`；`mpe_admin_setting`（学校设置 JSON + 更新人/时间）；`mpe_class_profile`（班主任显示名/状态/更新时间）。Account 模型与所有 AccountRepository SELECT 同步新列。
+- **共享账号**：`AccountSettingsService/Controller` 新增 `POST /v1/auth/account`、`/first-password`，要求已登录当前角色；可改登录名（唯一性）/显示名/密码，首次设置必须登录态且只对 must_change 账号；新建账号随机 16 字符 URL-safe 初始密码（只存 BCrypt），响应 `mustChangePassword=true`；初始密码在幂等 `response_json` 中被 Controller 递归包裹成 `enc:` AES-GCM，首次/重放时内存解密。
+- **BFF 管理后台**：`/v1/bff/admin` Controller 28 个路由 + `AdminBffService` 1374 行，复用现有 account/course/governance 数据与 `CurriculumCommandService.reviewCourse`、`GovernanceService.decideTask`，写操作走 `IdempotencyService` 并写审计。`GET` 返回前端各页字段：dashboard stats/trend/completion/todos；users/teachers/classes/courses/review/finance/settings 的页面读模型；不返回真实手机号（—），缺数据返回空数组/0，不复制 mock 假数据。财务域没有订单/支付表，明确返回空列表/¥0，`refund` 返回 404 不伪造成功。
+- **写操作**：新建学生/教师（生成一次性账号+随机初始密码，首次改密）、管理员用户更新/禁用/导入（≤200）、教师创建、班级创建/更新（profile 真实持久化；在班人数始终取真实关联，不接受客户端虚报）、课程草稿创建/编辑、课程审核复用原 service、内容审核复用原 service、设置 3 面板保存/护眼开关、导出记审计。`users/create` 的 `initialPassword` 只首次由 API 解密返回，DB 幂等缓存无明文。
+- **课程状态保守边界**：初版 `courses/status` 曾可任意改状态；审查指出绕过审核后改成：只有 `PUBLISHED` 可 `off` → `OFFLINE`（不改 `published_at`），只有 `OFFLINE && published_at IS NOT NULL` 可 `on` → `PUBLISHED`；`DRAFT/REJECTED/PENDING_REVIEW` 上架 422，需走既有教师提审→审核/至少一课时/通知链路；`OFFLINE` 加入旧 `CurriculumQueryService` 状态白名单。重复目标状态/并发到达同态为幂等成功且不重复写审计。
+- **前端**：8 个 admin 视图的 `/v1/admin` 改 `/v1/bff/admin`；`client.ts` mock 回退；新增 `AccountSetupView` 当前密码字段与 `AuthUpdateAccountPayload.currentPassword`；新建用户/教师成功不再在 toast/DOM 显示初始密码，仅下载一次性本地 CSV，所有文本 CSV 单元格对 `= + - @ tab CR` 前缀单引号中和；导入也下载凭据 CSV；toast 只提示妥善保管/删除。账号设置页仍不保存明文密码到浏览器存储。
+- **测试**：新增 `AdminBffIntegrationTest`（1 大场景覆盖管理读模型、班级/课程/设置/用户/教师新建与更新、首次登录流程、权限 403、财务空态退款 404、导出），`mvn test` **31/31通过**；`bff-admin.spec.ts` 验证 Mock 前缀回退；前端 typecheck 通过、122+17 单测通过、build:prod（执行时间 21:33）通过。
+
+### 独立审查与两轮修复
+
+- 首轮 `bff-admin-review`（f1e89a0）：**P0=0、P1=2、P2=2**：
+  - P1-1 `mustChangePassword` 仅前端提示、普通 `/account` 无密码也清标志；P1-2 `/courses/status` 可无条件把 DRAFT 变 PUBLISHED，绕过审核/课时/通知与版本语义；
+  - P2-1 普通改密不校验当前密码；P2-2 初始凭据在 toast DOM/CSV 有公式注入与肩窥风险；
+  - 其他已核实：ADMIN 权限/按校隔离、参数化 SQL、用户/课程写 ID 按 school 限定、随机初始密码、AES-GCM 缓存加密重放、审计不含密码、新旧路径与 Mock 回退合理。
+- 修复 `9aa0626`：`AuthPrincipal` 携带 mustChange 标志；认证过滤器统一拦截除 login/refresh/logout/me/account/first-password 和 OPTIONS 外的业务请求（403 `MPE-02-002`）；只有 passwordChanged 才清 must_change；`first-password` 仅 must_change 账号可调；普通改密要求 `currentPassword` 且 BCrypt matches，错误 400；成功改密保留当前会话、撤销其他会话；AccountView `/me` 增 mustChangePassword，前端 bootstrap/AccountSetup 处理首登刷新与当前密码字段；课程 only PUBLISHED↔OFFLINE，`1888abd` 又修掉重复/并发状态重复审计并加 OFFLINE 白名单；凭据改为下载 CSV + 公式中和。
+- 复核 `bff-admin-rereview`（9aa0626）：**P0=0、P1=0，确认原 P1/P2 关闭**；留 2 条非阻断 P2（已由 `1888abd` 修复：重复 on/off 不写重复审计、OFFLINE 查询白名单）。回归：`mvn test` 31/31通过（修复后全量重跑），测试覆盖新用户初始密码登录被业务 API 403、只改姓名不清标志且仍被拦、首次改密后放行、普通改密无/错当前密码拒绝、课程 DRAFT 上架 422/已发布下架后重上架只记一次审计。
+- 后续：教师端（先解决 session 无班级/孩子 hydrate、GET classId 约定）、学生端、家长端的 BFF 按契约分析继续；外部直播/支付/短信/健康/真实上传等只做空态或明确未接入，不伪造成功。
