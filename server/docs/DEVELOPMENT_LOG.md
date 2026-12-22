@@ -535,3 +535,12 @@
 - 新增 `POST /v1/bff/student/community/like`：studentScope→postId 校验→同校 PUBLISHED POST→on Boolean→likedBy/insertLike幂等/deleteLike仅已赞→真实变化写 STUDENT_COMMUNITY_LIKED/UNLIKED 审计→返回最新likes/liked；独立幂等 scope。CommunityView `toggleLike` 改 async 调 BFF 并采用服务端返回的 liked/likes，pendingLike 禁用防连点；收藏/入组/发帖/举报仍501。
 - 测试 StudentBffIntegrationTest 插入真实PUBLISHED POST：GET posts1/BFF社区真实帖/campus/likes0、chips2、groups/stars空；like on→true/1，GET回读true/1，unlike→false/0；targeted通过，typecheck通过。
 - 独立审查 `bff-community-real-review`（0829638）：**P0=0、P1=0，通过**；P2=3（mine恒false、全部真实帖子误分类学习笔记、unlike并发审计边界）。`58abd89` 已将真实帖子与筛选改为中性“校园动态/campus”；mine 因 `PublishedContentRow` 未带 authorAccountId 暂无法判断，已记录；并发点赞/取消点赞低优先不再扩展。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 29. 2026-12-22 晚：Windows 单机演示 MSI 与 GitHub Releases
+
+- 产品决定：单机演示采用**一个 MSI**（不是前后端两个包）；每用户安装、无需管理员/UAC、无需预装 Java/MySQL/Node。
+- 后端新增 `with-web` Maven profile：把 `web/dist-prod` 复制到 jar 的 `BOOT-INF/classes/static`；`SecurityConfig` 允许未认证 GET `/`、`/index.html`、`/assets/**` 等静态资源；生产前端以 `VITE_API_BASE_URL=/` 构建实现同源 `/v1/**` 调用。
+- `installer/build-msi.ps1`：依次运行前端 typecheck/单测、生产构建、后端测试、`mvn -Pwith-web package`；`jlink` 生成精简 JRE 17；复制裁剪版 MySQL 9.7.0 运行时（bin DLL/CLI、share、plugin、private）到 staging；用 WiX 3.14.1 heat/candle/light 输出 `EduPotato-Demo-Setup-<version>-x64.msi` 和 `.sha256`（约100MB）。MSI 构建脚本在 Windows PowerShell 5.1 下需 UTF-8 BOM，已处理；VBS 启动器必须无 BOM（否则 800A0408），只在 staging 给 PowerShell 脚本补 BOM。
+- 安装行为：`EduPotato.wxs` perUser x64，安装到 `%LOCALAPPDATA%\Programs\EduPotato`；首次安装 deferred custom action 运行 `bootstrap.ps1` 初始化本机 MySQL 数据目录 `%LOCALAPPDATA%\EduPotatoData\mysql-data`、随机 `edu_demo` 密码与 HMAC、写 `config/application-demo.yml`、seed 演示账号；Start Menu/Desktop 快捷方式指向 `wscript.exe scripts\start-demo.vbs`，VBS 隐藏运行 `start-demo.ps1`，按需启动本机 MySQL(33306) 与后端(127.0.0.1:18080)，轮询健康后打开浏览器；卸载 custom action 运行 `stop-demo.ps1` 停止本安装进程，MSI 移除程序/快捷方式，默认保留用户数据。
+- 本机验收：以非管理员用户静默安装 exit0 → 通过 VBS 启动后 `/actuator/health=UP`、`/` 200 且内嵌 Vue 资源加载、学生首页 metricsCount4、管理员 dashboard stats4；运行中直接 `/x` 卸载 exit0 → 进程退出、端口释放、安装目录/开始菜单/桌面快捷方式移除、`EduPotatoData` 保留。首次安装自动 Bootstrap 成功（init.err/mysql.err 存在，config 生成，重新安装跳过数据破坏）。
+- GitHub：新增 `.github/workflows/release-msi.yml`，标签 `v*` 触发 Windows runner 测试+下载 MySQL 9.7.0 zip+启动本地测试库+构建 MSI+上传 artifact+创建 GitHub Release；`workflow_dispatch` 仅构建 artifact；README 与 `installer/README.md` 说明下载/账号/升级/数据保留。后续本地升级版本与 Release 实跑结果追加。

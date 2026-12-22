@@ -7,6 +7,20 @@
 **本轮交付：** 2026-12-22 前端整改、全面清算与 AI 底层接口适配  
 **技术栈：** Vue 3 + TypeScript + Vue Router + Pinia + Vite 6 + Tailwind CSS 4
 
+## Windows 单机演示安装包（MSI）
+
+前往 [GitHub Releases](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases) 下载最新版本的
+`EduPotato-Demo-Setup-<version>-x64.msi`。这是**一个 MSI 完整演示包**（无需管理员权限，无需另装 Java/MySQL/Node）：
+
+- 安装后从开始菜单或桌面打开 **EduPotato Demo**，浏览器访问 `http://127.0.0.1:18080/`
+- 自带 Spring Boot 后端（内嵌生产前端）、精简 Java 17 运行时与本机 MySQL 运行时
+- 首次安装自动初始化演示数据；数据与日志在 `%LOCALAPPDATA%\EduPotatoData`，卸载默认保留
+- 从 Windows“已安装的应用/应用和功能”可正常卸载程序、快捷方式；停止演示进程后再卸载更干净
+- 演示账号与使用说明见安装目录 `README.txt` 或 [installer/README.md](installer/README.md)
+- 发布流水线：`.github/workflows/release-msi.yml`，推送 `v0.1.0` 这类标签时自动测试、构建 MSI 并发布 Release
+
+> 单机演示包只监听 `127.0.0.1`，不开放局域网，也不包含任何真实 AI Provider API Key；支付、短信、直播推流、文件上传、设备管控、健康遥测等未接入能力保持明确边界。
+
 ## 一、快速体验
 
 - **离线演示（无需服务器）**：用浏览器打开仓库根目录 `index.html`（CSS / JS / 图标 / 插画 / 图片全部内联，无外链资源，`file://` 可运行）。

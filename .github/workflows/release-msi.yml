@@ -1,0 +1,95 @@
+name: Release Windows MSI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'MSI 版本（x.y.z，不手动建正式 Release）'
+        required: true
+        default: '0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-msi:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Download MySQL Community Server 9.7.0 runtime
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'mysql-9.7.0-winx64.zip'
+          $extract = Join-Path $env:RUNNER_TEMP 'mysql-runtime'
+          Invoke-WebRequest -Uri 'https://dev.mysql.com/get/Downloads/MySQL-9.7/mysql-9.7.0-winx64.zip' -OutFile $zip -UseBasicParsing
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+          $root = Get-ChildItem -LiteralPath $extract -Directory |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\mysqld.exe') } |
+            Select-Object -First 1
+          if (-not $root) { throw 'MySQL runtime bin\mysqld.exe was not found after extraction.' }
+          "MYSQL_BASE=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MySQL runtime: $($root.FullName)"
+
+      - name: Start local MySQL test database
+        shell: pwsh
+        run: |
+          & ./server/scripts/start-local-mysql.ps1 -MySqlBase $env:MYSQL_BASE -Port 3308 -RuntimeDir (Join-Path $env:RUNNER_TEMP 'mysql-test')
+
+      - name: Build tests, portable payload and MSI
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref }}"
+          $version = if ($ref.StartsWith('refs/tags/v')) { "${{ github.ref_name }}".TrimStart('v') } else { "${{ inputs.version }}" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version '$version'. Use vMAJOR.MINOR.PATCH." }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          & ./installer/build-msi.ps1 -Version $version -MysqlBase $env:MYSQL_BASE
+          $msi = Join-Path $PWD "installer/out/EduPotato-Demo-Setup-$version-x64.msi"
+          $sha = "$msi.sha256"
+          if (-not (Test-Path -LiteralPath $msi) -or -not (Test-Path -LiteralPath $sha)) { throw 'Expected MSI/SHA256 artifacts were not produced.' }
+          "msi_path=$msi" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_path=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        id: build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EduPotato-Demo-Setup-${{ steps.build.outputs.version }}-x64
+          path: |
+            ${{ steps.build.outputs.msi_path }}
+            ${{ steps.build.outputs.sha_path }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (tag only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: EduPotato Demo ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            ${{ steps.build.outputs.msi_path }}
+            ${{ steps.build.outputs.sha_path }}

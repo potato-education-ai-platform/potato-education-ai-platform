@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="EduPotato Demo"
+           Language="1033"
+           Codepage="1252"
+           Version="$(var.Version)"
+           Manufacturer="EduPotato"
+           UpgradeCode="3B00CA2C-53BC-4E62-A059-095C2FC6B366">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perUser"
+             InstallPrivileges="limited"
+             Platform="x64"
+             Description="EduPotato single-machine demo"
+             Comments="Local demo package. Requires no administrator privileges." />
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of EduPotato Demo is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/potato-education-ai-platform/potato-education-ai-platform" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDir" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="EduPotato">
+            <Directory Id="APPDIR" Name="app" />
+            <Directory Id="RUNTIMEDIR" Name="runtime" />
+            <Directory Id="MYSQLDIR" Name="mysql" />
+            <Directory Id="SCRIPTSDIR" Name="scripts" />
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ProgramMenuDir" Name="EduPotato" />
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="SystemFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ReadmeComponent" Guid="31740D88-4ED5-4C52-9117-65E9D4E529ED" Win64="yes">
+        <File Id="ReadmeFile" Name="README.txt" Source="$(var.StageDir)\README.txt" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+      <Component Id="ShortcutsComponent" Guid="38624693-154F-40BA-94AD-EDCDA00E3195" Win64="yes">
+        <RegistryValue Root="HKCU" Key="Software\EduPotato" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+        <Shortcut Id="StartMenuShortcut"
+                  Directory="ProgramMenuDir"
+                  Name="EduPotato Demo"
+                  Description="Start EduPotato single-machine demo"
+                  Target="[SystemFolder]wscript.exe"
+                  Arguments="&quot;[INSTALLFOLDER]scripts\start-demo.vbs&quot;"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="DesktopShortcut"
+                  Directory="DesktopFolder"
+                  Name="EduPotato Demo"
+                  Description="Start EduPotato single-machine demo"
+                  Target="[SystemFolder]wscript.exe"
+                  Arguments="&quot;[INSTALLFOLDER]scripts\start-demo.vbs&quot;"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveProgramMenuDir" Directory="ProgramMenuDir" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="SCRIPTSDIR">
+      <Component Id="ScriptsComponent" Guid="976F4277-F4B3-492B-8045-B30D8C564851" Win64="yes">
+        <File Id="BootstrapScript" Name="bootstrap.ps1" Source="$(var.StageDir)\scripts\bootstrap.ps1" KeyPath="yes" />
+        <File Id="StartScript" Name="start-demo.ps1" Source="$(var.StageDir)\scripts\start-demo.ps1" />
+        <File Id="StopScript" Name="stop-demo.ps1" Source="$(var.StageDir)\scripts\stop-demo.ps1" />
+        <File Id="StartVbs" Name="start-demo.vbs" Source="$(var.StageDir)\scripts\start-demo.vbs" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="MainFeature" Title="EduPotato Demo" Level="1" Absent="disallow">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="RuntimeFiles" />
+      <ComponentGroupRef Id="MysqlFiles" />
+      <ComponentRef Id="ReadmeComponent" />
+      <ComponentRef Id="ScriptsComponent" />
+      <ComponentRef Id="ShortcutsComponent" />
+    </Feature>
+
+    <CustomAction Id="BootstrapDemo"
+                  Directory="SystemFolder"
+                  ExeCommand="WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]scripts\bootstrap.ps1&quot;"
+                  Execute="deferred"
+                  Impersonate="yes"
+                  Return="check" />
+    <CustomAction Id="StopDemo"
+                  Directory="SystemFolder"
+                  ExeCommand="WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]scripts\stop-demo.ps1&quot;"
+                  Execute="deferred"
+                  Impersonate="yes"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="StopDemo" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="BootstrapDemo" Before="InstallFinalize">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>
