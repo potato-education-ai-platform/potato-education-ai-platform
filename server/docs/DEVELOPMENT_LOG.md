@@ -487,3 +487,8 @@
 - CommunityView/MessageView/LiveView/PortfolioView 切 BFF；LiveView 加 data.empty AlertBar 分支，在正常直播UI前显示“直播课堂尚未接入”，不显示正在直播/在线/考题，不启用连麦，不调用摄像头麦克风。其余页面空数据由原有空态处理。
 - 测试 StudentBffIntegrationTest 增四GET形状、community save/groups join/posts与messages send 501；targeted通过，typecheck通过。
 - 独立审查 `bff-student-community-review`（5258b48）：**P0=0、P1=1、P2=3**。P1：MessageView 未消费 message 提示、空会话仍显示输入框和“本机保存”承诺 → `8d723f9` 已加 unconnected 分支显示服务端 message 并隐藏聊天/输入；P2：社区弹窗旧文案已改为以后端结果为准、作品集空记录禁用下载并显示未接入空态、community三个写接口拆分为独立幂等 scope。Live empty 分支/空数据模板已核安全。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 25. 2026-12-22 晚：学生作业/提交/练习边界；AiTutor 保留已有真实接口
+
+- `1772444`（无新迁移）：StudentBffService/Controller 新增 `GET /v1/bff/student/homework`（unavailable:true/明确message；todo/submitted/graded/exam/stats空、subjects仅all、sorts空、submitFlow:null、receipts/results{}）；`POST /homework/{submit,withdraw}` 501不保存文件/回执/不撤回；`GET /practice`（unavailable:true、entries/weak/weekBars/bank空、accuracy0）。HomeworkView/HomeworkSubmitView/PracticeView 切 BFF，并在正常模板前显示未接入 Alert/EmptyState。AiTutorView 未改，继续使用已有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`。
+- 测试 StudentBffIntegrationTest 增 homework unavailable/空数组/submitFlow、submit/withdraw 501；practice unavailable/空数组/accuracy0；targeted通过，typecheck通过。独立审查（bff-student-homework-review）与全量测试待收尾。

@@ -232,6 +232,16 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 
 学生仍余 Homework/HomeworkSubmit、Practice、AiTutor 四页待后续；这些外部/模型能力不伪造。
 
+## 3F. 学生作业、作业提交、练习边界（无新迁移）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/student/homework` | studentScope；`unavailable:true,message`；todo/submitted/graded/exam/stats/sorts为空、subjects仅 `all`、`submitFlow:null`、receipts/results {}；不展示假作业或假历史。HomeworkView/HomeworkSubmitView 在正常模板前显示“作业服务尚未接入”，不进入上传/提交流程 |
+| POST | `/v1/bff/student/homework/submit`、`/homework/withdraw` | 明确 501，不保存文件/附件/回执、不撤回提交；不生成假回执 |
+| GET | `/v1/bff/student/practice` | studentScope；`unavailable:true,message`；entries/weak/weekBars/bank空、accuracy `{value:0,streak:0}`；PracticeView 在正常UI前显示“练习题库尚未接入”，不会开始/提交假练习 |
+
+学生四页中的 AiTutorView 未改：仍使用已有真实 `/v1/student/ai-tutor`（bootstrap）与 `/v1/ai/chat`（真实/已配置模型或明确不可用状态），此批没有新增假模型接口或模型凭据。当前 BFF 已覆盖管理/教师/家长全部页面，以及学生除 AiTutor 复用旧真实接口之外的所有页面；未接入能力保持诚实边界。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

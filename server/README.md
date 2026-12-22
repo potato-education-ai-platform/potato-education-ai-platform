@@ -25,6 +25,7 @@
 | 学生端 BFF（核心） | V16：`/v1/bff/student/profile` GET/POST、`/unbind`、`/home`、`/courses`、`/course-detail?id=`、`/classroom`、`/classroom/notes`；个人资料/偏好/目标真实读写并审计（学生不能改班，手机号需验证故明确422），解绑立即撤销家长 ACTIVE/未来绑定；课程与课堂仅本人已选 PUBLISHED 课程/真实进度，课堂笔记按 lessonId 持久化并仅本人已选课程可写；未选课课时状态为 locked 不假装可播。学生作业/练习/社区/消息/直播/成长等其余页面与家长全部 BFF 尚未完成 |
 | 学生端 BFF（课表/成长/工具/探索） | V17：新增 `/v1/bff/student/schedule`（课表/考勤无来源时明确空，真实请假列表）、`/leave`（病假/事假/其他+日期+事由，真实写 PENDING 申请并审计）、`/growth`（仅真实已完成课时/已选课程指标，radar/trend/勋章/里程碑空、评语诚实占位，不再声称 AI 模拟）、`/tools`（6个本机工具元数据）、`/explore`（无专题数据源时明确空态，不复制演示专题）；四页已切 BFF。学生作业/练习/社区/消息/直播/成长其余与家长全部 BFF 尚未完成 |
 | 学生端 BFF（社区/消息/直播/作品集边界） | `/v1/bff/student/community` 仅静态分类+空帖子/小组/榜单，`community/{save,groups/join,posts}` 全部501不保存/不发帖；`/messages` 空联系人/通知/会话+明确未接入提示，`messages/send` 501；`/live` 返回 `{empty:true,reason:'live-not-connected'}`，LiveView 显示未接入提示、不显示正在直播/不启用连麦；`/portfolio` 静态分类、空metrics/records，不复制演示奖项。四页已切 BFF。尚余学生 Homework/HomeworkSubmit/Practice/AiTutor 四页 |
+| 学生端 BFF（作业/练习边界） | `/v1/bff/student/homework` 明确 `unavailable:true`，todo/submitted/graded/exam/stats空、submitFlow null、receipts/results {}；`POST /homework/{submit,withdraw}` 501不保存文件/回执/不撤回；`/practice` unavailable:true，entries/weak/weekBars/bank空、accuracy 0。HomeworkView/HomeworkSubmitView/PracticeView 在正常UI前展示未接入提示并切BFF；不伪造作业/提交/回执/练习成绩。AiTutorView 保留既有真实 `/v1/student/ai-tutor` bootstrap 与 `/v1/ai/chat`，不伪造模型凭据 |
 | 家长端 BFF（核心） | V18：`/v1/bff/parent/children`（仅本人当前有效绑定的 ACTIVE 孩子、真实班级/学校/学号）、`home`、`report`（仅累计口径：累计已完成课时/累计课程/请假；考试未接入，不造柱状/雷达/考试结论，建议明确非个性化AI）、`schedule`（课表/考勤无真实数据时为空，真实请假记录），`POST /leave`（仅本人绑定孩子、日期今天起365天内、事由1–200、同学生同日PENDING唯一约束+冲突409、真实写 `mpe_student_leave` PENDING+审计）。首页/报告/课表三页已切 BFF；孩子中心、成长档案、作品集、消息、费用、健康、安全、教育、个人资料及设置/绑定码等仍未切/未实现，外部支付/短信/设备管控/健康安全遥测不伪造 |
 | 家长端 BFF（资料/通知/作品集） | V19：`GET /v1/bff/parent/profile`（本人真实显示名/加入月份/绑定孩子数；手机号未建模，明确未绑定；沟通/缴费标未接入）；`POST /notify` 四项提醒偏好白名单持久化到 `mpe_parent_pref` 并审计，但短信/实时推送渠道未接入，只保存开关；`GET /portfolio?childId=` 受绑定 child 限制，无成长档案数据时 chips 分类、overall 0 星并注明、evaluation/records 空，不伪造。Profile/Portfolio 两页切 BFF；ProfileView 本地昵称/手机号编辑仍是本机存储，未接服务端；ChildView/消息/费用/健康/安全/教育等仍未切 |
 | 家长端 BFF（孩子设置） | V20：`GET /children` 现在读取家长+孩子维度持久化的 `mpe_parent_child_setting`（无记录默认2.5h/nightOff/community/gameLimit=true，22:00–07:00），`POST /settings/save` 仅本人绑定孩子、maxHours 1–4 且0.5步长、布尔字段严格校验，upsert并审计；仅权限偏好，设备/应用实际管控未接入不限制孩子设备；`POST /children/{code,bind}` 明确501不生成码、不写待确认关系。ChildView 切 BFF；孩子姓名/共同监护人/邀请家人等仍本机 localStorage，未接服务端。消息/费用/健康/安全/教育等仍未切 |
@@ -232,6 +233,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `d1eb74c` | 健康/费用审查修复：FeesView noPaymentBackend 显示“暂无真实账单数据”而非绿色“已结清”，统计/筛选不显示假0且不合并本机演示办理记录；HealthView “未接入”用中性样式、无happy吉祥物、常驻不提供诊断提示 |
 | `5258b48` | 学生社区/消息/直播/作品集边界：四GET空态、交互写接口501、LiveView明确未接入，四页切BFF |
 | `8d723f9` | 学生社区/消息/直播/作品集审查修复：MessageView 先展示服务端未接入提示并隐藏可发送聊天壳；社区文案不宣称本机保存；作品集空记录禁用下载并显示未接入提示；community 写操作按动作拆分幂等scope |
+| `1772444` | 学生作业/提交/练习未接入边界：GET unavailable空结构、提交撤回501、三页切BFF提示；AiTutor保留已有真实接口 |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
