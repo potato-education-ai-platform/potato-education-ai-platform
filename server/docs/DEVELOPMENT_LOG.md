@@ -471,5 +471,5 @@
 ## 22. 2026-12-22 晚：家长安全偏好与教育边界
 
 - `dc2cad5`：ParentBffService/Controller 新增 `GET /v1/bff/parent/safety?childId=`（绑定ACTIVE孩子，否则empty；settings=已保存权限偏好+studyWindow未接入；stats中真实maxHours偏好+使用/警报/管控未接入；usage total未接入/rows[]/note，alertsTag未接入/alerts[]，slider；不伪造遥测）；`GET /education`（parentScope且至少一个绑定孩子，否则empty；无运营内容源返回empty:true/reason/articles[]/chips[]）。SafetyView/EducationView 切 BFF；SafetyView 复用 settings/save 并改成功toast为偏好不实际生效。
-- 文档明确 EducationView 原有 `educationContent` 内置文章是客户端离线静态fallback，不代表后端内容/AI生成。
-- 测试 ParentBffIntegrationTest 增 safety own child stats4/usage未接入/alerts空/studyWindow未接入/maxHours3、other child empty、education empty reason/articles空；targeted通过，typecheck通过。独立审查（bff-parent-safety-review）与全量测试待收尾。
+- 独立审查 `bff-parent-safety-review`（dc2cad5）：**P0=0、P1=2、P2=1**。P1：EducationView 空响应仍展示带虚构作者/阅读量的内置演示文章；SafetyView 仍宣称自动锁定/权限生效。`e3949fe` 修复：EducationView `contentEmpty` 分支显示“家庭教育内容尚未接入”空态，不渲染演示专栏；SafetyView 常驻 AlertBar“仅登记偏好/不控制设备”，时长/夜间/社区/游戏文案改未接入偏好、不再声称实际生效；alertsTag 改为 text/tone 正确渲染。
+- 测试 ParentBffIntegrationTest 增 safety own child stats4/usage未接入/alerts空/studyWindow未接入/maxHours3、other child empty、education empty reason/articles空；targeted通过；最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。

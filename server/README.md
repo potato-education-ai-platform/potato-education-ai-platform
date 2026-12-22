@@ -28,7 +28,7 @@
 | 家长端 BFF（资料/通知/作品集） | V19：`GET /v1/bff/parent/profile`（本人真实显示名/加入月份/绑定孩子数；手机号未建模，明确未绑定；沟通/缴费标未接入）；`POST /notify` 四项提醒偏好白名单持久化到 `mpe_parent_pref` 并审计，但短信/实时推送渠道未接入，只保存开关；`GET /portfolio?childId=` 受绑定 child 限制，无成长档案数据时 chips 分类、overall 0 星并注明、evaluation/records 空，不伪造。Profile/Portfolio 两页切 BFF；ProfileView 本地昵称/手机号编辑仍是本机存储，未接服务端；ChildView/消息/费用/健康/安全/教育等仍未切 |
 | 家长端 BFF（孩子设置） | V20：`GET /children` 现在读取家长+孩子维度持久化的 `mpe_parent_child_setting`（无记录默认2.5h/nightOff/community/gameLimit=true，22:00–07:00），`POST /settings/save` 仅本人绑定孩子、maxHours 1–4 且0.5步长、布尔字段严格校验，upsert并审计；仅权限偏好，设备/应用实际管控未接入不限制孩子设备；`POST /children/{code,bind}` 明确501不生成码、不写待确认关系。ChildView 切 BFF；孩子姓名/共同监护人/邀请家人等仍本机 localStorage，未接服务端。消息/费用/健康/安全/教育等仍未切 |
 | 家长端 BFF（消息空态） | `GET /v1/bff/parent/messages?childId=` 仅本人绑定 ACTIVE 孩子，明确“消息服务尚未接入”，conversations/dayLabel/reply/meetingStatus 为空；`POST /messages/send`、`/messages/meeting` 明确501不发送/不保存。Parent MessageView 切 BFF；费用/健康/安全/教育仍未切，不伪造家校会话或老师回复 |
-| 家长端 BFF（安全/教育边界） | `GET /v1/bff/parent/safety?childId=` 仅绑定 ACTIVE 孩子：真实读取V20权限偏好，使用记录/异常/管控状态标“未接入”，不伪造设备遥测；SafetyView 切BFF并复用 settings/save，toast与页面说明只保存偏好、不实际生效。`GET /v1/bff/parent/education` 无运营数据源时明确空负载；EducationView 切BFF，原前端自带离线教育文章作为客户端静态 fallback 展示（非后端返回，不是AI生成）；Fees/Health 仍未切，不接假支付/健康咨询 |
+| 家长端 BFF（安全/教育边界） | `GET /v1/bff/parent/safety?childId=` 仅绑定 ACTIVE 孩子：真实读取V20权限偏好，使用记录/异常/管控状态标“未接入”，不伪造设备遥测；SafetyView 切BFF并复用 settings/save，页面常驻警告“仅偏好不控制设备”，时长/夜间/社区/游戏控件均改标未接入偏好，关闭假生效文案，alertsTag按text/tone渲染。`GET /v1/bff/parent/education` 无运营数据源时明确空负载；EducationView 对 education-content-not-connected 显示“家庭教育内容尚未接入”空态，不再用内置演示文章/虚构专家与阅读量填充；Fees/Health 仍未切，不接假支付/健康咨询 |
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
 | 数据库 | Flyway V1—V20：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮、学生偏好/课堂笔记/请假申请、同学生同日单条PENDING生成列唯一约束、家长提醒偏好、家长孩子权限偏好；MySQL 8.0+、InnoDB、utf8mb4 |
 
@@ -225,6 +225,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `e0b4909` | 孩子中心审查 P2 修复：共同监护人编辑/主要监护人/移除/邀请全部持续提示为本机演示，不通知其他家长、不改变真实授权 |
 | `492dbd4` | 家长消息BFF：绑定孩子空会话+明确未接入提示，send/meeting 501，MessageView切BFF；独立审查通过，全量34/34 |
 | `dc2cad5` | 家长安全偏好视图+教育内容边界，两页切BFF；安全遥测未接入，无假设备管控 |
+| `e3949fe` | 家长安全/教育审查 P1 修复：教育空态尊重后端不再展示虚构演示文章；安全页常驻仅偏好警告并去掉生效断言；alertsTag渲染修正 |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
