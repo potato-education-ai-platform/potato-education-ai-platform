@@ -1,0 +1,209 @@
+马铃薯教育前端 · 正式构建（dist-prod）扫描报告
+时间：2026-12-22T05:48:56.714Z（本地 2026/12/22 13:48:56）
+目录：/tmp/potatoedu-main/web/dist-prod
+
+[build] vite build --mode production
+
+产物文件（148 个）：
+  assets/AccountSetupView-B8na-dX0.css  (8066 B)
+  assets/AccountSetupView-xEO0T61O.js  (12608 B)
+  assets/AdminPager-CWzgFo2s.css  (135 B)
+  assets/AdminPager-RWfPAnpu.js  (2366 B)
+  assets/AiAssistantView-BQLTk1_h.js  (8887 B)
+  assets/AiAssistantView-BRlwvwVn.css  (1306 B)
+  assets/AiAvatar-BozBx9jl.css  (414 B)
+  assets/AiAvatar-Do0s3tSO.js  (490 B)
+  assets/AiResultModal-COBzA6Di.css  (261 B)
+  assets/AiResultModal-b-yco4Ey.js  (2791 B)
+  assets/AiTutorView-CUvAhykP.js  (16778 B)
+  assets/AiTutorView-vVJ5UAr1.css  (3312 B)
+  assets/AlertBar.vue_vue_type_script_setup_true_lang--pP4Km4E.js  (1406 B)
+  assets/AnalyticsView-3tq3c9oA.js  (12748 B)
+  assets/AvatarEditor-BkDZouQ0.js  (4246 B)
+  assets/AvatarEditor-DP7n4QI5.css  (387 B)
+  assets/BarChart.vue_vue_type_script_setup_true_lang-C5I1XaWY.js  (848 B)
+  assets/ChildView-42UlcfxC.js  (31590 B)
+  assets/ChildView-Ch0X48ES.css  (2383 B)
+  assets/Chips.vue_vue_type_script_setup_true_lang-BaPYOBFS.js  (636 B)
+  assets/ClassView-6p9dtcHc.css  (788 B)
+  assets/ClassView-BmAcDOgC.css  (645 B)
+  assets/ClassView-DseTmmQ4.js  (15136 B)
+  assets/ClassView-OYvrvZWv.js  (13495 B)
+  assets/ClassroomView-BnEhvzHt.js  (12045 B)
+  assets/ClassroomView-lJagxOXs.css  (1769 B)
+  assets/CommunityView-Ch9t7ltR.js  (20719 B)
+  assets/CommunityView-CsNVjaOW.css  (2877 B)
+  assets/CommunityView-DfGoVD3G.js  (16412 B)
+  assets/CommunityView-iex5Jffy.css  (2814 B)
+  assets/CourseDetailView-B3DZ-i5h.css  (1688 B)
+  assets/CourseDetailView-CAJhNqrK.js  (9451 B)
+  assets/CoursesView-Bj2d1d-e.js  (21501 B)
+  assets/CoursesView-DIXcEGhl.css  (921 B)
+  assets/CoursesView-DVjAA3vb.js  (7070 B)
+  assets/CoursesView-Dpc4lggX.css  (15370 B)
+  assets/CoverArt-BA_idBwH.js  (5393 B)
+  assets/CoverArt-DDrNk2n6.css  (348 B)
+  assets/DashboardView-C2X7f9RC.js  (6094 B)
+  assets/DashboardView-Dc8JZxiY.css  (379 B)
+  assets/DonutChart.vue_vue_type_script_setup_true_lang-CUmHZmyE.js  (682 B)
+  assets/EducationView-BP-UrKCm.js  (17295 B)
+  assets/EducationView-C2bbjD2d.css  (1606 B)
+  assets/EmptyState.vue_vue_type_script_setup_true_lang-oT6F4MkJ.js  (625 B)
+  assets/ExploreView-CmySMN1f.css  (456 B)
+  assets/ExploreView-CwicwiY9.js  (5598 B)
+  assets/FeesView-D4IjwFLB.css  (1428 B)
+  assets/FeesView-DE-ZqvWs.js  (24240 B)
+  assets/FilterEmpty.vue_vue_type_script_setup_true_lang-C3lHamEB.js  (421 B)
+  assets/FinanceView-4L3qur-P.js  (12635 B)
+  assets/FinanceView-CheefDrj.css  (1645 B)
+  assets/GrowthView-BRABFDoq.js  (6915 B)
+  assets/HealthView-CGyxGgCD.css  (16719 B)
+  assets/HealthView-tRVc2z0r.js  (10119 B)
+  assets/HomeView-B1mRskr1.js  (17320 B)
+  assets/HomeView-BLc7WXmR.js  (9603 B)
+  assets/HomeView-BoZ3XHtr.css  (38450 B)
+  assets/HomeView-DA-dMQ2z.js  (17905 B)
+  assets/HomeView-DztgEKga.css  (579 B)
+  assets/HomeView-pCd1GCd_.css  (24425 B)
+  assets/HomeworkSubmitView-BIMYSGJQ.js  (17161 B)
+  assets/HomeworkSubmitView-BXJatkMn.css  (4643 B)
+  assets/HomeworkView-B5Ce0Bu6.js  (13792 B)
+  assets/HomeworkView-C56-fhZF.css  (2508 B)
+  assets/HomeworkView-CFPuoUIo.js  (14372 B)
+  assets/LessonsView-B0-D-SK7.css  (1505 B)
+  assets/LessonsView-DNB6UINM.js  (23357 B)
+  assets/LineChart.vue_vue_type_script_setup_true_lang-DB2gl1Pe.js  (2269 B)
+  assets/LiveView-CAczvXw6.css  (2166 B)
+  assets/LiveView-CIrCtzh2.js  (15196 B)
+  assets/LiveView-Re1QdhTT.js  (23600 B)
+  assets/LiveView-st15pqJS.css  (3762 B)
+  assets/LoginView-BGnOU5PM.css  (21113 B)
+  assets/LoginView-bNJ2BCcR.js  (13038 B)
+  assets/MascotArt-CDKw1TOW.js  (2677 B)
+  assets/MascotArt-Dt4h-CD3.css  (54 B)
+  assets/MessageView-BNCboUSd.css  (1457 B)
+  assets/MessageView-BNT6NHpQ.js  (17877 B)
+  assets/MessageView-Cxf-R0u4.css  (3338 B)
+  assets/MessageView-D-_v70SG.js  (7251 B)
+  assets/MessageView-DDcjARh3.css  (3138 B)
+  assets/MessageView-DS-YPCu5.js  (14223 B)
+  assets/MetricGroup.vue_vue_type_script_setup_true_lang-BLZzTX9q.js  (580 B)
+  assets/Modal.vue_vue_type_script_setup_true_lang-BBERTl8k.js  (1325 B)
+  assets/PageHeader-Dhgf07wM.css  (61 B)
+  assets/PageHeader.vue_vue_type_script_setup_true_lang-bsU6Mzvb.js  (7500 B)
+  assets/PlaceholderView-Cwb_2otU.js  (892 B)
+  assets/PortfolioView-BiO14ce9.css  (18215 B)
+  assets/PortfolioView-CLFQjX4B.js  (4765 B)
+  assets/PortfolioView-CMtcrSOa.js  (10025 B)
+  assets/PotatoAvatar-B3HVcwBj.css  (724 B)
+  assets/PotatoAvatar-GPQAb_8E.js  (4051 B)
+  assets/PracticeView-B32GT3W1.css  (15052 B)
+  assets/PracticeView-COxq03KM.js  (13474 B)
+  assets/ProfileView-9XBB2Ff0.css  (1046 B)
+  assets/ProfileView-BQKYN8AK.js  (14416 B)
+  assets/ProfileView-BjYts4_E.css  (439 B)
+  assets/ProfileView-Cn96GMSn.js  (11664 B)
+  assets/ProfileView-CsIDccQk.js  (19676 B)
+  assets/ProfileView-DCBPVyoF.css  (1562 B)
+  assets/QuestionBankView-BNmZIXmm.js  (16028 B)
+  assets/RadarChart-DacJY_1G.css  (92 B)
+  assets/RadarChart-DcLdDiiJ.js  (1920 B)
+  assets/ReportView-5NgYdAk4.js  (12045 B)
+  assets/ReportView-BUmUatok.css  (582 B)
+  assets/ReviewView-BDhA1pxt.css  (825 B)
+  assets/ReviewView-BO5-bpY7.js  (10617 B)
+  assets/SafetyView-B9QI60d1.css  (438 B)
+  assets/SafetyView-Cjlzoqnd.js  (8111 B)
+  assets/SceneArt-5zEj7pXP.js  (10291 B)
+  assets/SceneArt-d1nmeys2.css  (67 B)
+  assets/ScheduleView-DGdhnodU.js  (13987 B)
+  assets/ScheduleView-DSmkxwoS.js  (7686 B)
+  assets/ScheduleView-DbByBWqc.css  (545 B)
+  assets/Segmented.vue_vue_type_script_setup_true_lang-Dse5CqTS.js  (542 B)
+  assets/SettingsView-De5QFpcw.js  (16934 B)
+  assets/SettingsView-Jf0ASuMI.css  (783 B)
+  assets/SiteHomeView-C2awbLSQ.css  (38349 B)
+  assets/SiteHomeView-CutXEAik.js  (21598 B)
+  assets/StatCard.vue_vue_type_script_setup_true_lang-YXb12JsJ.js  (919 B)
+  assets/Tabs.vue_vue_type_script_setup_true_lang-CaeWB321.js  (1131 B)
+  assets/TeachersView-BBlKp__C.css  (815 B)
+  assets/TeachersView-BsMedlGl.js  (24298 B)
+  assets/ToolsView-DdYKvmKB.css  (2976 B)
+  assets/ToolsView-sXsatTDA.js  (16814 B)
+  assets/UsersView-Ba32nSPP.js  (21718 B)
+  assets/UsersView-DjnQVNzc.css  (1114 B)
+  assets/VerticalTabs.vue_vue_type_script_setup_true_lang-KzglsxxY.js  (581 B)
+  assets/ai-cat-Ds1JFWXX.jpg  (42008 B)
+  assets/ai-room-CSA1zb0c.jpg  (44026 B)
+  assets/aiConfig-CULlyBSw.js  (2937 B)
+  assets/date-CkUUMPJE.js  (714 B)
+  assets/exportDocs-DUklR_dk.js  (4255 B)
+  assets/index-BLIeMz0O.js  (207388 B)
+  assets/index-D7XOt5c4.css  (131615 B)
+  assets/login-4LxHl7-n.css  (1122 B)
+  assets/login-D2IHjsEZ.js  (619 B)
+  assets/logo-mark-CMWljU7g.png  (62992 B)
+  assets/mascot-cat-CbCykuC9.js  (83 B)
+  assets/mascot-cat-DC6mAkaQ.jpg  (122632 B)
+  assets/parentLocal-IAvMOxrV.js  (1340 B)
+  assets/pixel-C18Id-vS.js  (662 B)
+  assets/upload-DtIZHSsR.js  (2889 B)
+  assets/useAiStatus-BM0EgMM2.js  (913 B)
+  assets/useChat-B8i6U8Lk.js  (3629 B)
+  assets/useFullscreen-BpI08oiT.js  (1179 B)
+  assets/useTeacherAi-DUK3Fcv-.js  (2057 B)
+  index.html  (744 B)
+
+== 一、分块与产物结构 ==
+PASS 产物包含多个 JS 文件（分块构建，非单文件内联） | 87 个 JS 文件
+PASS 产物包含独立 CSS 文件 | 56 个 CSS 文件
+PASS index.html 引用外部 JS（<script src>） | ./assets/index-BLIeMz0O.js
+PASS index.html 引用外部 CSS（<link rel=stylesheet>） | ./assets/index-D7XOt5c4.css
+PASS index.html 无大段内联应用脚本（内联脚本最长 < 4KB） | 最长内联脚本 0 字符；总内联脚本 0 段
+PASS 引用资源存在：./assets/index-BLIeMz0O.js | assets/index-BLIeMz0O.js
+PASS 引用资源存在：./assets/index-D7XOt5c4.css | assets/index-D7XOt5c4.css
+
+== 二、演示凭据 / 演示账号文案 ==
+PASS 不含演示账号（STU12345 / TEA12345 / PAR12345）
+PASS 不含演示初始密码（admin12345 / 12345678 / 1234567）
+PASS 不含「本地演示账号」文案
+PASS 不含「演示账号」文案（正式构建无演示账号提示）
+PASS 不含 AI Key 明文示例（sk-… 形态）
+
+== 三、故障注入实现 ==
+PASS 不含故障注入关键字「故障注入」
+PASS 不含故障注入关键字「__MPE_FAULT__」
+PASS 不含故障注入关键字「__FAULT_INJECTION__」
+PASS 不含故障注入关键字「setFault」（若仅作为正式构建空实现存在，需与 pm 确认后再决定是否允许）
+
+== 四、mock 注册表 / 演示数据 / 模拟适配层 ==
+PASS 不含 mock/演示数据特征「no resolver」
+PASS 不含 mock/演示数据特征「mpe-mock-db-v1:」
+PASS 不含 mock/演示数据特征「setupStudentApi」
+PASS 不含 mock/演示数据特征「setupAiApi」
+PASS 不含 mock/演示数据特征「setupTeacherApi」
+PASS 不含 mock/演示数据特征「setupParentApi」
+PASS 不含 mock/演示数据特征「setupAdminApi」
+PASS 不含 mock/演示数据特征「resetMockDb」
+PASS 不含 mock/演示数据特征「mockDbGet」
+PASS 不含 mock/演示数据特征「mockDbSet」
+PASS 不含 mock/演示数据特征「mockAi」
+PASS 不含 mock/演示数据特征「模拟测试通过」
+PASS 产物文件名不含 mock/demo 模块名
+PASS 不含演示数据人名「马小薯」
+PASS 不含演示数据人名「马小小」
+PASS 不含演示数据人名「马妈妈」
+PASS 不含演示数据人名「王老师」
+PASS 不含演示数据人名「张校长」
+
+== 五、真实接口路径与请求代码 ==
+PASS 包含真实登录接口 /v1/auth/login | /v1/auth/login 出现 1 次
+PASS 包含真实会话接口 /v1/auth/me | /v1/auth/me 出现 2 次
+PASS 包含真实 AI 接口路径（至少一项） | 命中：/v1/ai/chat, /v1/ai/status
+PASS 包含真实 fetch 请求实现（credentials include） | credentials include 37 次
+PASS 包含 Idempotency-Key 请求头 | Idempotency-Key 出现 1 次
+PASS 不包含 mock 默认提示「no resolver」的兜底分支（真实模式走 fetch）
+
+== 汇总 ==
+检查项：40，通过：40，失败：0
+RESULT: PASS — 正式构建产物不含演示凭据/mock/故障注入，分块且走真实接口

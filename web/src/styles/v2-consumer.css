@@ -1,0 +1,156 @@
+/* V2 会话与播放器、分层入场、消费级主题 V2、V2 响应式与窄屏统计卡 */
+/* ---------- 18. 会话 / 播放器 ---------- */
+.bubble { border-radius: 12px; }
+.msg-me .bubble {
+  background: linear-gradient(180deg, var(--color-primary-500), var(--color-primary-600));
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--color-primary) 7%, transparent);
+}
+.chat-head h2 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
+.split { border-radius: var(--radius-card); }
+.player { box-shadow: 0 2px 4px rgba(16, 23, 40, .10), 0 28px 56px -28px rgba(14, 22, 48, .6); }
+
+/* ---------- 19. 动效：分层入场 ---------- */
+.page { animation: none; }
+.page > div > * { animation: rise .34s var(--ease-out) both; }
+.page > div > *:nth-child(2) { animation-delay: .04s; }
+.page > div > *:nth-child(3) { animation-delay: .08s; }
+.page > div > *:nth-child(4) { animation-delay: .12s; }
+.page > div > *:nth-child(5) { animation-delay: .16s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* =========================================================
+   消费级主题 V2（学生端 / 家长端）：更饱满、更柔和
+   ========================================================= */
+.app[data-end="student"], .app[data-end="parent"] {
+  --radius-card: 18px;
+  --radius-ctl: 13px;
+  --radius-overlay: 24px;
+  --shadow-1: 0 1px 2px rgba(16, 23, 40, .04), 0 20px 44px -26px rgba(16, 23, 40, .24);
+}
+.app[data-end="student"] .card, .app[data-end="parent"] .card {
+  border-color: rgba(16, 23, 40, .06);
+}
+.app[data-end="student"] .card-clickable:hover, .app[data-end="parent"] .card-clickable:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 2px 6px rgba(16, 23, 40, .06), 0 28px 56px -28px rgba(16, 23, 40, .32);
+}
+.app[data-end="student"] .btn-primary, .app[data-end="parent"] .btn-primary,
+.app[data-end="student"] .btn-accent, .app[data-end="parent"] .btn-accent {
+  border-radius: 999px;
+}
+/* 页头升级为带描边的渐变面板，插画叠在右侧 */
+.app[data-end="student"] .page-head.has-hero,
+.app[data-end="parent"] .page-head.has-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "text actions art";
+  align-items: center;
+  column-gap: 18px;
+  padding: 18px 22px;
+  margin-bottom: 20px;
+  padding-right: 22px;
+  border-radius: 20px;
+  background:
+    radial-gradient(420px 180px at 92% 0%, color-mix(in srgb, var(--color-accent) 26%, transparent), transparent 62%),
+    radial-gradient(520px 220px at 4% 0%, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 66%),
+    linear-gradient(150deg, #FFFFFF 0%, #F4F7FF 100%);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 10%, transparent);
+  box-shadow: 0 1px 2px rgba(16, 23, 40, .04), 0 20px 44px -30px rgba(16, 23, 40, .30);
+}
+.app[data-end="student"] .page-head .ph-text,
+.app[data-end="parent"] .page-head .ph-text { grid-area: text; }
+.app[data-end="student"] .page-head .actions,
+.app[data-end="parent"] .page-head .actions { grid-area: actions; }
+.app[data-end="student"] .page-head .hero-art,
+.app[data-end="parent"] .page-head .hero-art {
+  grid-area: art;
+  position: relative;   /* 恢复定位上下文，光晕才会贴在吉祥物背后 */
+  transform: none;
+  width: 118px; height: 134px;
+}
+.app[data-end="student"] .page-head.has-hero::before,
+.app[data-end="parent"] .page-head.has-hero::before { display: none; }
+.app[data-end="student"] .page-head h1,
+.app[data-end="parent"] .page-head h1 { font-size: 27px; letter-spacing: -.028em; }
+.app[data-end="student"] .page-head .sub,
+.app[data-end="parent"] .page-head .sub { font-size: 14px; margin-top: 8px; }
+/* （插画尺寸已在下方网格规则中统一设定，此处不再重复覆盖） */
+.app[data-end="student"] .stat, .app[data-end="parent"] .stat {
+  padding: 20px; gap: 14px; border-radius: 18px;
+}
+.app[data-end="student"] .stat-ico, .app[data-end="parent"] .stat-ico {
+  width: 52px; height: 52px; border-radius: 16px;
+  background: linear-gradient(140deg, #F1F5FF 0%, #DCE5FF 100%);
+}
+.app[data-end="student"] .stat-value, .app[data-end="parent"] .stat-value { font-size: 28px; }
+.app[data-end="student"] .tag, .app[data-end="parent"] .tag {
+  height: 24px; padding: 0 11px; font-weight: 600; border-radius: 999px;
+}
+.app[data-end="student"] .list-item, .app[data-end="parent"] .list-item { padding: 16px 18px; }
+.app[data-end="student"] .input, .app[data-end="parent"] .input,
+.app[data-end="student"] .select, .app[data-end="parent"] .select { border-radius: 13px; }
+.app[data-end="student"] .btn, .app[data-end="parent"] .btn { border-radius: 999px; }
+.app[data-end="student"] .card-head, .app[data-end="parent"] .card-head { padding: 16px 20px; }
+.app[data-end="student"] .card-body, .app[data-end="parent"] .card-body { padding: 20px; }
+.app[data-end="student"] .card-body-flush, .app[data-end="parent"] .card-body-flush { padding: 0; }
+.app[data-end="student"] .bottom-nav, .app[data-end="parent"] .bottom-nav { height: 66px; }
+.app[data-end="student"] .bottom-nav a.is-active::before,
+.app[data-end="parent"] .bottom-nav a.is-active::before { background: var(--color-primary-50); }
+.app[data-end="student"] .bottom-nav a.is-active { color: var(--color-primary); }
+
+/* =========================================================
+   V2 响应式修正
+   ========================================================= */
+@media (max-width: 1200px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .layout-main-side, .layout-side-main { grid-template-columns: minmax(0, 1fr); }
+  .page-head .hero-art { width: 260px; }
+}
+@media (max-width: 1024px) {
+  .shell::before { display: none; }
+  .page { padding: 16px; }
+  .app[data-end="student"] .page-head.has-hero,
+  .app[data-end="parent"] .page-head.has-hero { padding: 16px 18px; }
+  .page-head .hero-art, .page-head.has-hero::before { display: none; }
+  /* 小屏收起插画栏，避免标题被挤成两行 */
+  .app[data-end="student"] .page-head.has-hero,
+  .app[data-end="parent"] .page-head.has-hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "text actions";
+    column-gap: 12px;
+  }
+}
+@media (max-width: 768px) {
+  .page > div > * { animation-duration: .28s; }
+  .app[data-end="student"] .page-head.has-hero,
+  .app[data-end="parent"] .page-head.has-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "text" "actions";
+    row-gap: 10px;
+  }
+  .app[data-end="student"] .page-head .actions,
+  .app[data-end="parent"] .page-head .actions { justify-self: start; }
+  .page-head h1 { font-size: 22px; }
+  .app[data-end="student"] .page-head h1,
+  .app[data-end="parent"] .page-head h1 { font-size: 23px; }
+  .stat { padding: 14px; gap: 12px; }
+  .stat-ico { width: 42px; height: 42px; border-radius: 12px; }
+  .stat-value { font-size: 22px; }
+  .card-head { padding: 13px 16px; }
+  .card-body { padding: 16px; }
+  .app[data-end="student"] .stat, .app[data-end="parent"] .stat { padding: 16px; gap: 12px; }
+  .app[data-end="student"] .stat-ico, .app[data-end="parent"] .stat-ico { width: 44px; height: 44px; border-radius: 14px; }
+  .app[data-end="student"] .stat-value, .app[data-end="parent"] .stat-value { font-size: 21px; }
+  .app[data-end="student"] .card-body, .app[data-end="parent"] .card-body { padding: 16px; }
+  .child-chip .child-sub { display: none; }
+  .child-chip { max-width: none; }
+}
+
+/* ---------- 窄屏统计卡：数值与趋势分行，避免两栏网格下横向溢出 ---------- */
+@media (max-width: 768px) {
+  .stat { min-width: 0; }
+  .stat > div { min-width: 0; }
+  .stat-value { white-space: nowrap; overflow-wrap: normal; }
+  .stat-trend { display: flex; margin-left: 0; margin-top: 2px; }
+}

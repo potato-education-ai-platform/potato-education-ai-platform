@@ -56,6 +56,7 @@ defineOptions({ name: 'admin-common-Pager' })
           class="pg"
           type="button"
           :class="{ 'is-disabled': page <= 1 }"
+          :disabled="page <= 1"
           aria-label="上一页"
           @click="go(page - 1)"
         >
@@ -68,6 +69,7 @@ defineOptions({ name: 'admin-common-Pager' })
             class="pg num"
             type="button"
             :class="{ 'is-active': c.n === page }"
+            :aria-current="c.n === page ? 'page' : undefined"
             :aria-label="'第 ' + c.n + ' 页'"
             @click="go(c.n)"
           >{{ c.n }}</button>
@@ -76,6 +78,7 @@ defineOptions({ name: 'admin-common-Pager' })
           class="pg"
           type="button"
           :class="{ 'is-disabled': page >= pageCount }"
+          :disabled="page >= pageCount"
           aria-label="下一页"
           @click="go(page + 1)"
         >
@@ -97,3 +100,9 @@ defineOptions({ name: 'admin-common-Pager' })
     </div>
   </div>
 </template>
+<style scoped>
+.pager-pages { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 480px) {
+  .pager-pages .pg { min-width: 32px; }
+}
+</style>

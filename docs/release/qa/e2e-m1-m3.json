@@ -1,0 +1,22 @@
+{
+  "time": "2026-12-22T05:20:26.261Z",
+  "pass": 28,
+  "fail": 0,
+  "failures": [],
+  "details": {
+    "roles": {
+      "student": {
+        "ok": true,
+        "errors": 0
+      },
+      "teacher": {
+        "ok": true,
+        "errors": 0
+      },
+      "parent": {
+        "ok": true,
+        "errors": 0
+      }
+    }
+  }
+}

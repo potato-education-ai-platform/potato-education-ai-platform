@@ -3,6 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { useSession } from '@/stores/session'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { cnDate, cnWeekday } from '@/utils/date'
+import { useTeacherAi } from './useTeacherAi'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
@@ -14,7 +18,12 @@ import AiAvatar from '@/components/art/AiAvatar.vue'
 
 const router = useRouter()
 const ui = useUi()
+const session = useSession()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/home')
+
+// 页头日期与 AI 服务状态（未配置 / 停用时在 AI 卡片内给出页内提示，不报错）
+const todayLabel = cnDate() + ' ' + cnWeekday()
+const { statusTitle, statusUnavailable, statusSimulated } = useTeacherAi()
 
 // 空态 / AI 降级：同一骨架只换数据分支
 const isEmpty = computed(function () { return ui.state === 'empty' })
@@ -22,10 +31,14 @@ const isDegraded = computed(function () { return ui.state === 'degraded' })
 
 // 本地可写副本：勾选待办直接更新它（接口每次返回同一份演示对象，不能就地改）
 const tasks = ref<any[]>([])
+const taskBusy = ref('')
 watch(data, function (v) {
   if (!v) return
   tasks.value = (v.tasks || []).map(function (t: any) {
-    return Object.assign({}, t, { origTag: t.tag })
+    const baseTag = t.tag || { text: '', tone: '' }
+    const done = !!t.done
+    const origTag = baseTag.text === '已完成' ? { text: '待完成', tone: 'outline' } : baseTag
+    return Object.assign({}, t, { done: done, origTag: origTag, tag: done ? { text: '已完成', tone: 'ok' } : origTag })
   })
 })
 
@@ -36,14 +49,20 @@ const taskList = computed(function () { return isEmpty.value ? [] : tasks.value 
 const brief = computed(function () { return isEmpty.value ? null : (data.value && data.value.aiBrief) || null })
 const tiles = computed(function () { return (data.value && data.value.tiles) || [] })
 
-// 勾选即时更新 done 与状态标；取消勾选恢复原状态标
-function toggleTask(t: any) {
-  t.done = !t.done
-  t.tag = t.done ? { text: '已完成', tone: 'ok' } : t.origTag
-}
-
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
+// 勾选待办：提交中防连点；成功后更新 done 与状态标，并持久化到演示数据（刷新保留）
+async function toggleTask(t: any) {
+  if (taskBusy.value) return
+  const next = !t.done
+  taskBusy.value = t.id
+  try {
+    await apiPost('/v1/teacher/home/tasks', { id: t.id, done: next }, newIdempotencyKey('task'))
+    t.done = next
+    t.tag = next ? { text: '已完成', tone: 'ok' } : t.origTag
+  } catch (e: any) {
+    ui.toast((e && e.userMessage) || '这次操作没能完成，请稍后再试一次。', 'bad')
+  } finally {
+    taskBusy.value = ''
+  }
 }
 
 defineOptions({ name: 'teacher-home-HomeView' })
@@ -51,7 +70,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
 
 <template>
   <div>
-    <PageHeader title="您好，王老师！" subtitle="今天有 3 节授课安排，18 份作业待批改" hero hero-theme="campus">
+    <PageHeader :title="'您好，' + session.user.name + '！'" :subtitle="todayLabel + ' · 今天有 3 节授课安排，18 份作业待批改'" hero hero-theme="campus">
       <template #icon>
         <Icon name="sprout" :size="24" style="color: var(--color-primary)" />
       </template>
@@ -109,7 +128,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
             class="stat-link"
             role="button"
             tabindex="0"
-            aria-label="待批改作业，点击进入批改"
+            title="待批改作业，点击进入批改"
             @click="router.push('/teacher/homework')"
             @keydown.enter.prevent="router.push('/teacher/homework')"
             @keydown.space.prevent="router.push('/teacher/homework')"
@@ -130,9 +149,9 @@ defineOptions({ name: 'teacher-home-HomeView' })
             <div class="card-head">
               <Icon name="calendar" :size="18" style="color: var(--color-primary)" />
               <h3>今日授课课表</h3>
-              <a class="more" @click="router.push('/teacher/classes')">
+              <router-link class="more" to="/teacher/classes">
                 查看全部<Icon name="chev-r" :size="14" />
-              </a>
+              </router-link>
             </div>
             <div class="card-body">
               <div v-if="schedule.length" class="timeline">
@@ -164,9 +183,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
             <div class="card-head">
               <Icon name="list-checks" :size="18" style="color: var(--color-primary)" />
               <h3>待办教学任务</h3>
-              <a class="more" @click="todo('全部待办')">
-                查看全部<Icon name="chev-r" :size="14" />
-              </a>
+              <span class="hint num">{{ taskList.length }} 项</span>
             </div>
             <div class="card-body card-body-tight">
               <div v-if="taskList.length" class="checklist">
@@ -176,7 +193,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
                   class="check-item"
                   :class="{ 'is-done': t.done }"
                 >
-                  <span class="check"><input type="checkbox" :checked="t.done" @change="toggleTask(t)" /></span>
+                  <span class="check"><input type="checkbox" :checked="t.done" :disabled="!!taskBusy" @click.prevent="toggleTask(t)" /></span>
                   <span>{{ t.label }}</span>
                   <span class="tag" :class="t.tag.tone ? 'tag-' + t.tag.tone : ''">{{ t.tag.text }}</span>
                 </label>
@@ -198,6 +215,9 @@ defineOptions({ name: 'teacher-home-HomeView' })
               <h3>AI 教学助手简报</h3>
             </div>
             <div class="card-body">
+              <AlertBar v-if="statusUnavailable" tone="info" :title="statusTitle" style="margin-bottom: 16px">
+                当前展示模板简报；AI 智能简报当前不可用，可继续使用模板内容。
+              </AlertBar>
               <AlertBar v-if="isDegraded" tone="warn" title="智能讲解暂不可用" style="margin-bottom: 16px">
                 已切换为模板简报；作业批改、成绩统计与讲评安排仍可正常使用。
               </AlertBar>
@@ -207,13 +227,13 @@ defineOptions({ name: 'teacher-home-HomeView' })
                   <div class="grow">
                     <div style="font-weight: 600">{{ brief.title }}</div>
                     <p class="hint" style="margin-top: 4px">{{ isDegraded ? brief.degradedText : brief.text }}</p>
-                    <a
+                    <router-link
                       class="hint"
                       style="color: var(--color-primary); display: inline-block; margin-top: 8px"
-                      @click="router.push(brief.route)"
+                      :to="brief.route"
                     >
                       {{ brief.linkText }}<Icon name="arrow-r" :size="14" style="display: inline-block; vertical-align: -2px" />
-                    </a>
+                    </router-link>
                   </div>
                 </div>
                 <div
@@ -221,7 +241,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
                   style="gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(16, 23, 40, .06)"
                 >
                   <AiAvatar :size="28" />
-                  <span class="hint">小薯基于本周作业与讲评数据生成 · 每日 08:00 更新</span>
+                  <span class="hint">{{ statusSimulated ? 'AI 模拟内容 · ' : '' }}小薯基于本周作业与讲评数据生成 · 每日 08:00 更新</span>
                 </div>
               </template>
               <EmptyState v-else title="暂无作业简报" desc="当前没有可分析的作业数据，发布作业后会自动生成。">
@@ -240,19 +260,16 @@ defineOptions({ name: 'teacher-home-HomeView' })
             </div>
             <div class="card-body">
               <div class="tiles">
-                <a
+                <router-link
                   v-for="t in tiles"
                   :key="t.label"
                   class="tile"
-                  role="button"
-                  tabindex="0"
-                  @click="router.push(t.route)"
-                  @keydown.enter.prevent="router.push(t.route)"
+                  :to="t.route"
                 >
                   <span class="tile-ico"><Icon :name="t.icon" :size="20" /></span>
                   <b>{{ t.label }}</b>
                   <small>{{ t.sub }}</small>
-                </a>
+                </router-link>
               </div>
             </div>
           </div>

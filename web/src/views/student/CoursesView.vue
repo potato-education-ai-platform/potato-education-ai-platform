@@ -39,8 +39,19 @@ const pageCount = computed(function () {
 })
 
 function setSubject(k: string) { subject.value = k; page.value = 1 }
-function openCourse() { router.push('/student/courses/detail') }
-function start(c: any) { ui.toast('已进入「' + c.title + '」') ; openCourse() }
+// 课程卡 / 按钮都携带课程 id 进入详情；详情接口按 ?id= 取对应课程，未知 id 显示空态
+function openCourse(id?: string) {
+  if (!id) { router.push('/student/courses'); return }
+  router.push({ path: '/student/courses/detail', query: { id: id } })
+}
+function start(c: any) { openCourse(c && c.id) }
+// 「立即学习」：优先进入已有学习进度的课程，否则去第一门课；没有课程时留在课程中心
+const resumeId = computed<string>(function () {
+  const list = (data.value && data.value.list) || []
+  const hit = list.find(function (c: any) { return Number(c.progress) > 0 }) || list[0]
+  return hit ? hit.id : ''
+})
+function continueStudy() { if (resumeId.value) openCourse(resumeId.value) }
 // 课程卡左上角的册页序号（纯展示，按当前分页与排序推导）
 function courseNo(i: number) { return String((page.value - 1) * pageSize + i + 1).padStart(2, '0') }
 
@@ -72,7 +83,7 @@ defineOptions({ name: 'student-courses-CoursesView' })
         </div>
         <div class="week-main">
           <div class="week-metrics"><MetricGroup :items="data.heroMetrics" /></div>
-          <button class="btn btn-primary week-cta" type="button" @click="openCourse">
+          <button class="btn btn-primary week-cta" type="button" @click="continueStudy">
             立即学习<Icon name="arrow-r" :size="16" />
           </button>
         </div>
@@ -106,7 +117,7 @@ defineOptions({ name: 'student-courses-CoursesView' })
           :key="c.id"
           class="course-card"
           :class="'subj-' + c.subjectKey"
-          @click="openCourse"
+          @click="start(c)"
         >
           <div class="course-cover">
             <div class="cover-frame">

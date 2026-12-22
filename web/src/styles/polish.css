@@ -1,0 +1,87 @@
+/* 质感打磨（@layer components）：页面光晕卡片投影 / 按钮渐变 / 聚焦环 / 浮层阴影（后续 V2 会再覆盖） */
+@layer components {
+/* =========================================================
+   质感打磨（对标现代 AI 官网：通透留白 + 克制光晕 + 精致卡片）
+   不改结构与令牌，只提升表面质感
+   ========================================================= */
+
+/* 页面底：顶部两处极淡品牌光晕 */
+body {
+  background:
+    radial-gradient(1100px 520px at 0% -8%, color-mix(in srgb, var(--color-primary) 07%, transparent), transparent 62%),
+    radial-gradient(900px 460px at 100% -6%, color-mix(in srgb, var(--color-accent) 06%, transparent), transparent 60%),
+    var(--color-canvas);
+}
+
+/* 卡片：更轻的边框 + 更柔的一级投影 */
+.card {
+  border-color: rgba(19, 26, 43, .07);
+  box-shadow: 0 1px 2px rgba(19, 26, 43, .04), 0 14px 30px -20px rgba(19, 26, 43, .18);
+}
+.card-clickable:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  box-shadow: 0 2px 4px rgba(19, 26, 43, .05), 0 22px 44px -24px rgba(19, 26, 43, .30);
+}
+
+/* 深色卡（AI 能力）：右上角赭金微光 */
+.card-dark {
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--color-accent) 20%, transparent) 0%, transparent 55%),
+    linear-gradient(140deg, #2B47B8 0%, #172769 100%);
+}
+
+/* 主按钮：极轻渐变 + 内高光 */
+.btn-primary {
+  background: linear-gradient(180deg, #4A6CF7 0%, #3457E0 100%);
+  border-color: #2E4FCC;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 8px 18px -12px color-mix(in srgb, var(--color-primary) 65%, transparent);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg, #3C5EE6 0%, #2A46B8 100%);
+  border-color: #2A46B8;
+}
+.btn-accent {
+  background: linear-gradient(180deg, #F8B545 0%, #F5A524 100%);
+  border-color: #DE9320;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 8px 18px -12px color-mix(in srgb, var(--color-accent) 65%, transparent);
+}
+
+/* 指标卡图标块：浅渐变 */
+.stat-ico, .metric-ico, .tile-ico {
+  background: linear-gradient(140deg, #F1F5FF 0%, #E0E8FF 100%);
+}
+
+/* 侧栏：左上角赭金微光 */
+.sidebar {
+  background:
+    radial-gradient(520px 260px at 0% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 62%),
+    linear-gradient(180deg, #131C36 0%, #0D1428 100%);
+}
+
+/* 顶栏：更轻的分隔线 */
+.topbar { border-bottom-color: rgba(19, 26, 43, .06); }
+
+/* 页头渐变带：更通透 */
+.page-head.has-hero::before {
+  background: linear-gradient(180deg, rgba(225, 236, 231, .85) 0%, rgba(225, 236, 231, 0) 100%);
+}
+.page-head h1 { letter-spacing: -.02em; }
+
+/* 表单聚焦环更柔 */
+.input:focus, .select:focus, textarea.input:focus {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.search:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 10%, transparent); }
+
+/* 弹窗 / 浮层：更克制的阴影 */
+.dialog, .drawer {
+  box-shadow: 0 1px 2px rgba(19, 26, 43, .05), 0 32px 64px -28px rgba(15, 23, 42, .36);
+}
+.menu, .search-suggest {
+  box-shadow: 0 1px 2px rgba(19, 26, 43, .05), 0 20px 44px -22px rgba(15, 23, 42, .30);
+}
+
+/* 3D 视差微交互（由 v-tilt 指令驱动；减少动效时自动停用） */
+.tilt { transform-style: preserve-3d; will-change: transform; }
+}

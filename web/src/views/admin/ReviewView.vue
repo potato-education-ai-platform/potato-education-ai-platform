@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -21,10 +21,16 @@ const last = ref<any>(null)
 watch(data, function (v) {
   if (!v) return
   last.value = v
-  rows.value = v.list.map(function (r: any) { return Object.assign({}, r) })
+  rows.value = (v.list || []).map(function (r: any) { return Object.assign({}, r) })
 })
 const view = computed(function () { return data.value || last.value })
 const showSkeleton = computed(function () { return loading.value && !view.value })
+
+function errorText(e: any, fallback: string): string {
+  if (e && typeof e.userMessage === 'string' && e.userMessage) return e.userMessage
+  if (e && typeof e.message === 'string' && e.message && e.message.indexOf('MPE-') !== 0) return e.message
+  return fallback
+}
 
 // 规格书定义的两个状态：默认 / 队列清空（同一屏共用骨架，只换数据分支）
 const isQueueEmpty = computed(function () { return ui.state === 'empty' })
@@ -46,22 +52,24 @@ const filtered = computed(function () {
   return rows.value.filter(function (r) { return r.categories.indexOf(chip.value) >= 0 })
 })
 
-const busyId = ref('')
+// 每行独立 submitting 状态（同步置位 + disabled），每次用户操作生成新的 Idempotency-Key
+const rowBusy = reactive<Record<string, boolean>>({})
 
 function removeRow(id: string) {
   rows.value = rows.value.filter(function (r) { return r.id !== id })
+  delete rowBusy[id]
 }
 
 async function approve(item: any) {
-  busyId.value = item.id
+  if (rowBusy[item.id]) return
+  rowBusy[item.id] = true
   try {
-    await apiPost('/v1/admin/review/decision', { id: item.id, decision: 'approve' })
+    await apiPost<any>('/v1/admin/review/decision', { id: item.id, decision: 'approve' }, newIdempotencyKey())
     removeRow(item.id)
     ui.toast('已通过并发布')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
-  } finally {
-    busyId.value = ''
+    rowBusy[item.id] = false
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   }
 }
 
@@ -73,36 +81,51 @@ const rejectError = ref('')
 const rejectSubmitting = ref(false)
 
 async function askReject(item: any) {
-  const ok = await ui.confirm(
-    '确定驳回「' + item.typeLabel + ' · ' + item.author + '」的这条内容？驳回后作者将收到理由并可修改后重新提交。',
-    '驳回内容'
-  )
-  if (!ok) return
-  rejectTarget.value = item
-  rejectReason.value = ''
-  rejectError.value = ''
-  rejectOpen.value = true
+  if (rowBusy[item.id]) return
+  rowBusy[item.id] = true
+  try {
+    const ok = await ui.confirm(
+      '确定驳回「' + item.typeLabel + ' · ' + item.author + '」的这条内容？驳回后作者将收到理由并可修改后重新提交。',
+      '驳回内容'
+    )
+    if (!ok) return
+    rejectTarget.value = item
+    rejectReason.value = ''
+    rejectError.value = ''
+    rejectOpen.value = true
+  } finally {
+    rowBusy[item.id] = false
+  }
+}
+
+function closeReject() {
+  if (rejectSubmitting.value) return
+  rejectOpen.value = false
 }
 
 async function submitReject() {
   const item = rejectTarget.value
-  if (!item) return
+  if (!item || rejectSubmitting.value) return
   if (!rejectReason.value.trim()) {
     rejectError.value = '请填写驳回理由'
     return
   }
   rejectSubmitting.value = true
   try {
-    await apiPost('/v1/admin/review/decision', {
-      id: item.id,
-      decision: 'reject',
-      reason: rejectReason.value.trim()
-    })
+    await apiPost<any>(
+      '/v1/admin/review/decision',
+      {
+        id: item.id,
+        decision: 'reject',
+        reason: rejectReason.value.trim()
+      },
+      newIdempotencyKey()
+    )
     removeRow(item.id)
     rejectOpen.value = false
     ui.toast('已驳回，理由已通知作者')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     rejectSubmitting.value = false
   }
@@ -222,7 +245,7 @@ defineOptions({ name: 'admin-review-ReviewView' })
             <div class="card-body">
               <div class="row row-between row-wrap" style="gap: 8px">
                 <span class="tag tag-info">{{ item.typeLabel }}</span>
-                <span class="hint">
+                <span class="hint review-meta">
                   作者：{{ item.author }} · 提交时间：<span class="num">{{ item.time }}</span>
                 </span>
               </div>
@@ -249,13 +272,13 @@ defineOptions({ name: 'admin-review-ReviewView' })
                   <button
                     class="btn btn-primary btn-sm"
                     type="button"
-                    :disabled="busyId === item.id"
+                    :disabled="!!rowBusy[item.id]"
                     @click="approve(item)"
-                  >{{ busyId === item.id ? '处理中…' : '通过' }}</button>
+                  >{{ rowBusy[item.id] ? '处理中…' : '通过' }}</button>
                   <button
                     class="btn btn-danger btn-sm"
                     type="button"
-                    :disabled="busyId === item.id"
+                    :disabled="!!rowBusy[item.id]"
                     @click="askReject(item)"
                   >驳回</button>
                 </div>
@@ -318,9 +341,9 @@ defineOptions({ name: 'admin-review-ReviewView' })
     </Modal>
 
     <!-- 驳回理由 -->
-    <Modal :open="rejectOpen" title="驳回理由" size="sm" @close="rejectOpen = false">
+    <Modal :open="rejectOpen" title="驳回理由" size="sm" @close="closeReject">
       <p class="hint">
-        理由将通知作者{{ rejectTarget ? '「' + rejectTarget.author + '」' : '' }}，请写清需要修改的地方。
+        驳回理由会随审核记录保存在本机{{ rejectTarget ? '（作者：' + rejectTarget.author + '）' : '' }}，请写清需要修改的地方。
       </p>
       <div class="field field-no-label" style="margin-top: 16px">
         <div class="field-stack">
@@ -330,14 +353,16 @@ defineOptions({ name: 'admin-review-ReviewView' })
             v-model="rejectReason"
             class="input"
             :class="{ 'is-error': rejectError }"
+            :aria-invalid="!!rejectError"
+            :aria-describedby="rejectError ? 'rv-reason-error' : undefined"
             placeholder="如：含有疑似广告信息，请删除后重新提交"
             @input="rejectError = ''"
           />
-          <p v-if="rejectError" class="field-error">{{ rejectError }}</p>
+          <p v-if="rejectError" id="rv-reason-error" class="field-error" role="alert">{{ rejectError }}</p>
         </div>
       </div>
       <template #foot>
-        <button class="btn" type="button" @click="rejectOpen = false">取消</button>
+        <button class="btn" type="button" :disabled="rejectSubmitting" @click="closeReject">取消</button>
         <button class="btn btn-danger-solid" type="button" :disabled="rejectSubmitting" @click="submitReject">
           {{ rejectSubmitting ? '正在提交…' : '确认驳回' }}
         </button>
@@ -357,6 +382,7 @@ defineOptions({ name: 'admin-review-ReviewView' })
 .detail-list > div { min-width: 0; }
 .detail-list dt { margin: 0; }
 .detail-list dd { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--color-ink); overflow-wrap: anywhere; }
+.review-meta { overflow-wrap: anywhere; }
 @media (max-width: 768px) {
   .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -3,7 +3,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { isoDate } from '@/utils/date'
+import { useTeacherAi } from './useTeacherAi'
+import AiResultModal from './components/AiResultModal.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -17,6 +20,7 @@ import MascotArt from '@/components/art/MascotArt.vue'
 const session = useSession()
 const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/teacher/analytics')
+const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 切换班级后接口 resolver 按会话班级返回对应数据，这里只监听 klass 再重取
 const last = ref<any>(null)
@@ -76,7 +80,36 @@ const weakest = computed(function () {
 
 /* ---------- 导出：数据导出属危险操作，需二次确认 ---------- */
 const exporting = ref(false)
+
+function csvCell(v: unknown): string {
+  const s = String(v === null || v === undefined ? '' : v)
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+}
+
+// 导出真实 CSV 文件（含警告名单明细），而不是只弹成功提示
+function downloadReport(klass: string, rows: any[]): boolean {
+  try {
+    const header = ['学生姓名', '学号', '近期均分', '薄弱知识点', '预警等级']
+    const lines = [header.join(',')].concat(rows.map(function (r: any) {
+      return [r.name, r.studentNo, r.avg, r.weakPoint, r.level && r.level.text ? r.level.text : ''].map(csvCell).join(',')
+    }))
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = '学情分析-' + klass.replace(/[\\/:*?"<>|]/g, '') + '-' + isoDate() + '.csv'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.setTimeout(function () { URL.revokeObjectURL(url) }, 1000)
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
 async function exportReport() {
+  if (exporting.value) return
   const ok = await ui.confirm(
     '导出将生成含全班成绩的报告文件，包含「' + session.klass + '」学生的姓名、学号与成绩明细，请确认后再导出。',
     '导出分析报告'
@@ -84,8 +117,10 @@ async function exportReport() {
   if (!ok) return
   exporting.value = true
   try {
-    await apiPost('/v1/teacher/analytics/export', { klass: session.klass })
-    ui.toast('已导出学情分析报告')
+    await apiPost('/v1/teacher/analytics/export', { klass: session.klass }, newIdempotencyKey('analytics-export'))
+    const rows = (view.value && view.value.warnings) || []
+    if (downloadReport(session.klass, rows)) ui.toast('学情分析报告已导出（CSV）')
+    else ui.toast('报告文件生成失败，请稍后重试。', 'bad')
   } catch (e: any) {
     ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
   } finally {
@@ -93,16 +128,26 @@ async function exportReport() {
   }
 }
 
-function genPractice() {
-  if (isDegraded.value) {
-    ui.toast('智能讲解暂不可用，可先按模板建议手动布置巩固练习。', 'warn')
-    return
-  }
-  ui.toast('已生成「' + (weakest.value || '薄弱知识点') + '」巩固练习')
+// AI 生成巩固练习：统一走 ai-services 的 aiChat；未配置 / 降级 / 模拟回复都在弹窗内说明
+async function genPractice() {
+  const weak = weakest.value || '薄弱知识点'
+  await runAi({
+    title: '生成巩固练习',
+    prompt: '根据「' + session.klass + '」的学情分析，薄弱知识点是「' + weak + '」。请生成一份分层巩固练习建议：基础层 2 题、提升层 2 题，并给出讲评要点。',
+    degradedText: (view.value && view.value.degradedText) || '智能讲解暂不可用，可先按模板建议手动布置巩固练习。',
+    loadingText: 'AI 正在生成巩固练习…',
+    pageDegraded: isDegraded.value
+  })
 }
 
-function assign(row: any) {
-  ui.toast('已为 ' + row.name + ' 布置' + row.weakPoint + '巩固题')
+async function assign(row: any) {
+  await runAi({
+    title: '一键布置巩固题 · ' + row.name,
+    prompt: '学生 ' + row.name + '（学号 ' + row.studentNo + '）近期均分 ' + row.avg + '，薄弱知识点是「' + row.weakPoint + '」。请为这名学生生成 3 道针对性巩固题，并附简要讲评要点。',
+    degradedText: '智能讲解暂不可用，可先按「' + row.weakPoint + '」手动布置巩固练习。',
+    loadingText: 'AI 正在为 ' + row.name + ' 生成巩固题…',
+    pageDegraded: isDegraded.value
+  })
 }
 
 defineOptions({ name: 'teacher-analytics-AnalyticsView' })
@@ -150,6 +195,10 @@ defineOptions({ name: 'teacher-analytics-AnalyticsView' })
     </AlertBar>
 
     <template v-else-if="view">
+      <!-- AI 未配置 / 已停用：页内提示条，不报错；学情数据仍可正常查看 -->
+      <AlertBar v-if="statusUnavailable" tone="info" :title="statusTitle" style="margin-bottom: 16px">
+        AI 教学诊断与巩固练习生成当前不可用，掌握度、成绩分布与预警名单仍可正常查看。
+      </AlertBar>
       <!-- 空态 -->
       <div v-if="isEmpty || (!view.mastery.length && !warnings.length)" class="card">
         <EmptyState title="这个班级还没有学情数据" desc="完成一次测评或作业批改后，这里会展示知识点掌握度与预警名单；也可以切换到其他班级查看。">
@@ -229,7 +278,13 @@ defineOptions({ name: 'teacher-analytics-AnalyticsView' })
                 </div>
               </div>
               <div class="row row-end" style="margin-top: 16px">
-                <button class="btn btn-primary btn-sm" type="button" @click="genPractice">生成巩固练习</button>
+                <button
+                  class="btn btn-primary btn-sm"
+                  type="button"
+                  :disabled="aiBusy"
+                  :aria-busy="aiBusy && aiState.title === '生成巩固练习' ? 'true' : 'false'"
+                  @click="genPractice"
+                >{{ aiBusy && aiState.title === '生成巩固练习' ? '生成中…' : '生成巩固练习' }}</button>
               </div>
             </div>
           </div>
@@ -268,7 +323,12 @@ defineOptions({ name: 'teacher-analytics-AnalyticsView' })
                     <td>{{ row.weakPoint }}</td>
                     <td><span class="tag" :class="'tag-' + row.level.tone">{{ row.level.text }}</span></td>
                     <td class="r">
-                      <button class="btn btn-sm" type="button" @click="assign(row)">一键布置巩固题</button>
+                      <button
+                        class="btn btn-sm"
+                        type="button"
+                        :disabled="aiBusy"
+                        @click="assign(row)"
+                      >{{ aiBusy && aiState.title === '一键布置巩固题 · ' + row.name ? '生成中…' : '一键布置巩固题' }}</button>
                     </td>
                   </tr>
                 </tbody>
@@ -318,5 +378,17 @@ defineOptions({ name: 'teacher-analytics-AnalyticsView' })
         </template>
       </Modal>
     </template>
+
+    <AiResultModal
+      :open="aiState.open"
+      :title="aiState.title"
+      :mode="aiState.mode"
+      :reply="aiState.reply"
+      :simulated="aiState.simulated"
+      :message="aiState.message"
+      :degraded-text="aiState.degradedText"
+      :loading-text="aiState.loadingText"
+      @close="closeAi"
+    />
   </div>
 </template>

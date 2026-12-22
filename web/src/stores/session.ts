@@ -1,23 +1,23 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ChildProfile, Role, UserProfile } from '@/types'
-import { isAuthRole, homeForRole, type AuthRole } from '@/data/accounts'
+import { AUTH_ROLES, isAuthRole, homeForRole, type AuthRole } from '@/data/accounts'
 
-// 会话存储：本文件是单文件前端本地体验的登录态边界。
-// authedRole 是唯一身份真相源，只在账号密码校验通过（signIn）后写入；
+// 会话存储：本文件是前端登录态边界。
+// authedRole 是唯一身份真相源，只在账号密码校验通过 / 服务端会话确认后写入；
 // role 由 authedRole 派生（未登录时仅作为展示默认值 'student'），任何调用方都无法单独切角色。
 // 真实上线仍需由后端统一认证、服务端会话与权限控制接管；前端守卫只负责体验层的访问隔离。
 export const AUTHED_STORAGE_KEY = 'mpe-authed-role'
 export const PENDING_SETUP_STORAGE_KEY = 'mpe-pending-setup-role'
+export const CHILD_STORAGE_KEY = 'mpe-child'
+export const PENDING_CHILDREN_KEY = 'mpe-pending-children-v1'
 const DISPLAY_NAMES_KEY = 'mpe-display-names-v1'
 const FONT_OPTIONS = ['base', 'lg', 'xl'] as const
-const AUTH_ROLES: AuthRole[] = ['student', 'teacher', 'parent', 'admin']
 
-const DEFAULT_USERS: Record<AuthRole, UserProfile> = {
-  student: { name: '马小薯', role: '七年级 2 班', avatar: '马' },
-  teacher: { name: '王老师', role: '七年级数学', avatar: '王' },
-  parent: { name: '马妈妈', role: '马小薯（七年级 2 班）', avatar: '马' },
-  admin: { name: '张校长', role: '系统管理员', avatar: '张' }
+export interface PendingChild extends ChildProfile {
+  status: 'pending'
+  source?: 'bind'
+  createdAt?: string
 }
 
 function safeSessionGet(key: string): string {
@@ -35,6 +35,9 @@ function safeLocalGet(key: string): string {
 function safeLocalSet(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch (e) { /* 忽略 */ }
 }
+function safeLocalRemove(key: string) {
+  try { localStorage.removeItem(key) } catch (e) { /* 忽略 */ }
+}
 
 function readAuthedRole(): AuthRole | '' {
   const value = safeSessionGet(AUTHED_STORAGE_KEY)
@@ -51,6 +54,39 @@ function initialPendingRole(authed: AuthRole | ''): AuthRole | '' {
     return ''
   }
   return readPendingRole()
+}
+
+// 本地体验模式的内置默认资料：正式构建中 __DEMO_MODE__ 为 false，整段被编译期消除，不会打进产物。
+function defaultUsers(): Record<AuthRole, UserProfile> {
+  if (__DEMO_MODE__) {
+    return {
+      student: { name: '马小薯', role: '七年级 2 班', avatar: '马' },
+      teacher: { name: '王老师', role: '七年级数学', avatar: '王' },
+      parent: { name: '马妈妈', role: '马小薯（七年级 2 班）', avatar: '马' },
+      admin: { name: '张校长', role: '系统管理员', avatar: '张' }
+    }
+  }
+  return {
+    student: { name: '同学', role: '学生', avatar: '同' },
+    teacher: { name: '老师', role: '教师', avatar: '师' },
+    parent: { name: '家长', role: '家长', avatar: '家' },
+    admin: { name: '管理员', role: '系统管理员', avatar: '管' }
+  }
+}
+
+function defaultChildren(): ChildProfile[] {
+  if (__DEMO_MODE__) {
+    return [
+      { id: 'c1', name: '马小薯', klass: '七年级 2 班', studentNo: '20260702', school: '马铃薯中学', avatar: '薯' },
+      { id: 'c2', name: '马小小', klass: '四年级 1 班', studentNo: '20290915', school: '马铃薯小学', avatar: '小' }
+    ]
+  }
+  return []
+}
+
+function defaultClasses(): string[] {
+  if (__DEMO_MODE__) return ['七年级2班（班主任）', '七年级1班', '七年级3班']
+  return []
 }
 
 function normalizeDisplayNames(raw: unknown): Partial<Record<AuthRole, string>> {
@@ -75,20 +111,86 @@ function persistDisplayNames(users: Record<string, UserProfile>) {
 }
 function buildUsers(): Record<string, UserProfile> {
   const names = readDisplayNames()
+  const defaults = defaultUsers()
   const result: Record<string, UserProfile> = {}
   for (const role of AUTH_ROLES) {
-    const base = DEFAULT_USERS[role]
+    const base = defaults[role]
     const name = names[role] || base.name
     result[role] = { ...base, name, avatar: name.slice(0, 1) || base.avatar }
   }
   return result
 }
 
+// M0-2：启动时校验 mpe-child。
+// - 缺失：默认选第一个已确认孩子（并写入 localStorage），没有已确认孩子则为空；
+// - 存在但无效：移除该键并置空（不回退到其他孩子，由 UI 显示空态并允许手动选择）；
+// - 存在且有效：沿用。
+function initChildSelection(list: ChildProfile[]): string {
+  const stored = safeLocalGet(CHILD_STORAGE_KEY)
+  if (!stored) {
+    const first = list.length ? list[0].id : ''
+    if (first) safeLocalSet(CHILD_STORAGE_KEY, first)
+    return first
+  }
+  if (list.some(function (c) { return c.id === stored })) return stored
+  safeLocalRemove(CHILD_STORAGE_KEY)
+  return ''
+}
+
+function normalizePendingChild(raw: unknown): PendingChild | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (r.status !== 'pending') return null
+  const fields = ['id', 'name', 'klass', 'studentNo', 'school', 'avatar'] as const
+  for (const f of fields) {
+    if (typeof r[f] !== 'string' || !(r[f] as string).trim()) return null
+  }
+  const out: PendingChild = {
+    id: (r.id as string).trim(),
+    name: (r.name as string).trim(),
+    klass: (r.klass as string).trim(),
+    studentNo: (r.studentNo as string).trim(),
+    school: (r.school as string).trim(),
+    avatar: (r.avatar as string).trim(),
+    status: 'pending'
+  }
+  if (typeof r.source === 'string') out.source = 'bind'
+  if (typeof r.createdAt === 'string') out.createdAt = r.createdAt
+  return out
+}
+
+function readPendingChildren(confirmed: ChildProfile[]): PendingChild[] {
+  let raw = ''
+  try { raw = localStorage.getItem(PENDING_CHILDREN_KEY) || '' } catch (e) { return [] }
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const confirmedIds = new Set(confirmed.map(function (c) { return c.id }))
+    const seen = new Set<string>()
+    const out: PendingChild[] = []
+    for (const item of parsed) {
+      const c = normalizePendingChild(item)
+      if (!c) continue
+      if (confirmedIds.has(c.id) || seen.has(c.id)) continue
+      seen.add(c.id)
+      out.push(c)
+    }
+    return out
+  } catch (e) {
+    return []
+  }
+}
+
+function persistPendingChildren(list: PendingChild[]): void {
+  try { localStorage.setItem(PENDING_CHILDREN_KEY, JSON.stringify(list)) } catch (e) { /* 忽略 */ }
+}
+
 export const useSession = defineStore('session', function () {
-  // 只有通过登录页校验（或首次登录验证后的新密码设置）才写入 authedRole。
-  // 内存 + sessionStorage（同一标签页刷新保留，关闭标签页即失效，不跨标签页共享）。
-  const authedRole = ref<AuthRole | ''>(readAuthedRole())
-  const pendingSetupRole = ref<AuthRole | ''>(initialPendingRole(authedRole.value))
+  // 本地体验模式：从 sessionStorage 恢复登录态；正式模式：启动时必须先由 /v1/auth/me 确认，再 hydrateAuth。
+  const initialAuthed: AuthRole | '' = __DEMO_MODE__ ? readAuthedRole() : ''
+  const authedRole = ref<AuthRole | ''>(initialAuthed)
+  const pendingSetupRole = ref<AuthRole | ''>(__DEMO_MODE__ ? initialPendingRole(initialAuthed) : '')
   // 工作台角色永远由 authedRole 派生，结构上保证两者不会分叉；未登录时固定 'student' 仅作展示默认值。
   const role = computed<Role>(function () { return authedRole.value || 'student' })
 
@@ -103,32 +205,33 @@ export const useSession = defineStore('session', function () {
   const users = ref<Record<string, UserProfile>>(buildUsers())
   const isAuthed = computed(function () { return authedRole.value !== '' })
   const home = computed(function () { return authedRole.value ? homeForRole(authedRole.value) : '/login' })
-  const user = computed(function () { return users.value[role.value] || users.value.student || DEFAULT_USERS.student })
-
-  const children: ChildProfile[] = [
-    { id: 'c1', name: '马小薯', klass: '七年级 2 班', studentNo: '20260702', school: '马铃薯中学', avatar: '薯' },
-    { id: 'c2', name: '马小小', klass: '四年级 1 班', studentNo: '20290915', school: '马铃薯小学', avatar: '小' }
-  ]
-  const childId = ref<string>(safeLocalGet('mpe-child') || 'c1')
-  const child = computed(function () {
-    return children.find(function (c) { return c.id === childId.value }) || children[0]
+  const user = computed(function () {
+    const fallback = defaultUsers().student
+    return users.value[role.value] || users.value.student || fallback
   })
 
-  const classes = ['七年级2班（班主任）', '七年级1班', '七年级3班']
-  const klass = ref<string>(safeLocalGet('mpe-class') || classes[0])
+  // 已确认孩子（响应式）；正式环境应由后端下发，本地体验模式提供 c1/c2。
+  const children = ref<ChildProfile[]>(defaultChildren())
+  const childId = ref<string>(initChildSelection(children.value))
+  const child = computed<ChildProfile | null>(function () {
+    return children.value.find(function (c) { return c.id === childId.value }) || null
+  })
+  const pendingChildren = ref<PendingChild[]>(readPendingChildren(children.value))
+
+  const classes = defaultClasses()
+  const klass = ref<string>(safeLocalGet('mpe-class') || classes[0] || '')
 
   // 登录/账号设置成功后同步显示名称，持久化到本机并按角色隔离。
   function setDisplayName(forRole: Role, name: string) {
     if (!isAuthRole(forRole)) return
     const value = name.trim().slice(0, 30)
     if (!value) return
-    const previous = users.value[forRole] || DEFAULT_USERS[forRole]
+    const previous = users.value[forRole] || defaultUsers()[forRole]
     users.value[forRole] = { ...previous, name: value, avatar: value.slice(0, 1) || previous.avatar }
     persistDisplayNames(users.value)
   }
 
-  // 兼容旧调用方（例如 AppShell 历史 watcher 调用 session.setRole(r)）：
-  // 身份只能由 signIn 授予，这里不再写任何状态、也不能绕过认证切角色。
+  // 兼容旧调用方：身份只能由 signIn / hydrateAuth 授予，这里不再写任何状态、也不能绕过认证切角色。
   function setRole(next: Role) {
     void next
   }
@@ -143,6 +246,18 @@ export const useSession = defineStore('session', function () {
     safeSessionSet(AUTHED_STORAGE_KEY, next)
     safeSessionRemove(PENDING_SETUP_STORAGE_KEY)
     cleanupLegacyAuthKeys()
+    return true
+  }
+
+  // 服务端会话确认后写入登录态（正式模式启动引导 / 认证接口回调使用）。
+  function hydrateAuth(next: Role, name?: string): boolean {
+    if (!isAuthRole(next)) return false
+    authedRole.value = next
+    pendingSetupRole.value = ''
+    safeSessionSet(AUTHED_STORAGE_KEY, next)
+    safeSessionRemove(PENDING_SETUP_STORAGE_KEY)
+    cleanupLegacyAuthKeys()
+    if (typeof name === 'string' && name.trim()) setDisplayName(next, name)
     return true
   }
 
@@ -168,8 +283,7 @@ export const useSession = defineStore('session', function () {
     }
   }
 
-  // 退出：清空登录态、待设置态与旧版遗留键，不写入任何认证内容。
-  // store 不直接操作 router（避免循环依赖）；调用方必须随后导航到 /login。
+  // 退出：同步清空登录态、待设置态与旧版遗留键（不操作 router / 网络）。
   function logout() {
     authedRole.value = ''
     pendingSetupRole.value = ''
@@ -193,15 +307,57 @@ export const useSession = defineStore('session', function () {
     safeLocalSet('mpe-motion', v ? 'off' : '')
     applyMotion()
   }
-  function addChild(c: ChildProfile) {
-    if (children.some(function (x) { return x.id === c.id })) return
-    children.push(c)
-    setChild(c.id)
+
+  // M0-2：确认前的孩子只能进入待确认列表，绝不切换当前孩子。
+  function addPendingChild(c: ChildProfile): boolean {
+    if (!c || typeof c !== 'object') return false
+    const fields = ['id', 'name', 'klass', 'studentNo', 'school', 'avatar'] as const
+    for (const f of fields) {
+      if (typeof (c as any)[f] !== 'string' || !(c as any)[f].trim()) return false
+    }
+    const id = c.id.trim()
+    if (children.value.some(function (x) { return x.id === id })) return false
+    if (pendingChildren.value.some(function (x) { return x.id === id })) return false
+    const extra = c as Partial<PendingChild>
+    const entry: PendingChild = {
+      id: id,
+      name: c.name.trim(),
+      klass: c.klass.trim(),
+      studentNo: c.studentNo.trim(),
+      school: c.school.trim(),
+      avatar: c.avatar.trim(),
+      status: 'pending',
+      source: 'bind',
+      createdAt: typeof extra.createdAt === 'string' && extra.createdAt ? extra.createdAt : new Date().toISOString()
+    }
+    pendingChildren.value.push(entry)
+    persistPendingChildren(pendingChildren.value)
+    return true
   }
-  function setChild(id: string) {
+
+  function removePendingChild(id: string): boolean {
+    if (typeof id !== 'string' || !id) return false
+    const index = pendingChildren.value.findIndex(function (c) { return c.id === id })
+    if (index < 0) return false
+    pendingChildren.value.splice(index, 1)
+    persistPendingChildren(pendingChildren.value)
+    return true
+  }
+
+  // 仅已确认孩子可切换；无效 / 待确认 id 一律忽略并返回 false。
+  function setChild(id: string): boolean {
+    if (typeof id !== 'string' || !id) return false
+    if (!children.value.some(function (c) { return c.id === id })) return false
     childId.value = id
-    safeLocalSet('mpe-child', id)
+    safeLocalSet(CHILD_STORAGE_KEY, id)
+    return true
   }
+
+  // 兼容旧调用：旧 addChild 语义已废弃，统一转为加入待确认列表且不切换当前孩子。
+  function addChild(c: ChildProfile): boolean {
+    return addPendingChild(c)
+  }
+
   function setKlass(k: string) {
     klass.value = k
     safeLocalSet('mpe-class', k)
@@ -223,8 +379,9 @@ export const useSession = defineStore('session', function () {
 
   return {
     role, user, users, collapsed, font, motionOff, authedRole, pendingSetupRole, isAuthed, home,
-    children, childId, child, classes, klass,
-    setRole, signIn, beginFirstPasswordSetup, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff, setChild, addChild, setKlass,
+    children, childId, child, pendingChildren, classes, klass,
+    setRole, signIn, hydrateAuth, beginFirstPasswordSetup, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff,
+    setChild, addPendingChild, removePendingChild, addChild, setKlass,
     applyFont, applyMotion, applyPreferences
   }
 })

@@ -1,0 +1,1330 @@
+{
+  "time": "2026-12-22T05:19:39.548Z",
+  "screens": 50,
+  "results": [
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-home",
+      "path": "/student/home",
+      "ok": true,
+      "failures": [],
+      "title": "你好，马小薯！"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-courses",
+      "path": "/student/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程中心"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-course-detail",
+      "path": "/student/courses/detail",
+      "ok": true,
+      "failures": [],
+      "title": "课程详情"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-classroom",
+      "path": "/student/classroom",
+      "ok": true,
+      "failures": [],
+      "title": "在线课堂"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-live",
+      "path": "/student/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播课堂"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-homework",
+      "path": "/student/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与考试"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-homework-submit",
+      "path": "/student/homework/submit",
+      "ok": true,
+      "failures": [],
+      "title": "提交作业"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-practice",
+      "path": "/student/practice",
+      "ok": true,
+      "failures": [],
+      "title": "练习中心"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-ai-tutor",
+      "path": "/student/ai-tutor",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学伴"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-growth",
+      "path": "/student/growth",
+      "ok": true,
+      "failures": [],
+      "title": "成长报告"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-explore",
+      "path": "/student/explore",
+      "ok": true,
+      "failures": [],
+      "title": "探索发现"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-community",
+      "path": "/student/community",
+      "ok": true,
+      "failures": [],
+      "title": "同伴社区"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-tools",
+      "path": "/student/tools",
+      "ok": true,
+      "failures": [],
+      "title": "学习工具"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-schedule",
+      "path": "/student/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-portfolio",
+      "path": "/student/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-message",
+      "path": "/student/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "student",
+      "id": "student-profile",
+      "path": "/student/profile",
+      "ok": true,
+      "failures": [],
+      "title": "马小薯"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-home",
+      "path": "/teacher/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，王老师！"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-class",
+      "path": "/teacher/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-lessons",
+      "path": "/teacher/lessons",
+      "ok": true,
+      "failures": [],
+      "title": "课程与备课"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-homework",
+      "path": "/teacher/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与测评"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-analytics",
+      "path": "/teacher/analytics",
+      "ok": true,
+      "failures": [],
+      "title": "学情分析"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-question-bank",
+      "path": "/teacher/question-bank",
+      "ok": true,
+      "failures": [],
+      "title": "题库与组卷"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-live",
+      "path": "/teacher/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播教学"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-community",
+      "path": "/teacher/community",
+      "ok": true,
+      "failures": [],
+      "title": "教研社区"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-message",
+      "path": "/teacher/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-ai",
+      "path": "/teacher/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 教学助手"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "teacher",
+      "id": "teacher-profile",
+      "path": "/teacher/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-home",
+      "path": "/parent/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，马妈妈！"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-report",
+      "path": "/parent/report",
+      "ok": true,
+      "failures": [],
+      "title": "学情报告"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-schedule",
+      "path": "/parent/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-portfolio",
+      "path": "/parent/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-message",
+      "path": "/parent/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-fees",
+      "path": "/parent/fees",
+      "ok": true,
+      "failures": [],
+      "title": "服务与缴费"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-health",
+      "path": "/parent/health",
+      "ok": true,
+      "failures": [],
+      "title": "身心健康"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-safety",
+      "path": "/parent/safety",
+      "ok": true,
+      "failures": [],
+      "title": "安全守护"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-education",
+      "path": "/parent/education",
+      "ok": true,
+      "failures": [],
+      "title": "家庭教育"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-ai",
+      "path": "/parent/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学情助手"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-profile",
+      "path": "/parent/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "parent",
+      "id": "parent-child",
+      "path": "/parent/children",
+      "ok": true,
+      "failures": [],
+      "title": "孩子管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-dashboard",
+      "path": "/admin/dashboard",
+      "ok": true,
+      "failures": [],
+      "title": "运营大盘"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-users",
+      "path": "/admin/users",
+      "ok": true,
+      "failures": [],
+      "title": "用户管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-teachers",
+      "path": "/admin/teachers",
+      "ok": true,
+      "failures": [],
+      "title": "教师管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-class",
+      "path": "/admin/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-courses",
+      "path": "/admin/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程管理"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-review",
+      "path": "/admin/review",
+      "ok": true,
+      "failures": [],
+      "title": "内容审核"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-finance",
+      "path": "/admin/finance",
+      "ok": true,
+      "failures": [],
+      "title": "订单与财务"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-ai",
+      "path": "/admin/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 运营助手"
+    },
+    {
+      "vp": "desktop-1440",
+      "role": "admin",
+      "id": "admin-settings",
+      "path": "/admin/settings",
+      "ok": true,
+      "failures": [],
+      "title": "系统设置"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-home",
+      "path": "/student/home",
+      "ok": true,
+      "failures": [],
+      "title": "你好，马小薯！"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-courses",
+      "path": "/student/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程中心"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-course-detail",
+      "path": "/student/courses/detail",
+      "ok": true,
+      "failures": [],
+      "title": "课程详情"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-classroom",
+      "path": "/student/classroom",
+      "ok": true,
+      "failures": [],
+      "title": "在线课堂"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-live",
+      "path": "/student/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播课堂"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-homework",
+      "path": "/student/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与考试"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-homework-submit",
+      "path": "/student/homework/submit",
+      "ok": true,
+      "failures": [],
+      "title": "提交作业"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-practice",
+      "path": "/student/practice",
+      "ok": true,
+      "failures": [],
+      "title": "练习中心"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-ai-tutor",
+      "path": "/student/ai-tutor",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学伴"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-growth",
+      "path": "/student/growth",
+      "ok": true,
+      "failures": [],
+      "title": "成长报告"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-explore",
+      "path": "/student/explore",
+      "ok": true,
+      "failures": [],
+      "title": "探索发现"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-community",
+      "path": "/student/community",
+      "ok": true,
+      "failures": [],
+      "title": "同伴社区"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-tools",
+      "path": "/student/tools",
+      "ok": true,
+      "failures": [],
+      "title": "学习工具"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-schedule",
+      "path": "/student/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-portfolio",
+      "path": "/student/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-message",
+      "path": "/student/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "student",
+      "id": "student-profile",
+      "path": "/student/profile",
+      "ok": true,
+      "failures": [],
+      "title": "马小薯"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-home",
+      "path": "/teacher/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，王老师！"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-class",
+      "path": "/teacher/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-lessons",
+      "path": "/teacher/lessons",
+      "ok": true,
+      "failures": [],
+      "title": "课程与备课"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-homework",
+      "path": "/teacher/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与测评"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-analytics",
+      "path": "/teacher/analytics",
+      "ok": true,
+      "failures": [],
+      "title": "学情分析"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-question-bank",
+      "path": "/teacher/question-bank",
+      "ok": true,
+      "failures": [],
+      "title": "题库与组卷"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-live",
+      "path": "/teacher/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播教学"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-community",
+      "path": "/teacher/community",
+      "ok": true,
+      "failures": [],
+      "title": "教研社区"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-message",
+      "path": "/teacher/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-ai",
+      "path": "/teacher/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 教学助手"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "teacher",
+      "id": "teacher-profile",
+      "path": "/teacher/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-home",
+      "path": "/parent/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，马妈妈！"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-report",
+      "path": "/parent/report",
+      "ok": true,
+      "failures": [],
+      "title": "学情报告"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-schedule",
+      "path": "/parent/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-portfolio",
+      "path": "/parent/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-message",
+      "path": "/parent/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-fees",
+      "path": "/parent/fees",
+      "ok": true,
+      "failures": [],
+      "title": "服务与缴费"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-health",
+      "path": "/parent/health",
+      "ok": true,
+      "failures": [],
+      "title": "身心健康"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-safety",
+      "path": "/parent/safety",
+      "ok": true,
+      "failures": [],
+      "title": "安全守护"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-education",
+      "path": "/parent/education",
+      "ok": true,
+      "failures": [],
+      "title": "家庭教育"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-ai",
+      "path": "/parent/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学情助手"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-profile",
+      "path": "/parent/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "parent",
+      "id": "parent-child",
+      "path": "/parent/children",
+      "ok": true,
+      "failures": [],
+      "title": "孩子管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-dashboard",
+      "path": "/admin/dashboard",
+      "ok": true,
+      "failures": [],
+      "title": "运营大盘"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-users",
+      "path": "/admin/users",
+      "ok": true,
+      "failures": [],
+      "title": "用户管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-teachers",
+      "path": "/admin/teachers",
+      "ok": true,
+      "failures": [],
+      "title": "教师管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-class",
+      "path": "/admin/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-courses",
+      "path": "/admin/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程管理"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-review",
+      "path": "/admin/review",
+      "ok": true,
+      "failures": [],
+      "title": "内容审核"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-finance",
+      "path": "/admin/finance",
+      "ok": true,
+      "failures": [],
+      "title": "订单与财务"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-ai",
+      "path": "/admin/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 运营助手"
+    },
+    {
+      "vp": "mobile-390",
+      "role": "admin",
+      "id": "admin-settings",
+      "path": "/admin/settings",
+      "ok": true,
+      "failures": [],
+      "title": "系统设置"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-home",
+      "path": "/student/home",
+      "ok": true,
+      "failures": [],
+      "title": "你好，马小薯！"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-courses",
+      "path": "/student/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程中心"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-course-detail",
+      "path": "/student/courses/detail",
+      "ok": true,
+      "failures": [],
+      "title": "课程详情"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-classroom",
+      "path": "/student/classroom",
+      "ok": true,
+      "failures": [],
+      "title": "在线课堂"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-live",
+      "path": "/student/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播课堂"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-homework",
+      "path": "/student/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与考试"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-homework-submit",
+      "path": "/student/homework/submit",
+      "ok": true,
+      "failures": [],
+      "title": "提交作业"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-practice",
+      "path": "/student/practice",
+      "ok": true,
+      "failures": [],
+      "title": "练习中心"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-ai-tutor",
+      "path": "/student/ai-tutor",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学伴"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-growth",
+      "path": "/student/growth",
+      "ok": true,
+      "failures": [],
+      "title": "成长报告"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-explore",
+      "path": "/student/explore",
+      "ok": true,
+      "failures": [],
+      "title": "探索发现"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-community",
+      "path": "/student/community",
+      "ok": true,
+      "failures": [],
+      "title": "同伴社区"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-tools",
+      "path": "/student/tools",
+      "ok": true,
+      "failures": [],
+      "title": "学习工具"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-schedule",
+      "path": "/student/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-portfolio",
+      "path": "/student/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-message",
+      "path": "/student/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "student",
+      "id": "student-profile",
+      "path": "/student/profile",
+      "ok": true,
+      "failures": [],
+      "title": "马小薯"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-home",
+      "path": "/teacher/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，王老师！"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-class",
+      "path": "/teacher/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-lessons",
+      "path": "/teacher/lessons",
+      "ok": true,
+      "failures": [],
+      "title": "课程与备课"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-homework",
+      "path": "/teacher/homework",
+      "ok": true,
+      "failures": [],
+      "title": "作业与测评"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-analytics",
+      "path": "/teacher/analytics",
+      "ok": true,
+      "failures": [],
+      "title": "学情分析"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-question-bank",
+      "path": "/teacher/question-bank",
+      "ok": true,
+      "failures": [],
+      "title": "题库与组卷"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-live",
+      "path": "/teacher/live",
+      "ok": true,
+      "failures": [],
+      "title": "直播教学"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-community",
+      "path": "/teacher/community",
+      "ok": true,
+      "failures": [],
+      "title": "教研社区"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-message",
+      "path": "/teacher/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-ai",
+      "path": "/teacher/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 教学助手"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "teacher",
+      "id": "teacher-profile",
+      "path": "/teacher/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-home",
+      "path": "/parent/home",
+      "ok": true,
+      "failures": [],
+      "title": "您好，马妈妈！"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-report",
+      "path": "/parent/report",
+      "ok": true,
+      "failures": [],
+      "title": "学情报告"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-schedule",
+      "path": "/parent/schedule",
+      "ok": true,
+      "failures": [],
+      "title": "课表与考勤"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-portfolio",
+      "path": "/parent/portfolio",
+      "ok": true,
+      "failures": [],
+      "title": "成长档案"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-message",
+      "path": "/parent/messages",
+      "ok": true,
+      "failures": [],
+      "title": "家校沟通"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-fees",
+      "path": "/parent/fees",
+      "ok": true,
+      "failures": [],
+      "title": "服务与缴费"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-health",
+      "path": "/parent/health",
+      "ok": true,
+      "failures": [],
+      "title": "身心健康"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-safety",
+      "path": "/parent/safety",
+      "ok": true,
+      "failures": [],
+      "title": "安全守护"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-education",
+      "path": "/parent/education",
+      "ok": true,
+      "failures": [],
+      "title": "家庭教育"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-ai",
+      "path": "/parent/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 学情助手"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-profile",
+      "path": "/parent/profile",
+      "ok": true,
+      "failures": [],
+      "title": "个人中心"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "parent",
+      "id": "parent-child",
+      "path": "/parent/children",
+      "ok": true,
+      "failures": [],
+      "title": "孩子管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-dashboard",
+      "path": "/admin/dashboard",
+      "ok": true,
+      "failures": [],
+      "title": "运营大盘"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-users",
+      "path": "/admin/users",
+      "ok": true,
+      "failures": [],
+      "title": "用户管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-teachers",
+      "path": "/admin/teachers",
+      "ok": true,
+      "failures": [],
+      "title": "教师管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-class",
+      "path": "/admin/classes",
+      "ok": true,
+      "failures": [],
+      "title": "班级管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-courses",
+      "path": "/admin/courses",
+      "ok": true,
+      "failures": [],
+      "title": "课程管理"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-review",
+      "path": "/admin/review",
+      "ok": true,
+      "failures": [],
+      "title": "内容审核"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-finance",
+      "path": "/admin/finance",
+      "ok": true,
+      "failures": [],
+      "title": "订单与财务"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-ai",
+      "path": "/admin/ai",
+      "ok": true,
+      "failures": [],
+      "title": "AI 运营助手"
+    },
+    {
+      "vp": "mobile-390-xl",
+      "role": "admin",
+      "id": "admin-settings",
+      "path": "/admin/settings",
+      "ok": true,
+      "failures": [],
+      "title": "系统设置"
+    }
+  ],
+  "failed": []
+}

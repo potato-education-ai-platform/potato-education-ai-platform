@@ -1,4 +1,36 @@
 import type { BarItem, ListRow, MetricItem, StatItem, TimelineItem } from '@/types'
+import { addDays, isoDate, todayOffset } from '@/utils/date'
+
+// 演示数据里的日期一律相对「今天」推算，避免出现「今天截止却发布于 11-20」这类过期日期。
+function monthDay(offset: number): string {
+  return isoDate(addDays(new Date(), offset)).slice(5)
+}
+function monthLabel(offset: number): string {
+  const now = new Date()
+  return (new Date(now.getFullYear(), now.getMonth() + offset, 1).getMonth() + 1) + ' 月'
+}
+function yearMonth(offset: number): string {
+  const now = new Date()
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+}
+function isoMinutesAgo(minutes: number): string {
+  return new Date(Date.now() - minutes * 60000).toISOString()
+}
+function isoDaysAgoAt(days: number, hh: number, mm: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  d.setHours(hh, mm, 0, 0)
+  return d.toISOString()
+}
+function termLabel(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  if (month >= 9) return year + ' 秋季学期'
+  if (month === 1) return (year - 1) + ' 秋季学期'
+  return year + ' 春季学期'
+}
 
 // 学生端演示数据（全部为示例数据，不含真实学生信息）
 export const studentData = {
@@ -150,8 +182,8 @@ export const studentData = {
 
   homework: {
     stats: [
-      { label: '待完成', value: '3', unit: '份', icon: 'clipboard' },
-      { label: '本周已交', value: '8', unit: '份', icon: 'calendar' },
+      { label: '待完成', value: '4', unit: '份', icon: 'clipboard' },
+      { label: '本周已交', value: '0', unit: '份', icon: 'calendar' },
       { label: '平均正确率', value: '89%', icon: 'pie' },
       { label: '即将截止', value: '1', unit: '份', icon: 'clock' }
     ] as StatItem[],
@@ -167,31 +199,33 @@ export const studentData = {
       { key: 'deadline', label: '截止时间优先' },
       { key: 'newest', label: '最近发布' }
     ],
+    // 发布日在前、截止日在后，全部由今天推算；提交后由 registry 合并 mockDb 中的提交记录
     todo: [
-      { id: 'h1', subject: '数学', subjectKey: 'math', title: '有理数的乘法课后练习', publish: '11-20', deadline: '今天 18:00', countdown: 14400, urgent: true },
-      { id: 'h2', subject: '语文', subjectKey: 'chinese', title: '古诗鉴赏阅读理解', publish: '11-20', deadline: '明天 12:00', countdown: 0, urgent: false },
-      { id: 'h3', subject: '英语', subjectKey: 'english', title: 'Unit 5 词汇小测', publish: '11-19', deadline: '11-23', countdown: 0, urgent: false },
-      { id: 'h4', subject: '数学', subjectKey: 'math', title: '七年级期中数学模拟卷', publish: '11-18', deadline: '11-22', countdown: 0, urgent: false }
+      { id: 'h1', subject: '数学', subjectKey: 'math', title: '有理数的乘法课后练习', publish: monthDay(-1), deadline: '今天 23:59', countdown: 0, urgent: true, pages: ['第 1 页 · 第 1–8 题', '第 2 页 · 第 9–16 题', '第 3 页 · 第 17–20 题'] },
+      { id: 'h2', subject: '语文', subjectKey: 'chinese', title: '古诗鉴赏阅读理解', publish: monthDay(-1), deadline: '明天 12:00', countdown: 0, urgent: false, pages: ['第 1 页 · 阅读材料', '第 2 页 · 第 1–5 题'] },
+      { id: 'h3', subject: '英语', subjectKey: 'english', title: 'Unit 5 词汇小测', publish: monthDay(-3), deadline: isoDate(addDays(new Date(), 2)).slice(5), countdown: 0, urgent: false, pages: ['第 1 页 · 词汇小测'] },
+      { id: 'h4', subject: '数学', subjectKey: 'math', title: '七年级期中数学模拟卷', publish: monthDay(-4), deadline: isoDate(addDays(new Date(), 1)).slice(5), countdown: 0, urgent: false, pages: ['第 1 页 · 选择题', '第 2 页 · 填空题', '第 3 页 · 解答题'] }
     ],
+    // 演示用已提交 / 已批改记录，时间同样是相对今天推算；新提交由 mockDb 追加
     submitted: [
-      { id: 's1', title: '有理数的乘法课后练习', sub: '今天 10:12 提交 · 数学', tag: { text: '待批改', tone: 'info' } },
-      { id: 's2', title: '古诗鉴赏阅读理解', sub: '昨天 18:40 提交 · 语文', tag: { text: '待批改', tone: 'info' } },
-      { id: 's3', title: 'Unit 5 词汇小测', sub: '11-21 提交 · 英语', tag: { text: '已提交', tone: 'outline' } }
+      { id: 's1', title: '一元一次方程应用练习', subject: '数学', subjectKey: 'math', submittedAt: isoMinutesAgo(45), pages: 2, totalPages: 2, mode: '整页提交（推荐）' },
+      { id: 's2', title: '说明文阅读练习', subject: '语文', subjectKey: 'chinese', submittedAt: isoDaysAgoAt(1, 18, 40), pages: 2, totalPages: 2, mode: '整页提交（推荐）' },
+      { id: 's3', title: 'Unit 4 语法小测', subject: '英语', subjectKey: 'english', submittedAt: isoDaysAgoAt(2, 20, 5), pages: 1, totalPages: 1, mode: '整页提交（推荐）' }
     ],
     graded: [
-      { id: 'g1', title: '一元一次方程应用专项', sub: '上周五批改 · 数学', tag: { text: '95 分 · 优', tone: 'ok' } },
-      { id: 'g2', title: '说明文阅读练习', sub: '上周三批改 · 语文', tag: { text: '88 分 · 良', tone: 'ok' } },
-      { id: 'g3', title: 'Unit 4 语法小测', sub: '11-14 批改 · 英语', tag: { text: '92 分 · 优', tone: 'ok' } }
+      { id: 'g1', title: '一元一次方程应用专项', subject: '数学', subjectKey: 'math', gradedAt: isoDaysAgoAt(6, 16, 20), score: 95, level: '优' },
+      { id: 'g2', title: '古诗文默写练习', subject: '语文', subjectKey: 'chinese', gradedAt: isoDaysAgoAt(8, 15, 10), score: 88, level: '良' },
+      { id: 'g3', title: 'Unit 3 语法小测', subject: '英语', subjectKey: 'english', gradedAt: isoDaysAgoAt(10, 9, 30), score: 92, level: '优' }
     ],
     exam: {
       tags: ['在线考试', '期中模拟'],
       title: '七年级期中数学模拟卷',
-      start: '11-22 19:00',
+      start: todayOffset(2) + ' 19:00',
       duration: '90',
       total: '100'
     },
-    total: 12,
-    // 作业提交流程（规格书 Q-13）：拍照 / 上传 → 确认范围 → 提交，落点为 /student/homework/submit
+    total: 4,
+    // 作业提交流程（规格书 Q-13）：上传 → 确认范围 → 提交；回执按真实提交记录生成（见 registry.student.ts）
     submitFlow: {
       steps: [
         { key: 'upload', label: '拍照 / 上传', desc: '拍整页或上传 PDF' },
@@ -199,28 +233,18 @@ export const studentData = {
         { key: 'receipt', label: '提交回执', desc: '老师批改后出结果' }
       ],
       scope: {
-        subject: '数学',
-        title: '有理数的乘法课后练习',
-        deadline: '今天 18:00',
         modes: ['整页提交（推荐）', '逐题提交'],
         maxPages: 6
       },
-      pages: [
-        { no: 1, name: '第 1 页 · 第 1–8 题', quality: '清晰', tone: 'ok', checked: true },
-        { no: 2, name: '第 2 页 · 第 9–16 题', quality: '轻微倾斜', tone: 'warn', checked: true },
-        { no: 3, name: '第 3 页 · 第 17–20 题', quality: '偏模糊，建议重拍', tone: 'bad', checked: false }
-      ],
       receipt: {
-        no: 'HW-20261209-1437',
-        at: '2026-12-09 14:37',
-        expect: '今天 18:00 前完成批改',
-        teacherNote: '王老师会在「作业与测评」里逐题批注，结果同步到作业列表的「已批改」。'
+        teacherNote: '王老师会在「作业与测评」里逐题批注，结果同步到作业列表的「已批改」。',
+        expect: '提交后 1 个工作日内完成批改'
       },
       result: {
         score: '92',
         full: '100',
         rank: '班级第 6 / 42',
-        gradedAt: '2026-12-08 20:15',
+        gradedAt: isoDaysAgoAt(2, 20, 15),
         wrong: [
           { no: '第 7 题', point: '符号处理', advice: '先定符号再算绝对值，负负得正' },
           { no: '第 15 题', point: '分配律', advice: '括号外的因数漏乘了第二项' }
@@ -250,7 +274,21 @@ export const studentData = {
       { label: '周六', value: 2.0, text: '2.0h', light: true },
       { label: '周日', value: 2.4, text: '2.4h', peak: true }
     ] as BarItem[],
-    accuracy: { value: 86, streak: 7 }
+    accuracy: { value: 86, streak: 7 },
+    bank: [
+      { id: 'q1', subject: '数学', point: '一元一次方程的应用', stem: '某数的 3 倍加 5 等于 20，这个数是多少？', options: ['4', '5', '6', '7'], answer: 1, explain: '设这个数为 x，则 3x + 5 = 20，移项得 3x = 15，所以 x = 5。' },
+      { id: 'q2', subject: '数学', point: '一元一次方程的应用', stem: '小明买了 x 支同样的笔，每支 4 元，付了 30 元找回 6 元。x 等于多少？', options: ['5', '6', '7', '8'], answer: 1, explain: '4x = 30 - 6 = 24，两边除以 4 得 x = 6。' },
+      { id: 'q3', subject: '数学', point: '一次函数', stem: '一次函数 y = 2x - 3 的图像与 y 轴交点的坐标是？', options: ['(0, -3)', '(0, 3)', '(1.5, 0)', '(-3, 0)'], answer: 0, explain: '令 x = 0，得 y = -3，所以与 y 轴交点为 (0, -3)。' },
+      { id: 'q4', subject: '数学', point: '一次函数', stem: '若一次函数 y = kx + 2 的图像经过点 (1, 5)，则 k 的值是？', options: ['2', '3', '4', '5'], answer: 1, explain: '把 (1, 5) 代入得 5 = k + 2，所以 k = 3。' },
+      { id: 'q5', subject: '数学', point: '几何证明初步', stem: '三角形三个内角的和是多少度？', options: ['90°', '180°', '270°', '360°'], answer: 1, explain: '过三角形一个顶点作对边的平行线，利用平角可证内角和为 180°。' },
+      { id: 'q6', subject: '数学', point: '几何证明初步', stem: '等腰三角形的顶角为 40°，它的一个底角是多少度？', options: ['40°', '60°', '70°', '80°'], answer: 2, explain: '两底角相等，底角 = (180° - 40°) ÷ 2 = 70°。' },
+      { id: 'q7', subject: '英语', point: '英语一般现在时', stem: 'She ____ to school every day.', options: ['go', 'goes', 'going', 'went'], answer: 1, explain: '一般现在时中主语 She 是第三人称单数，动词 go 变为 goes。' },
+      { id: 'q8', subject: '英语', point: '英语一般现在时', stem: 'They ____ football on Sundays.', options: ['play', 'plays', 'playing', 'played'], answer: 0, explain: '主语 They 是复数，一般现在时使用动词原形 play。' },
+      { id: 'q9', subject: '语文', point: '古诗文积累', stem: '“海内存知己，天涯若比邻”的作者是？', options: ['王勃', '李白', '杜甫', '王维'], answer: 0, explain: '诗句出自唐代诗人王勃的《送杜少府之任蜀州》。' },
+      { id: 'q10', subject: '科学', point: '物质与生命', stem: '植物进行光合作用的主要场所是？', options: ['细胞核', '叶绿体', '线粒体', '液泡'], answer: 1, explain: '叶绿体中含有叶绿素，是光合作用的主要场所。' },
+      { id: 'q11', subject: '历史', point: '中华文明简史', stem: '我国历史上第一个统一的多民族封建国家是？', options: ['夏朝', '商朝', '秦朝', '汉朝'], answer: 2, explain: '公元前 221 年秦灭六国，建立我国历史上第一个统一的多民族封建国家。' },
+      { id: 'q12', subject: '地理', point: '地球与地图', stem: '地球公转一周的时间约为？', options: ['24 小时', '30 天', '365 天', '12 小时'], answer: 2, explain: '地球绕太阳公转一周约需 365 天，即一年。' }
+    ]
   },
 
   classroom: {
@@ -289,7 +327,9 @@ export const studentData = {
   },
 
   live: {
-    title: '七年级数学期中冲刺直播课 · 王老师',
+    title: '七年级数学期中冲刺直播课',
+    teacherName: '王老师',
+    teacherAvatar: '王',
     online: 128,
     attendees: [
       { name: '王', role: '老师' }, { name: '李' }, { name: '张' }, { name: '陈' }, { name: '赵' }
@@ -313,14 +353,30 @@ export const studentData = {
   aiTutor: {
     history: [
       { id: 'h1', title: '关于一次函数图像', meta: '刚刚', active: true },
-      { id: 'h2', title: '英语作文修改', meta: '昨天' },
-      { id: 'h3', title: '二元一次方程组', meta: '3 天前' }
+      {
+        id: 'h2', title: '英语作文修改', meta: '昨天',
+        messages: [
+          { who: 'ai' as const, day: '昨天' },
+          { who: 'me' as const, avatar: '马', text: '小薯，我的英语作文《My Weekend》怎么改得更自然？' },
+          { who: 'ai' as const, avatar: '薯', text: '可以用「时间顺序 + 具体动作 + 一点感受」来写。比如把 I go to park 改成 I went to the park with my parents, and we flew a kite. 注意用一般过去时叙述周末发生的活动，句与句之间加上 then、after that 让衔接更自然。' },
+          { who: 'me' as const, avatar: '马', text: '明白了，我把动作和时间都写具体一些，谢谢小薯！' }
+        ]
+      },
+      {
+        id: 'h3', title: '二元一次方程组', meta: '3 天前',
+        messages: [
+          { who: 'ai' as const, day: '3 天前' },
+          { who: 'me' as const, avatar: '马', text: '方程组 x + y = 5，2x − y = 1 怎么解？' },
+          { who: 'ai' as const, avatar: '薯', text: '用加减消元法：两个方程相加，(x + y) + (2x − y) = 5 + 1，得到 3x = 6，所以 x = 2。再代入 x + y = 5，得到 y = 3。检验：2×2 − 3 = 1，符合第二个方程，所以解是 x = 2，y = 3。', steps: ['① 两式相加消去 y：3x = 6，x = 2', '② 代入 x + y = 5：y = 3', '③ 代入第二个方程检验：4 − 3 = 1 ✓'] },
+          { who: 'me' as const, avatar: '马', text: '原来相加就能消去 y，我记住了！' }
+        ]
+      }
     ],
     skills: [
-      { key: 'photo', title: '拍照解题', icon: 'camera' },
-      { key: 'essay', title: '作文润色', icon: 'pen' },
-      { key: 'speak', title: '英语口语陪练', icon: 'message' },
-      { key: 'plan', title: '制定复习计划', icon: 'list-checks' }
+      { key: 'photo', title: '拍照解题', icon: 'camera', prompt: '请帮我解答这道题，并写出解题步骤。' },
+      { key: 'essay', title: '作文润色', icon: 'pen', prompt: '请帮我润色这篇作文，先指出可以改进的地方：' },
+      { key: 'speak', title: '英语口语陪练', icon: 'message', prompt: '请陪我用英语练习日常对话，从自我介绍开始。' },
+      { key: 'plan', title: '制定复习计划', icon: 'list-checks', prompt: '请根据我本周的作业和考试，帮我制定一份复习计划。' }
     ],
     messages: [
       { who: 'ai' as const, day: '今天' },
@@ -374,10 +430,10 @@ export const studentData = {
       { label: '编程', value: 84 }
     ],
     trend: [
-      { label: '9月', value: 78, text: '78' },
-      { label: '10月', value: 82, text: '82' },
-      { label: '11月', value: 86, text: '86' },
-      { label: '12月', value: 92, text: '92' }
+      { label: monthLabel(-3), value: 78, text: '78' },
+      { label: monthLabel(-2), value: 82, text: '82' },
+      { label: monthLabel(-1), value: 86, text: '86' },
+      { label: monthLabel(0), value: 92, text: '92' }
     ],
     comment: '马小薯同学在数学与编程上表现优异！建议继续保持探索精神，写作与几何可以多做针对性练习。',
     medals: [
@@ -390,9 +446,9 @@ export const studentData = {
     ],
     unlocked: 4,
     milestones: [
-      { time: '9 月', title: '开启七年级新旅程', sub: '完成入学测评' },
-      { time: '10 月', title: '数学期中测试优异', sub: '班级前 5' },
-      { time: '11 月', title: '荣获「编程达人」勋章', sub: '完成 22 节编程课' }
+      { time: monthLabel(-2), title: '开启七年级新旅程', sub: '完成入学测评' },
+      { time: monthLabel(-1), title: '数学期中测试优异', sub: '班级前 5' },
+      { time: monthLabel(0), title: '荣获「编程达人」勋章', sub: '完成 22 节编程课' }
     ]
   },
 
@@ -405,16 +461,22 @@ export const studentData = {
       { key: 'lecture', label: '名师讲座' },
       { key: 'contest', label: '趣味竞赛' }
     ],
-    banner: { title: '本周专题 · 仰望星空', desc: '从望远镜到行星轨道，一次看懂天文学的入门脉络。', cover: 'geo' as const },
+    banner: {
+      title: '本周专题 · 仰望星空',
+      desc: '从望远镜到行星轨道，一次看懂天文学的入门脉络。',
+      detail: '本期专题用四篇短文串起天文学的第一课：先认识望远镜里的星空，再沿着行星轨道理解四季与昼夜，最后动手做一次观星记录。适合课后 30 分钟阅读，读完后可以在「同伴社区」分享你的观星笔记。',
+      cover: 'geo' as const
+    },
     topics: [
-      { id: 't1', title: '物理小实验：光的折射', cat: 'science', catLabel: '科学实验', cover: 'science' as const },
-      { id: 't2', title: '故宫建筑里的智慧', cat: 'history', catLabel: '人文历史', cover: 'history' as const },
-      { id: 't3', title: 'AI 绘画入门', cat: 'coding', catLabel: '编程创意', cover: 'art' as const },
-      { id: 't4', title: '诗词里的四季', cat: 'history', catLabel: '人文历史', cover: 'chinese' as const }
+      { id: 't1', title: '物理小实验：光的折射', cat: 'science', catLabel: '科学实验', cover: 'science' as const, desc: '用一只水杯和一支笔，在家也能看清光线的路线，理解折射的基本规律。' },
+      { id: 't2', title: '故宫建筑里的智慧', cat: 'history', catLabel: '人文历史', cover: 'history' as const, desc: '从中轴线到榫卯结构，看看古建筑如何在细节里藏着数学与美。' },
+      { id: 't3', title: 'AI 绘画入门', cat: 'coding', catLabel: '编程创意', cover: 'art' as const, desc: '认识提示词与画面的关系，用几个小练习理解生成式绘画的基本思路。' },
+      { id: 't4', title: '诗词里的四季', cat: 'history', catLabel: '人文历史', cover: 'chinese' as const, desc: '沿着春夏秋冬读四首古诗，从意象里感受诗人的时间感。' }
     ]
   },
 
   community: {
+    reportReasons: ['垃圾广告', '不实信息', '人身攻击', '色情低俗', '其他'],
     chips: [
       { key: 'all', label: '全部动态' },
       { key: 'note', label: '学习笔记' },
@@ -493,11 +555,12 @@ export const studentData = {
       { label: '艺术素养', value: '良好', icon: 'star' },
       { label: '劳动实践', value: '优秀', icon: 'check-circle' }
     ],
+    term: termLabel(),
     records: [
-      { id: 'r1', cat: 'honor', catLabel: '荣誉获奖', title: '数学思维竞赛二等奖', time: '2026-10', cover: 'math' as const },
-      { id: 'r2', cat: 'work', catLabel: '优秀作品', title: '作文《秋日的校园》', time: '2026-09', cover: 'chinese' as const },
-      { id: 'r3', cat: 'comment', catLabel: '教师寄语', title: '王老师：坚持思考，稳步向前', time: '2026-11', cover: 'default' as const },
-      { id: 'r4', cat: 'practice', catLabel: '实践活动', title: '社区图书馆志愿服务', time: '2026-07', cover: 'default' as const }
+      { id: 'r1', cat: 'honor', catLabel: '荣誉获奖', title: '数学思维竞赛二等奖', time: yearMonth(-2), cover: 'math' as const },
+      { id: 'r2', cat: 'work', catLabel: '优秀作品', title: '作文《秋日的校园》', time: yearMonth(-3), cover: 'chinese' as const },
+      { id: 'r3', cat: 'comment', catLabel: '教师寄语', title: '王老师：坚持思考，稳步向前', time: yearMonth(-1), cover: 'default' as const },
+      { id: 'r4', cat: 'practice', catLabel: '实践活动', title: '社区图书馆志愿服务', time: yearMonth(-5), cover: 'default' as const }
     ]
   },
 
@@ -518,6 +581,85 @@ export const studentData = {
       { name: '学习达人', unlocked: true },
       { name: '学习领航', unlocked: false }
     ],
-    goal: { value: 72, label: '本周目标完成度', target: '每天 30 分钟' }
+    goal: { value: 72, label: '本周目标完成度', target: '每天 30 分钟' },
+    goalSettings: { minutes: 30, weekMinutes: 150 }
   }
 }
+
+// 课程详情：c1 使用手写详情；其余课程按列表生成各自的详情，未知 id 由 registry 返回空态
+const COURSE_TEACHERS: Record<string, { name: string; title: string; desc: string; avatar: string }> = {
+  math: { name: '王老师', title: '七年级数学 · 教龄 9 年', desc: '市级骨干教师，擅长把抽象函数讲成看得见的图像。', avatar: '王' },
+  chinese: { name: '李老师', title: '七年级语文 · 教龄 8 年', desc: '市优秀语文教师，带学生从字里行间读出画面。', avatar: '李' },
+  english: { name: '陈老师', title: '七年级英语 · 教龄 7 年', desc: '英语教研组成员，注重词汇与语感的同步积累。', avatar: '陈' },
+  science: { name: '陈老师', title: '七年级科学 · 教龄 10 年', desc: '实验教学能手，把原理讲进每一个小实验里。', avatar: '陈' },
+  coding: { name: '刘老师', title: '信息科技 · 教龄 6 年', desc: '编程启蒙教师，从第一个小作品开始建立计算思维。', avatar: '刘' },
+  history: { name: '赵老师', title: '七年级历史 · 教龄 12 年', desc: '以故事串起时间线，让历史知识有来处也有去处。', avatar: '赵' },
+  geo: { name: '孙老师', title: '七年级地理 · 教龄 9 年', desc: '地图达人，带学生从一张图里认识大世界。', avatar: '孙' },
+  art: { name: '周老师', title: '七年级美术 · 教龄 11 年', desc: '美育课程负责人，鼓励每个孩子画出自己的色彩。', avatar: '周' }
+}
+function makeCourseDetail(c: any) {
+  const matched = /(\d+)/.exec(String(c.lessons || ''))
+  const total = matched ? matched[1] : '12'
+  const started = c.progress > 0
+  const teacher = COURSE_TEACHERS[c.subjectKey] || COURSE_TEACHERS.math
+  return {
+    status: started ? '正在学习' : '未开始',
+    category: '同步课堂',
+    grade: '七年级',
+    title: c.title,
+    desc: '围绕「' + c.title + '」的核心知识点设计的分层课程，从基础概念到典型例题逐步展开，配套阶段检测与错题回顾。',
+    metrics: [
+      { label: '核心课时', value: total, unit: '节', icon: 'book-open' },
+      { label: '专属教材', value: '2', unit: '套', icon: 'book' },
+      { label: '阶段检测', value: '3', unit: '次', icon: 'clipboard' },
+      { label: '答疑辅导', value: '1 对 1', icon: 'message' }
+    ],
+    chapters: [
+      {
+        title: '第一章 基础认知',
+        meta: started ? '已完成 2/2' : '未开始',
+        tone: started ? 'ok' : 'outline',
+        open: false,
+        lessons: [
+          { title: '第 1 节 · 课程导读', duration: '08:40', state: started ? 'done' : 'locked' },
+          { title: '第 2 节 · 核心概念', duration: '14:10', state: started ? 'done' : 'locked' }
+        ]
+      },
+      {
+        title: '第二章 重点突破',
+        meta: started ? '进行中 1/2' : '未开始',
+        tone: started ? 'info' : 'outline',
+        open: started,
+        lessons: [
+          { title: '第 3 节 · 典型例题', duration: '16:30', state: started ? 'playing' : 'locked' },
+          { title: '第 4 节 · 易错点辨析', duration: '12:50', state: 'locked' }
+        ]
+      },
+      {
+        title: '第三章 综合应用',
+        meta: '未开始',
+        tone: 'outline',
+        open: false,
+        lessons: [
+          { title: '第 5 节 · 单元回顾与检测', duration: '20:00', state: 'locked' }
+        ]
+      }
+    ],
+    highlights: [total + ' 节核心课时', '2 套专属教材', '3 次阶段检测', '1 对 1 答疑辅导'],
+    teacher: teacher,
+    files: [
+      { name: c.title + ' · 第 1 讲课件.pdf', size: '2.1 MB' },
+      { name: c.title + ' · 随堂练习.pdf', size: '760 KB' },
+      { name: '学科速查手册.pdf', size: '1.0 MB' }
+    ],
+    reviews: [
+      { id: 'r1', name: '李同学', time: '3 天前', score: 5, text: '讲得清楚，例题选得也很典型。' },
+      { id: 'r2', name: '张同学', time: '上周', score: 4, text: '难度适中，课后练习很有帮助。' }
+    ]
+  }
+}
+const extraCourseDetails: Record<string, any> = {}
+for (const c of studentData.courses.list) {
+  if (c.id !== 'c1') extraCourseDetails[c.id] = makeCourseDetail(c)
+}
+export const studentCourseDetails: Record<string, any> = { c1: studentData.courseDetail, ...extraCourseDetails }

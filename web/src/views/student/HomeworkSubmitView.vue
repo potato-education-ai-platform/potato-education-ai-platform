@@ -3,8 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { apiPost, newIdempotencyKey, ApiException } from '@/api/client'
+import { validateUpload, UPLOAD_ACCEPT, UPLOAD_HINT } from '@/utils/upload'
 import PageHeader from '@/components/common/PageHeader.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
 
 // 作业提交流程的落点屏（规格书 Q-13）
@@ -15,6 +18,7 @@ const ui = useUi()
 const { data, loading, error, reload } = useAsync<any>('/v1/student/homework')
 
 type StepKey = 'upload' | 'scope' | 'receipt' | 'result'
+interface UploadedFile { id: string; name: string; size: number; type: string; kind: 'image' | 'pdf' }
 
 const flow = computed(function () { return (data.value && data.value.submitFlow) || null })
 
@@ -31,10 +35,6 @@ function normStep(v: unknown): StepKey {
 }
 
 const step = ref<StepKey>(normStep(route.query.step))
-const stepIndex = computed(function () {
-  const i = steps.findIndex(function (s) { return s.key === step.value })
-  return i < 0 ? 0 : i
-})
 
 // 地址栏与步骤同源：刷新页面或直接粘贴链接都能回到同一个落点
 watch(step, function (v) {
@@ -46,50 +46,207 @@ watch(function () { return route.query.step }, function (v) {
   if (n !== step.value) step.value = n
 })
 
-// 从列表带过来的作业 id 决定标题；找不到就退回提交流程里的默认作业
-const item = computed(function () {
+// 列表带过来的作业 id 决定当前作业；显式 id 找不到时显示空态，不回退到其他作业
+const item = computed<any>(function () {
   const d = data.value
   if (!d) return null
-  const id = typeof route.query.id === 'string' ? route.query.id : ''
+  const wantId = typeof route.query.id === 'string' ? route.query.id.trim() : ''
   const pools = [d.todo || [], d.submitted || [], d.graded || []]
-  for (let i = 0; i < pools.length; i++) {
-    const hit = pools[i].find(function (x: any) { return x.id === id })
-    if (hit) return hit
+  if (wantId) {
+    for (let i = 0; i < pools.length; i++) {
+      const hit = pools[i].find(function (x: any) { return x.id === wantId })
+      if (hit) return hit
+    }
+    return null
   }
   return (d.todo && d.todo[0]) || null
 })
+const unknownId = computed<boolean>(function () {
+  return !!data.value && typeof route.query.id === 'string' && route.query.id.trim() !== '' && !item.value
+})
+const receipt = computed<any>(function () {
+  const d = data.value
+  if (!d || !item.value || !d.receipts) return null
+  return d.receipts[item.value.id] || null
+})
+const gradedItem = computed<any>(function () {
+  const d = data.value
+  if (!d) return null
+  const id = item.value ? item.value.id : ''
+  const hit = (d.graded || []).find(function (g: any) { return g.id === id })
+  if (hit) return hit
+  // 直接访问 ?step=result（未带 id）时展示第一条已批改记录的结果
+  if (!id && step.value === 'result') return (d.graded || [])[0] || null
+  return null
+})
+const resultData = computed<any>(function () {
+  const d = data.value
+  if (!d || !gradedItem.value) return null
+  return (d.results && d.results[gradedItem.value.id]) || d.submitFlow.result || null
+})
+const viewStep = computed<StepKey>(function () {
+  if (resultData.value) return 'result'
+  if (receipt.value) return 'receipt'
+  if (step.value === 'scope' && files.value.length > 0) return 'scope'
+  return 'upload'
+})
+const stepIndex = computed(function () {
+  const i = steps.findIndex(function (s) { return s.key === viewStep.value })
+  return i < 0 ? 0 : i
+})
 const title = computed(function () {
   if (item.value && item.value.title) return item.value.title
-  return flow.value ? flow.value.scope.title : '作业提交'
+  return '作业提交'
+})
+const subjectLabel = computed(function () {
+  if (item.value && item.value.subject) return item.value.subject
+  return ''
+})
+const deadlineText = computed(function () {
+  return (item.value && item.value.deadline) || ''
 })
 
-const picked = ref<number[]>([])
+/* ---------- 第 1 步：真实文件选择（图片 / PDF），validateUpload 统一校验 ---------- */
+const files = ref<UploadedFile[]>([])
+const pickedIds = ref<string[]>([])
+const fileErrors = ref<string[]>([])
+const fileInput = ref<HTMLInputElement | null>(null)
+const cameraInput = ref<HTMLInputElement | null>(null)
+let fileSeq = 0
+const maxFiles = computed<number>(function () {
+  const limit = flow.value && flow.value.scope && Number(flow.value.scope.maxPages) ? Number(flow.value.scope.maxPages) : 6
+  const expected = item.value && Array.isArray(item.value.pages) ? item.value.pages.length : 0
+  return expected > 0 ? Math.min(limit, expected) : limit
+})
 const mode = ref('整页提交（推荐）')
+const submitting = ref(false)
+const withdrawing = ref(false)
+const submitError = ref('')
 
-watch(flow, function (f) {
-  if (!f) return
-  picked.value = f.pages.filter(function (p: any) { return p.checked }).map(function (p: any) { return p.no })
-  mode.value = f.scope.modes[0]
+watch([function () { return item.value && item.value.id }, flow], function () {
+  files.value = []
+  pickedIds.value = []
+  fileErrors.value = []
+  submitError.value = ''
+  const modes = flow.value && flow.value.scope && flow.value.scope.modes
+  mode.value = modes && modes.length ? modes[0] : '整页提交（推荐）'
 }, { immediate: true })
 
-function startCamera() { ui.toast('相机拍摄将在接入上传服务后开放') }
-function pickFile() { ui.toast('文件选择将在接入上传服务后开放（支持 JPG / PNG / PDF）') }
-function retake(p: any) { ui.toast('已重拍「' + p.name + '」') }
+function sizeText(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
+  if (bytes >= 1024 * 1024) return (Math.round((bytes / (1024 * 1024)) * 10) / 10) + ' MB'
+  return Math.max(1, Math.round(bytes / 1024)) + ' KB'
+}
+function triggerFile() {
+  if (files.value.length >= maxFiles.value) {
+    fileErrors.value = ['最多上传 ' + maxFiles.value + ' 页，可先移除已选文件再添加。']
+    return
+  }
+  if (fileInput.value) fileInput.value.click()
+}
+function triggerCamera() {
+  if (files.value.length >= maxFiles.value) {
+    fileErrors.value = ['最多上传 ' + maxFiles.value + ' 页，可先移除已选文件再添加。']
+    return
+  }
+  if (cameraInput.value) cameraInput.value.click()
+}
+function onFilesPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const list = input.files ? Array.from(input.files) : []
+  try { input.value = '' } catch (err) { /* 允许再次选择同一文件 */ }
+  if (!list.length) return
+  const errs: string[] = []
+  list.forEach(function (f) {
+    if (files.value.length >= maxFiles.value) {
+      errs.push('最多上传 ' + maxFiles.value + ' 页，「' + f.name + '」未添加。')
+      return
+    }
+    const msg = validateUpload(f, 'homework')
+    if (msg) { errs.push(f.name + '：' + msg); return }
+    if (files.value.some(function (x) { return x.name === f.name && x.size === f.size })) return
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+    const id = 'f' + (++fileSeq)
+    files.value.push({ id: id, name: f.name, size: f.size, type: f.type || '', kind: isPdf ? 'pdf' : 'image' })
+    pickedIds.value.push(id)
+  })
+  fileErrors.value = errs
+}
+function removeFile(id: string) {
+  files.value = files.value.filter(function (f) { return f.id !== id })
+  pickedIds.value = pickedIds.value.filter(function (x) { return x !== id })
+  fileErrors.value = []
+}
+function filePageNo(id: string): number {
+  return files.value.findIndex(function (f) { return f.id === id }) + 1
+}
+function fileTypeLabel(f: UploadedFile): string {
+  return f.kind === 'pdf' ? 'PDF' : '图片'
+}
+function toScope() {
+  if (!files.value.length) {
+    fileErrors.value = ['请先上传至少 1 页作业文件（图片或 PDF）。']
+    return
+  }
+  step.value = 'scope'
+}
 
-function toScope() { step.value = 'scope' }
-
-function submit() {
-  if (!picked.value.length) {
+/* ---------- 第 2 步：确认并提交（幂等键 + submitting 防连点） ---------- */
+async function submit() {
+  if (submitting.value) return
+  if (!item.value) return
+  if (!pickedIds.value.length) {
     ui.toast('至少勾选 1 页再提交', 'warn')
     return
   }
-  step.value = 'receipt'
-  ui.toast('作业已提交，回执号 ' + (flow.value ? flow.value.receipt.no : ''))
+  // 同步置 submitting，按钮立即禁用并显示「提交中…」
+  submitting.value = true
+  submitError.value = ''
+  const key = newIdempotencyKey('student-homework-submit')
+  const picked = files.value
+    .map(function (f, i) { return { f: f, no: i + 1 } })
+    .filter(function (x) { return pickedIds.value.indexOf(x.f.id) >= 0 })
+  const payload = {
+    homeworkId: item.value.id,
+    mode: mode.value,
+    pages: picked.map(function (x) { return x.no }),
+    files: picked.map(function (x) { return { name: x.f.name, size: x.f.size, type: x.f.type } })
+  }
+  try {
+    await apiPost<any>('/v1/student/homework/submit', payload, key)
+    await reload()
+    step.value = 'receipt'
+    files.value = []
+    pickedIds.value = []
+    ui.toast('作业已提交，可在回执页查看')
+  } catch (e) {
+    submitError.value = (e as ApiException).userMessage || '作业没能提交，请稍后重试。'
+  } finally {
+    submitting.value = false
+  }
 }
 
-function withdraw() {
-  step.value = 'upload'
-  ui.toast('已撤回，可重新上传后再次提交')
+/* ---------- 回执：撤回（二次确认，幂等键） ---------- */
+async function withdraw() {
+  if (withdrawing.value || !item.value) return
+  const ok = await ui.confirm('确定撤回这份作业的提交？撤回后可重新上传提交。', '撤回提交')
+  if (!ok) return
+  if (withdrawing.value) return
+  withdrawing.value = true
+  submitError.value = ''
+  const key = newIdempotencyKey('student-homework-withdraw')
+  try {
+    await apiPost<any>('/v1/student/homework/withdraw', { homeworkId: item.value.id }, key)
+    await reload()
+    step.value = 'upload'
+    files.value = []
+    pickedIds.value = []
+    ui.toast('已撤回，可重新上传后再次提交')
+  } catch (e) {
+    submitError.value = (e as ApiException).userMessage || '撤回没能完成，请稍后重试。'
+  } finally {
+    withdrawing.value = false
+  }
 }
 
 function backToList() { router.push('/student/homework') }
@@ -117,19 +274,30 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
     </AlertBar>
 
-    <template v-else-if="flow">
+    <div v-else-if="data && !item" class="card">
+      <EmptyState
+        :title="unknownId ? '没有找到这份作业' : '当前没有待完成的作业'"
+        :desc="unknownId ? '作业可能已被撤回或链接里的编号不正确，请返回作业列表重新选择。' : '作业都提交或批改完成啦，可以去作业列表查看回执，或去练习中心巩固一下。'"
+      >
+        <template #action>
+          <button class="btn btn-primary" type="button" @click="backToList">返回作业列表</button>
+        </template>
+      </EmptyState>
+    </div>
+
+    <template v-else-if="flow && item">
       <!-- 落点规则：三个入口分别落到哪一步 -->
       <div class="wf-rule">
         <span class="tag tag-info">落点</span>
-        <span>本页是作业提交的唯一落点：待完成 → 第 1 步；已提交 → 回执；已批改 → 批改结果。练习中心不再承载提交。</span>
+        <span>本页是作业提交的唯一落点：待完成 → 上传与确认范围；已提交 → 回执；已批改 → 批改结果。练习中心不再承载提交。</span>
       </div>
 
-      <ol v-if="step !== 'result'" class="wf-steps">
+      <ol v-if="viewStep !== 'result'" class="wf-steps">
         <li
           v-for="(s, i) in steps"
           :key="s.key"
           class="wf-step"
-          :class="{ 'is-active': step === s.key, 'is-done': stepIndex > i }"
+          :class="{ 'is-active': viewStep === s.key, 'is-done': stepIndex > i }"
         >
           <span class="wf-step-no num">
             <Icon v-if="stepIndex > i" name="check-circle" :size="16" />
@@ -143,26 +311,26 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       </ol>
 
       <!-- 落点三：已批改，直接看结果 -->
-      <section v-if="step === 'result'" class="stack">
+      <section v-if="viewStep === 'result' && resultData" class="stack">
         <div class="card">
           <div class="card-head">
-            <h3>批改结果</h3>
+            <h3>批改结果 · {{ (gradedItem && gradedItem.title) || title }}</h3>
             <span class="tag tag-ok" style="margin-left: auto">已批改</span>
           </div>
           <div class="card-body">
             <div class="wf-score">
               <div class="wf-score-main">
-                <b class="num">{{ flow.result.score }}</b>
-                <small class="num">/ {{ flow.result.full }}</small>
+                <b class="num">{{ resultData.score }}</b>
+                <small class="num">/ {{ resultData.full }}</small>
               </div>
               <div class="wf-score-meta">
-                <span class="tag tag-ok">{{ flow.result.rank }}</span>
-                <div class="hint num">批改于 {{ flow.result.gradedAt }}</div>
+                <span class="tag tag-ok num">{{ resultData.rank }}</span>
+                <div class="hint num">批改于 {{ resultData.gradedAt }}</div>
               </div>
             </div>
             <div class="section-label" style="margin-top: 16px">需要订正的题</div>
             <div class="wf-wrong">
-              <div v-for="w in flow.result.wrong" :key="w.no" class="wf-wrong-row">
+              <div v-for="w in resultData.wrong" :key="w.no" class="wf-wrong-row">
                 <b>{{ w.no }}</b>
                 <span class="tag tag-warn">{{ w.point }}</span>
                 <span class="hint grow">{{ w.advice }}</span>
@@ -177,98 +345,133 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       </section>
 
       <!-- 第 1 步：拍照 / 上传 -->
-      <section v-else-if="step === 'upload'" class="stack">
+      <section v-else-if="viewStep === 'upload'" class="stack">
+        <AlertBar v-if="submitError" tone="bad" title="作业没能提交">{{ submitError }}</AlertBar>
         <div class="card">
           <div class="card-head">
             <h3>第 1 步 · 拍照 / 上传</h3>
-            <span class="tag" style="margin-left: auto">最多 {{ flow.scope.maxPages }} 页</span>
+            <span class="tag" style="margin-left: auto">最多 <span class="num">{{ maxFiles }}</span> 页</span>
           </div>
           <div class="card-body">
-            <div class="wf-drop">
-              <Icon name="camera" :size="28" style="color: var(--color-primary)" />
-              <b>拍下整页作业</b>
-              <p class="hint">整页拍全、避免反光；已拍 {{ flow.pages.length }} 页，识别后可在下一步勾选范围。</p>
-              <div class="wf-drop-ops">
-                <button class="btn btn-primary btn-sm" type="button" @click="startCamera">
-                  <Icon name="camera" :size="16" />拍照
-                </button>
-                <button class="btn btn-sm" type="button" @click="pickFile">
-                  <Icon name="upload" :size="16" />上传文件
-                </button>
+            <div class="wf-scope" style="margin-bottom: 16px">
+              <div>
+                <div class="section-label">当前作业</div>
+                <b>{{ subjectLabel }} · {{ title }}</b>
+                <div v-if="deadlineText" class="hint num">截止：{{ deadlineText }}</div>
               </div>
             </div>
 
-            <div class="wf-pages">
-              <article v-for="p in flow.pages" :key="p.no" class="wf-page">
-                <div class="art wf-page-art"><span class="art-label">第 {{ p.no }} 页</span></div>
-                <div class="wf-page-meta">
-                  <b>{{ p.name }}</b>
-                  <span class="tag" :class="'tag-' + p.tone">{{ p.quality }}</span>
-                </div>
-                <button class="btn btn-sm" type="button" @click="retake(p)">
-                  {{ p.tone === 'bad' ? '重拍' : '换一张' }}
+            <div class="wf-drop">
+              <Icon name="camera" :size="28" style="color: var(--color-primary)" />
+              <b>拍下整页作业，或上传图片 / PDF</b>
+              <p class="hint">{{ UPLOAD_HINT.homework }}；已选 <span class="num">{{ files.length }} / {{ maxFiles }}</span> 页。</p>
+              <div class="wf-drop-ops">
+                <button class="btn btn-primary btn-sm" type="button" @click="triggerCamera">
+                  <Icon name="camera" :size="16" />拍照
                 </button>
+                <button class="btn btn-sm" type="button" @click="triggerFile">
+                  <Icon name="upload" :size="16" />上传文件
+                </button>
+              </div>
+              <input
+                ref="fileInput"
+                class="visually-hidden"
+                type="file"
+                tabindex="-1"
+                aria-hidden="true"
+                multiple
+                :accept="UPLOAD_ACCEPT.homework"
+                @change="onFilesPicked"
+              />
+              <input
+                ref="cameraInput"
+                class="visually-hidden"
+                type="file"
+                tabindex="-1"
+                aria-hidden="true"
+                accept="image/*"
+                capture="environment"
+                @change="onFilesPicked"
+              />
+            </div>
+
+            <ul v-if="fileErrors.length" class="field-error wf-file-errors" role="alert">
+              <li v-for="(m, i) in fileErrors" :key="i">{{ m }}</li>
+            </ul>
+
+            <div v-if="files.length" class="wf-files">
+              <article v-for="f in files" :key="f.id" class="wf-file">
+                <span class="wf-file-ico" aria-hidden="true"><Icon :name="f.kind === 'pdf' ? 'file-text' : 'image'" :size="20" /></span>
+                <div class="wf-file-meta">
+                  <b>第 <span class="num">{{ filePageNo(f.id) }}</span> 页 · {{ f.name }}</b>
+                  <span class="hint num">{{ fileTypeLabel(f) }} · {{ sizeText(f.size) }}</span>
+                </div>
+                <button class="btn btn-sm" type="button" :aria-label="'移除第 ' + filePageNo(f.id) + ' 页：' + f.name" @click="removeFile(f.id)">移除</button>
               </article>
             </div>
+            <p v-else class="hint" style="margin-top: 16px">还没有选择文件。点击「拍照」或「上传文件」添加作业图片或 PDF。</p>
+            <p class="hint" style="margin-top: 8px">提交后会记录文件名、页数与提交时间，并保存在本机。</p>
           </div>
         </div>
         <div class="row row-end" style="gap: 8px">
           <button class="btn" type="button" @click="backToList">取消</button>
-          <button class="btn btn-primary" type="button" @click="toScope">
+          <button class="btn btn-primary" type="button" :disabled="files.length === 0" @click="toScope">
             下一步：确认范围<Icon name="chev-r" :size="16" />
           </button>
         </div>
       </section>
 
       <!-- 第 2 步：确认范围 -->
-      <section v-else-if="step === 'scope'" class="stack">
+      <section v-else-if="viewStep === 'scope'" class="stack">
+        <AlertBar v-if="submitError" tone="bad" title="作业没能提交">{{ submitError }}</AlertBar>
         <div class="card">
           <div class="card-head">
             <h3>第 2 步 · 确认范围</h3>
-            <span class="tag tag-warn" style="margin-left: auto">截止 {{ flow.scope.deadline }}</span>
+            <span v-if="deadlineText" class="tag tag-warn num" style="margin-left: auto">截止 {{ deadlineText }}</span>
           </div>
           <div class="card-body">
             <div class="wf-scope">
               <div>
                 <div class="section-label">作业</div>
-                <b>{{ flow.scope.subject }} · {{ flow.scope.title }}</b>
+                <b>{{ subjectLabel }} · {{ title }}</b>
                 <div class="hint">只上传勾选的页，未勾选的页不计入本次提交。</div>
               </div>
               <div class="field" style="min-width: 180px">
                 <label for="wf-mode">提交方式</label>
-                <select id="wf-mode" v-model="mode" class="select">
+                <select id="wf-mode" v-model="mode" class="select" :disabled="submitting">
                   <option v-for="m in flow.scope.modes" :key="m" :value="m">{{ m }}</option>
                 </select>
               </div>
             </div>
 
             <div class="wf-pick">
-              <label v-for="p in flow.pages" :key="p.no" class="wf-pick-row">
-                <input v-model="picked" type="checkbox" :value="p.no" />
+              <label v-for="f in files" :key="f.id" class="wf-pick-row">
+                <input v-model="pickedIds" type="checkbox" :value="f.id" :disabled="submitting" />
                 <span class="grow">
-                  <b>{{ p.name }}</b>
-                  <small class="hint">{{ p.quality }}</small>
+                  <b>第 <span class="num">{{ filePageNo(f.id) }}</span> 页 · {{ f.name }}</b>
+                  <small class="hint num">{{ fileTypeLabel(f) }} · {{ sizeText(f.size) }}</small>
                 </span>
-                <span class="tag" :class="'tag-' + p.tone">{{ p.tone === 'bad' ? '建议重拍' : '可提交' }}</span>
+                <span class="tag tag-ok">可提交</span>
               </label>
             </div>
-            <p class="hint wf-note">共勾选 {{ picked.length }} 页 · 提交后可在回执页撤回重交。</p>
+            <p class="hint wf-note">共勾选 <span class="num">{{ pickedIds.length }}</span> 页 · 提交后可在回执页撤回重交。</p>
           </div>
         </div>
         <div class="row row-between" style="gap: 8px">
-          <button class="btn" type="button" @click="step = 'upload'">
+          <button class="btn" type="button" :disabled="submitting" @click="step = 'upload'">
             <Icon name="chev-l" :size="16" />上一步
           </button>
-          <button class="btn btn-primary" type="button" @click="submit">
-            确认提交（{{ picked.length }} 页）<Icon name="check-circle" :size="16" />
+          <button class="btn btn-primary" type="button" :disabled="submitting || pickedIds.length === 0" :aria-busy="submitting" @click="submit">
+            {{ submitting ? '提交中…' : '确认提交（' + pickedIds.length + ' 页）' }}<Icon v-if="!submitting" name="check-circle" :size="16" />
           </button>
         </div>
       </section>
 
       <!-- 落点二：已提交，看回执 -->
-      <section v-else class="stack">
+      <section v-else-if="viewStep === 'receipt' && receipt" class="stack">
+        <AlertBar v-if="submitError" tone="bad" title="撤回没能完成">{{ submitError }}</AlertBar>
         <AlertBar tone="ok" title="作业已提交，等待老师批改">
-          {{ flow.receipt.teacherNote }}
+          {{ receipt.teacherNote }}
         </AlertBar>
         <div class="card">
           <div class="card-head">
@@ -277,18 +480,32 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
           </div>
           <div class="card-body">
             <div class="wf-kv">
-              <div><span class="hint">回执号</span><b class="num">{{ flow.receipt.no }}</b></div>
-              <div><span class="hint">提交时间</span><b class="num">{{ flow.receipt.at }}</b></div>
-              <div><span class="hint">提交页数</span><b class="num">2 / {{ flow.pages.length }} 页</b></div>
-              <div><span class="hint">提交方式</span><b>{{ mode }}</b></div>
-              <div><span class="hint">预计批改</span><b>{{ flow.receipt.expect }}</b></div>
+              <div><span class="hint">作业</span><b>{{ (item && item.title) || title }}</b></div>
+              <div><span class="hint">回执号</span><b class="num">{{ receipt.no }}</b></div>
+              <div><span class="hint">提交时间</span><b class="num">{{ receipt.at }}</b></div>
+              <div><span class="hint">提交页数</span><b class="num">{{ receipt.pages.picked }} / {{ receipt.pages.total }} 页</b></div>
+              <div><span class="hint">提交方式</span><b>{{ receipt.mode }}</b></div>
+              <div><span class="hint">预计批改</span><b>{{ receipt.expect }}</b></div>
             </div>
+            <template v-if="receipt.files && receipt.files.length">
+              <div class="section-label" style="margin-top: 16px">本次提交的文件</div>
+              <div class="list">
+                <div v-for="(f, i) in receipt.files" :key="i" class="list-item" style="padding: 8px 0">
+                  <Icon name="file-text" :size="16" style="color: var(--color-primary)" />
+                  <div class="li-main"><div class="li-title" style="font-size: 14px">{{ f.name }}</div></div>
+                  <span class="hint num">{{ sizeText(Number(f.size) || 0) }}</span>
+                </div>
+              </div>
+            </template>
+            <p class="hint" style="margin-top: 12px">提交记录已保存在本机，刷新后仍可查看。</p>
           </div>
         </div>
         <div class="row row-end" style="gap: 8px">
-          <button class="btn" type="button" @click="withdraw">撤回重交</button>
+          <button class="btn" type="button" :disabled="withdrawing" :aria-busy="withdrawing" @click="withdraw">
+            {{ withdrawing ? '撤回中…' : '撤回重交' }}
+          </button>
           <button class="btn" type="button" @click="backToList">返回作业列表</button>
-          <button class="btn btn-primary" type="button" @click="step = 'result'">查看批改结果<Icon name="chev-r" :size="16" /></button>
+          <button class="btn btn-primary" type="button" @click="backToList">查看作业列表<Icon name="chev-r" :size="16" /></button>
         </div>
       </section>
     </template>
@@ -296,6 +513,11 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
 </template>
 
 <style scoped>
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .wf-rule {
   display: flex; align-items: flex-start; gap: 8px;
   padding: 10px 12px; margin-bottom: 16px;
@@ -329,18 +551,19 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
   background: var(--color-surface-2);
 }
 .wf-drop b { font-size: 14px; }
-.wf-drop-ops { display: flex; gap: 8px; margin-top: 8px; }
-.wf-pages {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px;
+.wf-drop-ops { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+.wf-file-errors { margin-top: 12px; padding-left: 16px; list-style: disc; }
+.wf-files { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.wf-file {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--color-line); border-radius: var(--radius-card);
 }
-.wf-page {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 10px; border: 1px solid var(--color-line); border-radius: var(--radius-card);
+.wf-file-ico {
+  width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center;
+  border-radius: var(--radius-ctl); background: var(--color-primary-50); color: var(--color-primary-700);
 }
-.wf-page-art { aspect-ratio: 4 / 3; background: var(--color-surface-3); border-radius: var(--radius-ctl); }
-.wf-page-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.wf-page-meta b { font-size: 12px; }
-.wf-page-meta .tag { align-self: flex-start; }
+.wf-file-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.wf-file-meta b { font-size: 14px; overflow-wrap: anywhere; }
 .wf-scope { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .wf-scope b { font-size: 14px; }
 .wf-pick { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
@@ -350,12 +573,12 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
   cursor: pointer;
 }
 .wf-pick-row:hover { background: var(--color-surface-2); }
-.wf-pick-row b { font-size: 13px; }
-.wf-pick-row .grow { display: flex; flex-direction: column; }
+.wf-pick-row b { font-size: 13px; overflow-wrap: anywhere; }
+.wf-pick-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .wf-note { margin-top: 10px; }
 .wf-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; }
-.wf-kv > div { display: flex; flex-direction: column; gap: 2px; }
-.wf-kv b { font-size: 14px; }
+.wf-kv > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wf-kv b { font-size: 14px; overflow-wrap: anywhere; }
 .wf-score { display: flex; align-items: center; gap: 24px; }
 .wf-score-main { display: flex; align-items: baseline; gap: 4px; }
 .wf-score-main b { font-size: 40px; line-height: 1; color: var(--color-primary); }
@@ -368,6 +591,7 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
 }
 .wf-wrong-row b { font-size: 13px; }
 @media (max-width: 768px) {
-  .wf-steps, .wf-pages, .wf-kv { grid-template-columns: minmax(0, 1fr); }
+  .wf-steps, .wf-kv { grid-template-columns: minmax(0, 1fr); }
+  .wf-file { flex-wrap: wrap; }
 }
 </style>

@@ -1,0 +1,455 @@
+/* V2 视觉系统（1-16）：页面底色 / 卡片 / 按钮 / 标签 / 统计 / 表单 / 表格 / 列表 / 反馈 / 头像 / 浮层 / 侧栏 / 顶栏 / 页头 */
+/* =========================================================
+   V2 视觉系统 · 质感重制
+   通透留白 / 层次分明 / 品牌识别 / 动效克制
+   不改组件结构与 API，只重做表面质感与排版秩序
+   ========================================================= */
+
+/* ---------- 1. 页面底色：多层柔光 + 细网格 ---------- */
+body {
+  background:
+    radial-gradient(1100px 520px at 4% -10%, color-mix(in srgb, var(--color-primary) 11%, transparent), transparent 62%),
+    radial-gradient(900px 460px at 98% -8%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 60%),
+    radial-gradient(1000px 700px at 50% 118%, color-mix(in srgb, var(--color-primary) 06%, transparent), transparent 62%),
+    var(--color-canvas);
+}
+/* 顶部细网格纹理，营造“画布”质感 */
+.shell::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: 340px; z-index: 0;
+  pointer-events: none; opacity: .55;
+  background-image:
+    linear-gradient(rgba(16, 23, 40, .04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 23, 40, .04) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+}
+.shell > * { position: relative; z-index: 1; }
+/* 顶栏必须保持 sticky + 高层级：V2 的 .shell > * 会把它覆盖成 relative / z-index:1，
+   导致顶栏不再吸顶，且其下拉菜单（用户菜单 / 演示控制台 / 孩子切换）被下方页面内容遮盖 */
+.shell > .topbar { position: sticky; z-index: 40; }
+
+/* ---------- 2. 卡片：轻边框 + 分层投影 ---------- */
+.card {
+  border-color: rgba(16, 23, 40, .065);
+  box-shadow: var(--shadow-1);
+}
+.card-tint {
+  background: linear-gradient(180deg, var(--color-surface-2) 0%, var(--color-surface) 100%);
+}
+.card-dark {
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--color-accent) 20%, transparent) 0%, transparent 55%),
+    linear-gradient(140deg, #2E4AC4 0%, #16255F 100%);
+  border-color: transparent;
+  box-shadow: 0 2px 4px rgba(16, 23, 40, .08), 0 28px 56px -28px rgba(22, 37, 95, .6);
+}
+.card-clickable {
+  transition: transform .24s var(--ease-out), border-color .24s, box-shadow .24s;
+}
+.card-clickable:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--color-primary) 26%, transparent);
+  box-shadow: 0 2px 6px rgba(16, 23, 40, .05), 0 24px 48px -26px rgba(16, 23, 40, .30);
+}
+.card-clickable:active { transform: translateY(-1px); }
+
+/* ---------- 3. 卡片头 / 体 / 脚 ---------- */
+.card-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(16, 23, 40, .055);
+  /* 卡片头常放「图标 + 标题 + 搜索框 + 按钮」，窄屏不换行会撑破容器 */
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.card-head > h2, .card-head > h3 { min-width: 0; }
+.card-head > .more { margin-left: auto; }
+.card-head h2, .card-head h3 {
+  font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: -.012em;
+  color: var(--color-ink);
+}
+.card-head .more { font-size: 12.5px; font-weight: 500; }
+.card-body { padding: 18px; }
+.card-body-tight { padding: 8px 18px; }
+.card-body-flush { padding: 0; }
+.card-foot {
+  padding: 12px 18px;
+  border-top: 1px solid rgba(16, 23, 40, .055);
+}
+
+/* ---------- 4. 按钮 ---------- */
+.btn {
+  height: 38px; padding: 0 16px;
+  border-radius: var(--radius-ctl);
+  border-color: rgba(16, 23, 40, .13);
+  background: var(--color-surface);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(16, 23, 40, .04);
+  transition: background .16s, border-color .16s, color .16s, box-shadow .2s, transform .2s var(--ease-out);
+}
+.btn:hover {
+  background: var(--color-surface);
+  border-color: color-mix(in srgb, var(--color-primary) 38%, transparent);
+  color: var(--color-primary-700);
+  box-shadow: 0 2px 6px rgba(16, 23, 40, .07);
+}
+.btn:active { transform: translateY(1px) scale(.99); }
+.btn-primary {
+  background: linear-gradient(180deg, var(--color-primary-500) 0%, var(--color-primary-600) 100%);
+  border-color: var(--color-primary-700);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(16, 23, 40, .10), 0 10px 20px -12px color-mix(in srgb, var(--color-primary) 75%, transparent);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg, var(--color-primary-400) 0%, var(--color-primary-500) 100%);
+  border-color: var(--color-primary-600);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), 0 2px 4px rgba(16, 23, 40, .12), 0 14px 26px -12px color-mix(in srgb, var(--color-primary) 82%, transparent);
+}
+.btn-accent {
+  background: linear-gradient(180deg, var(--color-accent-400) 0%, var(--color-accent-500) 100%);
+  border-color: var(--color-accent-600);
+  color: #402600; /* 琥珀底改用深墨字，对比度 8:1 */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 10px 20px -12px color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+.btn-accent:hover {
+  background: linear-gradient(180deg, var(--color-accent-300) 0%, var(--color-accent-400) 100%);
+  border-color: var(--color-accent-500);
+  color: #402600;
+}
+.btn-ghost { background: transparent; border-color: transparent; box-shadow: none; }
+.btn-ghost:hover {
+  background: rgba(16, 23, 40, .045);
+  border-color: transparent; color: var(--color-ink); box-shadow: none;
+}
+.btn-danger {
+  color: var(--color-danger);
+  border-color: rgba(198, 47, 42, .28);
+  background: var(--color-surface);
+}
+.btn-danger:hover {
+  background: var(--color-danger-bg);
+  border-color: rgba(198, 47, 42, .42);
+  color: var(--color-danger);
+}
+.btn-danger-solid {
+  background: linear-gradient(180deg, #D24039 0%, var(--color-danger) 100%);
+  border-color: #A92A25; color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(198, 47, 42, .7);
+}
+.btn-sm { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.btn-lg { height: 46px; padding: 0 22px; }
+.btn-ico { border-radius: 9px; }
+.btn-ico:hover { background: rgba(16, 23, 40, .05); }
+
+/* ---------- 5. 标签 / 徽标 / 状态点 ---------- */
+.tag {
+  height: 22px; padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px; font-weight: 500;
+  background: rgba(16, 23, 40, .055); color: var(--color-ink-2);
+}
+.tag-ok { background: var(--color-success-bg); color: var(--color-success); }
+.tag-warn { background: var(--color-warn-bg); color: var(--color-warn); }
+.tag-bad { background: var(--color-danger-bg); color: var(--color-danger); }
+.tag-info { background: var(--color-info-bg); color: var(--color-info); }
+.tag-solid {
+  background: linear-gradient(180deg, var(--color-primary-500), var(--color-primary-600));
+  color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.tag-outline { background: transparent; border: 1px solid rgba(16, 23, 40, .14); color: var(--color-muted); }
+.tag-lg { height: 26px; padding: 0 11px; font-size: 13px; }
+.badge {
+  background: linear-gradient(180deg, var(--color-accent-400), var(--color-accent-500));
+  color: #402600;
+  box-shadow: 0 2px 6px -2px color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+
+/* ---------- 6. 统计卡 / 指标组 ---------- */
+.stat {
+  padding: 18px; gap: 14px;
+  border-radius: var(--radius-card);
+  border-color: rgba(16, 23, 40, .065);
+  box-shadow: var(--shadow-1);
+  transition: transform .24s var(--ease-out), box-shadow .24s, border-color .24s;
+}
+.stat:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  box-shadow: 0 2px 6px rgba(16, 23, 40, .05), 0 22px 44px -26px rgba(16, 23, 40, .28);
+}
+.stat-ico {
+  width: 46px; height: 46px; border-radius: 13px;
+  background: linear-gradient(140deg, #EEF2FF 0%, #DCE5FF 100%);
+  color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 10%, transparent), 0 4px 10px -6px color-mix(in srgb, var(--color-primary) 45%, transparent);
+}
+.stat-label { font-size: 12.5px; color: var(--color-muted); letter-spacing: .01em; }
+.stat-value {
+  font-size: 27px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow-wrap: normal;
+  letter-spacing: -.028em; font-variant-numeric: tabular-nums;
+}
+.stat-value small { font-size: 13px; font-weight: 500; color: var(--color-muted); margin-left: 4px; }
+.stat-dark { background: linear-gradient(140deg, #2E4AC4 0%, #16255F 100%); border-color: transparent; color: #fff; }
+.stat-dark .stat-ico {
+  background: rgba(255, 255, 255, .14); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+.metric-ico {
+  background: linear-gradient(140deg, #EEF2FF 0%, #DCE5FF 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 08%, transparent);
+}
+.metric-value { font-size: 21px; font-weight: 600; letter-spacing: -.022em; }
+.tile-ico {
+  background: linear-gradient(140deg, #EEF2FF 0%, #DCE5FF 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 08%, transparent);
+}
+.tile { border-radius: var(--radius-card); border-color: rgba(16, 23, 40, .065); }
+.tile:hover { border-color: color-mix(in srgb, var(--color-primary) 26%, transparent); box-shadow: 0 12px 26px -18px rgba(16, 23, 40, .3); }
+
+/* ---------- 7. 分段 / chips / tabs ---------- */
+.seg { background: rgba(16, 23, 40, .05); border-color: rgba(16, 23, 40, .06); }
+.seg > button, .seg > a { color: var(--color-ink-2); font-weight: 500; }
+.seg > button.is-active, .seg > a.is-active {
+  background: var(--color-surface); color: var(--color-primary); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(16, 23, 40, .12);
+}
+.chip { border-color: rgba(16, 23, 40, .13); font-weight: 500; }
+.chip:hover { border-color: color-mix(in srgb, var(--color-primary) 40%, transparent); color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 04%, transparent); }
+.chip.is-active {
+  background: linear-gradient(180deg, var(--color-primary-500), var(--color-primary-600));
+  border-color: var(--color-primary-700); color: #fff;
+  box-shadow: 0 8px 16px -10px color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.tabs { border-bottom-color: rgba(16, 23, 40, .07); gap: 26px; }
+.tab { font-weight: 500; }
+.tab.is-active { font-weight: 600; }
+.tab::after { background: linear-gradient(90deg, var(--color-primary-400), var(--color-primary-600)); height: 2.5px; }
+.vtab { border-radius: 0 8px 8px 0; }
+.vtab.is-active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 10%, transparent), color-mix(in srgb, var(--color-primary) 02%, transparent));
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+/* ---------- 8. 表单 ---------- */
+.input, .select, textarea.input {
+  height: 38px; padding: 0 12px;
+  border-color: rgba(16, 23, 40, .13);
+  border-radius: var(--radius-ctl);
+  background: var(--color-surface);
+  box-shadow: inset 0 1px 2px rgba(16, 23, 40, .03);
+}
+textarea.input { height: auto; padding: 9px 12px; }
+.input:hover, .select:hover { border-color: rgba(16, 23, 40, .22); }
+.input:focus, .select:focus, textarea.input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-primary) 13%, transparent);
+}
+.input::placeholder { color: var(--color-faint); }
+.field > label { color: var(--color-ink-2); font-weight: 500; }
+.hint { color: var(--color-muted); }
+.toggle i { background: #C4CCDC; }
+.toggle input:checked + i { background: var(--color-primary); }
+.slider::-webkit-slider-thumb { background: var(--color-primary); }
+.check input { accent-color: var(--color-primary); }
+
+/* ---------- 9. 表格 ---------- */
+.table th {
+  padding: 11px 16px;
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+  font-size: 12px; font-weight: 600; letter-spacing: .04em;
+  border-bottom: 1px solid rgba(16, 23, 40, .07);
+}
+.table td { padding: 13px 16px; border-bottom: 1px solid rgba(16, 23, 40, .05); }
+.table tbody tr { transition: background .14s; }
+.table tbody tr:hover { background: var(--color-surface-2); }
+.table .cell-sub { color: var(--color-muted); }
+.ops a, .ops button { color: var(--color-primary); font-weight: 500; }
+.ops a:hover, .ops button:hover { color: var(--color-primary-700); }
+
+/* ---------- 10. 列表 / 时间线 / 勾选 ---------- */
+.list-item { padding: 13px 18px; }
+.list-item:hover { background: var(--color-surface-2); }
+.list-item.is-active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 10%, transparent) 0%, color-mix(in srgb, var(--color-primary) 02%, transparent) 100%);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.list-item .li-meta { color: var(--color-muted); }
+.timeline::before { background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 30%, transparent), rgba(16, 23, 40, .08)); }
+.tl-item::before {
+  box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+.tl-item.is-accent::before {
+  box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+.check-item { border-radius: 10px; padding: 9px 12px; }
+.check-item:hover { background: var(--color-surface-2); }
+.check-item.is-done label { color: var(--color-faint); }
+.pager .pg { border-radius: 9px; }
+.pager .pg.is-active {
+  background: linear-gradient(180deg, var(--color-primary-500), var(--color-primary-600));
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+
+/* ---------- 11. 空态 / 提示条 ---------- */
+.empty { padding: 52px 20px; }
+.empty b { font-size: 15px; font-weight: 600; }
+.alert {
+  border-radius: var(--radius-card);
+  border-color: rgba(16, 23, 40, .07);
+  background: var(--color-surface-2);
+}
+.alert-ok { background: linear-gradient(180deg, var(--color-success-bg), rgba(228, 246, 236, .55)); border-color: transparent; color: var(--color-success); }
+.alert-warn { background: linear-gradient(180deg, var(--color-warn-bg), rgba(255, 242, 217, .55)); border-color: transparent; color: var(--color-warn); }
+.alert-bad { background: linear-gradient(180deg, var(--color-danger-bg), rgba(253, 235, 234, .55)); border-color: transparent; color: var(--color-danger); }
+.alert-info { background: linear-gradient(180deg, var(--color-info-bg), rgba(228, 241, 249, .55)); border-color: transparent; color: var(--color-info); }
+.skeleton { border-radius: 8px; }
+
+/* ---------- 12. 头像 ---------- */
+.avatar {
+  background: linear-gradient(140deg, #E6EDFF 0%, #D3DEFF 100%);
+  color: var(--color-primary-700);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.avatar-dark { background: linear-gradient(140deg, var(--color-primary-500), var(--color-primary-700)); color: #fff; }
+.avatar-accent { background: linear-gradient(140deg, #FDEFC9, #FBDF96); color: var(--color-accent-700); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 2%, transparent); }
+.avatar-group .avatar { border-color: var(--color-surface); }
+
+/* ---------- 13. 浮层 ---------- */
+.dialog {
+  border-radius: var(--radius-overlay);
+  box-shadow: 0 1px 2px rgba(16, 23, 40, .05), 0 40px 80px -32px rgba(15, 23, 42, .42);
+}
+.dialog-head h3 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
+.drawer { box-shadow: -8px 0 40px -24px rgba(15, 23, 42, .40); }
+.menu {
+  border-radius: var(--radius-overlay);
+  border-color: rgba(16, 23, 40, .08);
+  box-shadow: 0 1px 2px rgba(16, 23, 40, .05), 0 20px 44px -22px rgba(15, 23, 42, .30);
+}
+.menu a:hover, .menu button:hover { background: var(--color-surface-3); }
+.toast {
+  background: #141D38; border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(16, 23, 40, .12), 0 24px 48px -24px rgba(15, 23, 42, .5);
+}
+.toast-warn { background: #9A5B00; }
+.toast-bad { background: #A92A25; }
+.overlay-backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur(2px); }
+
+/* 吉祥物落地投影：只在页头主视觉里出现；
+   卡片内做装饰时会变成一块脱离的灰斑，故默认隐藏 */
+.mascot-shadow { opacity: 0; }
+.hero-art .mascot-shadow { opacity: .10; }
+
+/* ---------- 14. 侧栏 ---------- */
+.sidebar {
+  background:
+    radial-gradient(620px 320px at 0% 0%, color-mix(in srgb, var(--color-accent) 13%, transparent), transparent 62%),
+    radial-gradient(520px 460px at 100% 100%, color-mix(in srgb, var(--color-primary) 30%, transparent), transparent 66%),
+    linear-gradient(180deg, var(--color-side) 0%, var(--color-side-2) 100%);
+  border-right: 1px solid rgba(255, 255, 255, .055);
+}
+.brand { padding: 22px 18px 14px; }
+.brand-mark {
+  width: 38px; height: 38px; border-radius: 12px;
+  background: linear-gradient(145deg, #FCD77E 0%, #F2A81F 52%, #DE8B0C 100%);
+  color: #2B1A02; font-size: 16px;
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--color-accent) 65%, transparent), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.brand small { color: rgba(255, 255, 255, .50); }
+.nav-group {
+  padding: 14px 12px 6px;
+  color: rgba(255, 255, 255, .36);
+  font-size: 11.5px; letter-spacing: .12em;
+}
+.nav-item {
+  padding: 9px 12px; border-radius: 10px;
+  color: rgba(255, 255, 255, .78);
+  transition: background .16s, color .16s, transform .16s var(--ease-out);
+}
+.nav-item .ico { opacity: .70; }
+.nav-item:hover {
+  background: rgba(255, 255, 255, .07); color: #fff; transform: translateX(2px);
+}
+.nav-item.is-active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 42%, transparent) 0%, color-mix(in srgb, var(--color-primary) 08%, transparent) 100%);
+  color: #fff; font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(139, 161, 255, .24);
+}
+.nav-item.is-active .ico { opacity: 1; color: #C3D0FF; }
+.nav-item.is-active::before {
+  width: 3px; left: -12px; top: 9px; bottom: 9px;
+  background: linear-gradient(180deg, #FCD070 0%, #F0A31C 100%);
+}
+.nav-item.is-todo { color: rgba(255, 255, 255, .46); }
+.todo-flag { border-color: rgba(255, 255, 255, .22); border-radius: 6px; }
+.side-foot { padding: 10px 12px 14px; border-top-color: rgba(255, 255, 255, .07); }
+.side-collapse { border-radius: 10px; }
+.side-collapse:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+
+/* ---------- 15. 顶栏 ---------- */
+.topbar {
+  height: 64px;
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(20px) saturate(1.7);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  border-bottom: 1px solid rgba(16, 23, 40, .055);
+}
+.search {
+  height: 38px;
+  background: rgba(16, 23, 40, .04);
+  border-color: transparent;
+  box-shadow: inset 0 1px 2px rgba(16, 23, 40, .035);
+}
+.search:hover { background: rgba(16, 23, 40, .055); border-color: transparent; }
+.search:focus-within {
+  background: var(--color-surface);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-primary) 13%, transparent), 0 2px 8px -4px rgba(16, 23, 40, .20);
+}
+.icon-btn { border-radius: 11px; color: var(--color-ink-2); }
+.icon-btn:hover {
+  background: rgba(16, 23, 40, .045);
+  border-color: rgba(16, 23, 40, .07);
+  color: var(--color-ink);
+}
+.user { padding: 4px 10px 4px 4px; }
+.user:hover { background: rgba(16, 23, 40, .045); }
+.child-chip { border-color: rgba(16, 23, 40, .12); background: var(--color-surface); }
+.child-chip:hover { border-color: color-mix(in srgb, var(--color-primary) 38%, transparent); background: color-mix(in srgb, var(--color-primary) 04%, transparent); }
+
+/* ---------- 16. 页头 ---------- */
+.page-head { margin-bottom: 22px; gap: 20px; }
+.page-head h1 {
+  font-size: 26px; font-weight: 600; line-height: 1.28; letter-spacing: -.024em;
+}
+.page-head .sub { margin-top: 6px; font-size: 14px; color: var(--color-muted); }
+.page-head.has-hero::before {
+  height: 150px;
+  background:
+    radial-gradient(460px 190px at 92% 0%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 64%),
+    radial-gradient(560px 220px at 8% 0%, color-mix(in srgb, var(--color-primary) 13%, transparent), transparent 66%),
+    linear-gradient(180deg, rgba(228, 235, 255, .92) 0%, rgba(228, 235, 255, 0) 100%);
+  border-radius: 0 0 20px 20px;
+}
+/* 修复：此前 .page-head.has-hero > * 把 .hero-art 的 absolute 覆盖成 relative，
+   插画回到文档流，撑出一条 128px 的空白带 */
+.page-head.has-hero > .hero-art { position: absolute; }
+/* 专业端：右侧为插画预留安全区，操作区不再压到插画上 */
+.page-head.has-hero { padding-right: 280px; }
+
+/* 页头插画：柔和光晕托底，插画居中 */
+.page-head .hero-art { display: grid; place-items: center; }
+.hero-glow {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  height: 94%; aspect-ratio: 1 / 1; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--color-primary) 17%, transparent), rgba(52, 87, 224, 0) 70%);
+  pointer-events: none;
+}
+.app[data-end="student"] .hero-glow,
+.app[data-end="parent"] .hero-glow {
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--color-accent) 22%, transparent), rgba(245, 165, 36, 0) 62%),
+    radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--color-primary) 20%, transparent), rgba(52, 87, 224, 0) 72%);
+}

@@ -1,0 +1,12 @@
+{
+  "time": "2026-12-22T05:21:24.144Z",
+  "pass": 49,
+  "fail": 0,
+  "failures": [],
+  "axeScans": 32,
+  "seriousCritical": 0,
+  "keyboard": {
+    "scrollable": true,
+    "modal": true
+  }
+}

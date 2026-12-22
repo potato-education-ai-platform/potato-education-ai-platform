@@ -1,0 +1,6 @@
+马铃薯教育前端 · 单元测试摘要（2026-12-22 最终验证）
+命令：cd web && npm run test:unit（= vitest run && vitest run --config vitest.real.config.ts）
+模拟/mock 套件（vitest.config.ts，happy-dom）：Test Files 7 passed，Tests 98 passed
+  - tests/unit/client.spec.ts、session.spec.ts、utils.spec.ts、useChat.spec.ts、auth.spec.ts、router.spec.ts、ai.spec.ts
+真实模式套件（vitest.real.config.ts）：Test Files 1 passed，Tests 15 passed（tests/unit/real/client.real.spec.ts：http.ts fetch 超时/取消/401/错误包/Idempotency-Key 等）
+合计：8 个测试文件，113 个用例，全部通过，0 失败。

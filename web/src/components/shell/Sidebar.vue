@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSession } from '@/stores/session'
-import { useUi } from '@/stores/ui'
 import { BRAND, navOf } from '@/data/nav'
 import { homeForRole } from '@/data/accounts'
 import Icon from '@/components/common/Icon.vue'
@@ -12,7 +11,6 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
-const ui = useUi()
 
 const brand = computed(function () { return BRAND[session.role] || BRAND.student })
 const items = computed(function () { return navOf(session.role) })
@@ -66,10 +64,6 @@ function goHome() {
   router.push(homeForRole(session.role))
 }
 function go(item: any) {
-  if (item.todo) {
-    ui.toast('「' + item.label + '」正在准备中，请先体验其他功能。', 'warn')
-    return
-  }
   emit('close')
   router.push(item.route)
 }
@@ -105,20 +99,19 @@ defineOptions({ name: 'common-shell-Sidebar' })
     <nav class="side-nav">
       <div v-for="group in groups" :key="group.label" class="side-group">
         <div class="side-group-label">{{ group.label }}</div>
-        <a
-          v-for="item in group.items"
-          :key="item.key"
-          :href="'#' + item.route"
-          class="nav-item"
-          :class="{ 'is-active': isActive(item), 'is-todo': item.todo }"
-          :aria-current="isActive(item) ? 'page' : undefined"
-          :title="session.collapsed ? item.label : undefined"
-          @click.prevent="go(item)"
-        >
-          <Icon :name="item.icon" :size="18" />
-          <span class="nav-label">{{ item.label }}</span>
-          <span v-if="item.todo" class="todo-flag">待设计</span>
-        </a>
+        <template v-for="item in group.items" :key="item.key">
+          <a
+            :href="'#' + item.route"
+            class="nav-item"
+            :class="{ 'is-active': isActive(item) }"
+            :aria-current="isActive(item) ? 'page' : undefined"
+            :title="session.collapsed ? item.label : undefined"
+            @click.prevent="go(item)"
+          >
+            <Icon :name="item.icon" :size="18" />
+            <span class="nav-label">{{ item.label }}</span>
+          </a>
+        </template>
       </div>
     </nav>
 
@@ -166,12 +159,12 @@ defineOptions({ name: 'common-shell-Sidebar' })
 .brand-home:focus-visible, .side-close:focus-visible { outline: 2px solid var(--color-accent-300, #F8CB63); outline-offset: 2px; }
 .brand-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .brand-text strong { font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: .02em; color: rgba(255, 255, 255, .96); }
-.brand-text small { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; letter-spacing: .04em; color: rgba(255, 255, 255, .5); }
+.brand-text small { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; letter-spacing: .04em; color: rgba(255, 255, 255, .72); }
 .side-close {
   display: none; align-items: center; justify-content: center;
-  width: 36px; height: 36px; margin-left: auto; flex-shrink: 0;
+  width: 40px; height: 40px; margin-left: auto; flex-shrink: 0;
   border: 0; border-radius: 8px; background: rgba(255, 255, 255, .07);
-  color: rgba(255, 255, 255, .72); cursor: pointer;
+  color: rgba(255, 255, 255, .86); cursor: pointer;
 }
 .side-close:hover { background: rgba(255, 255, 255, .12); color: #fff; }
 .side-nav {
@@ -186,7 +179,7 @@ defineOptions({ name: 'common-shell-Sidebar' })
 .side-group + .side-group { margin-top: 4px; }
 .side-group-label {
   padding: 16px 12px 8px;
-  color: rgba(255, 255, 255, .38);
+  color: rgba(255, 255, 255, .66);
   font-size: 12px; line-height: 1.4; font-weight: 600; letter-spacing: .08em; white-space: nowrap;
 }
 .side-group:first-child .side-group-label { padding-top: 8px; }
@@ -194,13 +187,13 @@ defineOptions({ name: 'common-shell-Sidebar' })
   position: relative;
   display: flex; align-items: center; gap: 8px;
   min-height: 40px; padding: 8px 12px; margin: 0;
-  border-radius: 8px; color: rgba(255, 255, 255, .68);
+  border-radius: 8px; color: rgba(255, 255, 255, .82);
   font-size: 14px; font-weight: 500; line-height: 1.4; letter-spacing: 0;
   white-space: nowrap; text-decoration: none; cursor: pointer;
   background: transparent; box-shadow: none;
   transition: background .16s var(--ease-out), color .16s var(--ease-out);
 }
-.nav-item .ico { opacity: .68; transition: opacity .16s, color .16s; }
+.nav-item .ico { opacity: .82; transition: opacity .16s, color .16s; }
 .nav-item:hover { background: rgba(255, 255, 255, .065); color: #fff; transform: none; }
 .nav-item:hover .ico { opacity: .94; }
 .nav-item.is-active {
@@ -216,11 +209,6 @@ defineOptions({ name: 'common-shell-Sidebar' })
 }
 .nav-item.is-active .ico { opacity: 1; color: #fff; }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nav-item.is-todo { color: rgba(255, 255, 255, .46); }
-.nav-item .todo-flag {
-  margin-left: auto; padding: 0 8px; border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, .18); font-size: 12px; line-height: 1.5; color: rgba(255, 255, 255, .5);
-}
 .side-foot {
   position: relative; z-index: 1;
   padding: 12px; border-top: 1px solid rgba(255, 255, 255, .065);
@@ -228,7 +216,7 @@ defineOptions({ name: 'common-shell-Sidebar' })
 .side-collapse {
   width: 100%; height: 40px; display: flex; align-items: center; gap: 8px;
   padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
-  color: rgba(255, 255, 255, .5); font-size: 12px; cursor: pointer;
+  color: rgba(255, 255, 255, .72); font-size: 12px; cursor: pointer;
   transition: background .16s, color .16s;
 }
 .side-collapse:hover { background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .88); }
@@ -237,7 +225,7 @@ defineOptions({ name: 'common-shell-Sidebar' })
 @media (max-width: 1024px) {
   .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: min(280px, 84vw); height: 100vh; height: 100dvh; z-index: 70; padding-bottom: env(safe-area-inset-bottom, 0px); }
   .brand { padding-top: max(16px, env(safe-area-inset-top, 0px)); }
-  .side-close { display: inline-flex; width: 40px; height: 40px; }
+  .side-close { display: inline-flex; width: 44px; height: 44px; }
   .nav-item { min-height: 44px; }
   .side-collapse { display: none; }
 }

@@ -1,0 +1,70 @@
+马铃薯教育前端 · axe-core 无障碍扫描摘要
+时间：2026-12-22T05:21:24.135Z
+扫描页次：32（390×844 与 1440×900 各 17 个代表页）
+违规节点总数：28；serious+critical 节点：0
+按影响级别：{"moderate":27,"minor":1}
+
+PASS mobile-390 site-home | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".footer-col:nth-child(1) > h4"]
+PASS mobile-390 login | total=1 serious/critical=0
+    - [minor] image-redundant-alt ×1：Alternative text of images should not be repeated as text | 例 ["img[width=\"32\"]"]
+PASS desktop-1440 site-home | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".footer-col:nth-child(1) > h4"]
+PASS desktop-1440 login | total=0 serious/critical=0
+PASS mobile-390 student-home | total=0 serious/critical=0
+PASS mobile-390 student-ai-tutor | total=0 serious/critical=0
+PASS mobile-390 student-homework | total=0 serious/critical=0
+PASS mobile-390 teacher-home | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".stack:nth-child(1) > .card:nth-child(1) > .card-head > h3"]
+PASS mobile-390 teacher-ai | total=0 serious/critical=0
+PASS mobile-390 teacher-analytics | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card:nth-child(1) > .card-head > h3"]
+PASS mobile-390 parent-home | total=0 serious/critical=0
+PASS mobile-390 parent-children | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card:nth-child(1) > .card-head > h3"]
+PASS mobile-390 parent-fees | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".layout-main-side > .card > .card-head > h3"]
+PASS mobile-390 parent-ai | total=0 serious/critical=0
+PASS mobile-390 admin-dashboard | total=1 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card.dashboard-card[data-v-15dd4ec2=\"\"]:nth-child(1) > .card-head[data-v-15dd4ec2=\"\"] > h3"]
+PASS mobile-390 admin-users | total=0 serious/critical=0
+PASS mobile-390 admin-settings | total=0 serious/critical=0
+PASS mobile-390 admin-ai | total=0 serious/critical=0
+PASS desktop-1440 student-home | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 student-ai-tutor | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card:nth-child(1) > .card-head > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 student-homework | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 teacher-home | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".stack:nth-child(1) > .card:nth-child(1) > .card-head > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 teacher-ai | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 teacher-analytics | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card:nth-child(1) > .card-head > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 parent-home | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 parent-children | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card:nth-child(1) > .card-head > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 parent-fees | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".layout-main-side > .card > .card-head > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 parent-ai | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 admin-dashboard | total=2 serious/critical=0
+    - [moderate] heading-order ×1：Heading levels should only increase by one | 例 [".card.dashboard-card[data-v-15dd4ec2=\"\"]:nth-child(1) > .card-head[data-v-15dd4ec2=\"\"] > h3"]
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 admin-users | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 admin-settings | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+PASS desktop-1440 admin-ai | total=1 serious/critical=0
+    - [moderate] region ×1：All page content should be contained by landmarks | 例 [".side-resizer"]
+
+键盘摘要：截图 a11y-keyboard-ai-tutor-1440.png；聊天记录可滚动=true；Modal 焦点陷阱/归还=true
+
+检查项：通过 49 / 失败 0

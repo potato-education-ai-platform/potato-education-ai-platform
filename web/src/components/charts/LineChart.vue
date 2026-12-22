@@ -103,8 +103,13 @@ defineOptions({ name: 'common-chart-LineChart' })
         >{{ c.text }}</span>
       </template>
     </div>
+    <!-- 横轴日期不折行；窄屏隔点显示（隐藏偶数位标签，保留 flex 占位以免错位） -->
     <div class="lc-labels">
-      <span v-for="(c, i) in coords" :key="i">{{ c.label }}</span>
+      <span
+        v-for="(c, i) in coords"
+        :key="i"
+        :class="{ 'lc-label-alt': i % 2 === 1 }"
+      >{{ c.label }}</span>
     </div>
   </div>
 </template>

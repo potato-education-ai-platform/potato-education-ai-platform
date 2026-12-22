@@ -1,37 +1,49 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
 
+const router = useRouter()
 const session = useSession()
 const ui = useUi()
 
-// 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
-const params = { childId: session.childId }
+// 接口参数只取「已确认孩子」的 session.childId（session.child 为空时传空串，接口返回空态负载）
+const currentChildId = computed(function () { return session.child ? session.childId : '' })
+const childName = computed(function () { return session.child ? session.child.name : '' })
+
+const params = { childId: currentChildId.value }
 const { data, loading, error, reload } = useAsync<any>('/v1/parent/safety', params)
 
 // 切换「当前孩子」后重新取数
-watch(function () { return session.childId }, function (id) {
+watch(currentChildId, function (id) {
   params.childId = id
   reload()
 })
 
-const showSkeleton = computed(function () { return loading.value && !data.value })
+// 尚未确认孩子或接口返回空态：只展示空态引导，不展示任何孩子数据
+const noChild = computed(function () { return !session.child || !!(data.value && data.value.empty) })
+// 旧孩子的数据（childId 不一致）不展示：取数中显示骨架，避免串台
+const showSkeleton = computed(function () {
+  if (noChild.value || error.value) return false
+  if (!data.value) return true
+  return data.value.childId !== currentChildId.value
+})
 const isEmpty = computed(function () { return ui.state === 'empty' })
 
-// 时段管控：滑块与开关即时生效（写接口后给提示）
+// 时段管控：滑块与开关即时生效（保存中禁用控件，写接口带幂等键，成功后持久化）
 const form = reactive({ maxHours: 2.5, nightOff: true, community: true, gameLimit: true })
 const saving = ref(false)
 
 watch(data, function (d) {
-  if (!d || !d.settings) return
+  if (!d || d.empty || !d.settings) return
   form.maxHours = d.settings.maxHours
   form.nightOff = d.settings.nightOff
   form.community = d.settings.community
@@ -40,16 +52,17 @@ watch(data, function (d) {
 
 async function save() {
   if (saving.value) return
+  if (!currentChildId.value) return
   saving.value = true
   try {
     await apiPost('/v1/parent/settings/save', {
-      childId: session.childId,
+      childId: currentChildId.value,
       maxHours: form.maxHours,
       nightOff: form.nightOff,
       community: form.community,
       gameLimit: form.gameLimit
-    })
-    ui.toast('时段管控已更新，' + session.child.name + '的设置已生效')
+    }, newIdempotencyKey())
+    ui.toast('时段管控已更新，' + childName.value + '的设置已生效')
   } catch (e: any) {
     ui.toast(e.userMessage || '设置没能保存，请稍后再试一次。', 'bad')
     reload()
@@ -72,12 +85,19 @@ defineOptions({ name: 'parent-safety-SafetyView' })
       <template #icon>
         <Icon name="shield" :size="24" style="color: var(--color-primary)" />
       </template>
-      <template #actions>
-      </template>
     </PageHeader>
 
+    <!-- 未确认孩子：统一空态，不展示其他孩子数据 -->
+    <div v-if="noChild" class="card">
+      <EmptyState title="还没有已确认的孩子" desc="请先到孩子管理绑定孩子并等待学校确认，确认后这里会显示使用时段与管控设置。">
+        <template #action>
+          <button class="btn btn-primary" type="button" @click="router.push('/parent/children')">去孩子管理</button>
+        </template>
+      </EmptyState>
+    </div>
+
     <!-- 加载：骨架屏 -->
-    <div v-if="showSkeleton">
+    <div v-else-if="showSkeleton">
       <section class="stats">
         <div v-for="i in 4" :key="i" class="stat">
           <span class="skeleton" style="width: 44px; height: 44px" />
@@ -161,12 +181,14 @@ defineOptions({ name: 'parent-safety-SafetyView' })
                   :min="data.slider.min"
                   :max="data.slider.max"
                   :step="data.slider.step"
+                  :disabled="saving"
+                  :aria-valuetext="form.maxHours + ' 小时'"
                   @change="save"
                 />
                 <div class="slider-scale">
                   <span class="num">1h</span><span class="num">2h</span><span class="num">3h</span><span class="num">4h</span>
                 </div>
-                <p class="hint">超出后自动锁定学习应用</p>
+                <p class="hint">超出后自动锁定学习应用{{ saving ? '（正在保存…）' : '' }}</p>
               </div>
             </div>
 
@@ -175,21 +197,21 @@ defineOptions({ name: 'parent-safety-SafetyView' })
                 <b class="text-sm">夜间禁用时段</b>
                 <small class="hint num">{{ data.settings.nightWindow }}</small>
               </span>
-              <span class="toggle"><input v-model="form.nightOff" type="checkbox" @change="save" /><i /></span>
+              <span class="toggle"><input v-model="form.nightOff" type="checkbox" :disabled="saving" aria-label="夜间禁用时段" @change="save" /><i /></span>
             </label>
             <label class="toggle-row">
               <span class="txt">
                 <b class="text-sm">社区发帖与互动权限</b>
-                <small class="hint">允许在同伴社区发帖与评论</small>
+                <small class="hint">允许在同伴社区发帖、评论与点赞</small>
               </span>
-              <span class="toggle"><input v-model="form.community" type="checkbox" @change="save" /><i /></span>
+              <span class="toggle"><input v-model="form.community" type="checkbox" :disabled="saving" aria-label="社区发帖与互动权限" @change="save" /><i /></span>
             </label>
             <label class="toggle-row">
               <span class="txt">
                 <b class="text-sm">游戏与娱乐功能限制</b>
-                <small class="hint">仅开放教育类轻量内容</small>
+                <small class="hint">限制非教育类娱乐应用的使用</small>
               </span>
-              <span class="toggle"><input v-model="form.gameLimit" type="checkbox" @change="save" /><i /></span>
+              <span class="toggle"><input v-model="form.gameLimit" type="checkbox" :disabled="saving" aria-label="游戏与娱乐功能限制" @change="save" /><i /></span>
             </label>
           </div>
         </div>

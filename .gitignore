@@ -1,0 +1,34 @@
+# ---------- 依赖 ----------
+node_modules/
+
+# ---------- 构建产物（根 index.html 与 web/dist/index.html 为离线演示交付物，单独说明见 README） ----------
+dist/
+dist-prod/
+dist-verify/
+web/dist-verify/
+web/tests/.dist-*/
+web/tests/report/
+coverage/
+.tmp/
+.tmp-build/
+*.tsbuildinfo
+
+# ---------- 环境变量：仅提交非敏感示例 .env.example ----------
+.env*
+!.env.example
+
+# ---------- 本地私有与系统文件 ----------
+*.local
+.DS_Store
+Thumbs.db
+
+# ---------- 日志与编辑器 ----------
+*.log
+npm-debug.log*
+.vscode/
+.idea/
+
+# ---------- 测试 / 工具临时目录 ----------
+playwright-report/
+test-results/
+.review/

@@ -1,0 +1,43 @@
+/* 基础响应式断点：1200 / 1024 / 768 */
+/* ---------- 响应式（对应规格书 4.3 断点） ---------- */
+@media (max-width: 1200px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .layout-main-side, .layout-side-main { grid-template-columns: minmax(0, 1fr); }
+  .page-head .hero-art { width: 260px; }
+}
+@media (max-width: 1024px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: 280px;
+    transform: translateX(-100%);
+    transition: transform .28s var(--ease-out);
+  }
+  .app.is-nav-open .sidebar { transform: none; }
+  .side-collapse { display: none; }
+  .menu-toggle { display: inline-grid !important; }
+  .page { padding: 16px; }
+  .split { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .split-side { border-right: 0; border-bottom: 1px solid var(--color-line); max-height: 320px; }
+  .page-head .hero-art, .page-head.has-hero::before { display: none; }
+  .topbar-inner { padding: 0 16px; }
+}
+@media (max-width: 768px) {
+  .grid-2, .grid-3, .grid-4, .grid-auto, .tiles-4 { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric:nth-child(3)::before { display: none; }
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .field > label { padding-top: 0; }
+  .page-head { flex-direction: column; align-items: stretch; }
+  .topbar-inner { gap: 8px; }
+  .user-text { display: none; }
+  .child-chip { max-width: 140px; overflow: hidden; }
+  .answer-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toast-wrap { right: 12px; left: 12px; bottom: 72px; }
+  .toast { max-width: none; }
+  .app.has-bottom-nav .page { padding-bottom: 80px; }
+  .app.has-bottom-nav .bottom-nav { display: flex; }
+  .app.has-bottom-nav .sidebar { display: none; }
+}

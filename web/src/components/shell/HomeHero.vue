@@ -120,6 +120,7 @@ defineOptions({ name: 'common-shell-HomeHero' })
         class="hc-slide"
         :class="'tone-' + s.tone"
         :aria-hidden="i !== index"
+        :inert="i !== index"
       >
         <div class="hc-inner">
           <div class="hc-text">
@@ -364,44 +365,46 @@ defineOptions({ name: 'common-shell-HomeHero' })
   .hc-controls { padding: 0 28px; height: 56px; }
 }
 @media (max-width: 768px) {
-  /* 移动端轨道高度取四张推荐里的最高项；所有 slide 必须拉伸填满，否则当前项下方会露出轨道空白 */
+  /* 手机端压低轮播高度（5.2）：插图缩成小卡并收紧纵向间距，把问候与今日任务尽早带入首屏 */
   .hc-track { height: auto; align-items: stretch; }
-  .hc-slide { height: auto; align-self: stretch; padding: 26px 0 28px; align-items: flex-start; }
+  .hc-slide { height: auto; align-self: stretch; padding: 16px 0 18px; align-items: flex-start; }
   .hc-inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    padding: 0 20px;
+    gap: 8px;
+    padding: 0 16px;
   }
-  /* 手机端：插图收成一个小卡，放在标题上方，不再撑满并压住文字 */
   .hc-visual { order: -1; height: auto; }
   .hc-frame {
-    padding: 8px;
-    border-radius: 20px;
+    padding: 6px;
+    border-radius: 16px;
   }
-  .tone-ink .hc-frame { padding: 8px; }
+  .tone-ink .hc-frame { padding: 6px; }
   .hc-frame :deep(img) {
-    width: 120px !important;
-    height: 120px !important;
+    width: 80px !important;
+    height: 80px !important;
     transform: none !important;
   }
   .hc-frame :deep(.potato-avatar) {
-    width: 112px !important;
-    height: 112px !important;
-    border-radius: 14px;
+    width: 76px !important;
+    height: 76px !important;
+    border-radius: 12px;
   }
   .hc-frame :deep(.potato-avatar svg) {
     width: 84% !important;
     height: 84% !important;
     transform: none !important;
   }
-  .hc-kicker { font-size: 11px; gap: 10px; }
-  .hc-rule { width: 28px; }
-  .hc-title { font-size: 27px; line-height: 1.16; margin-top: 14px; }
-  .hc-sub { font-size: 14px; margin-top: 12px; }
-  .hc-cta { height: 42px; margin-top: 20px; }
-  .hc-controls { position: static; height: 52px; padding: 0 20px; color: var(--color-muted); }
-  .hc-dot { min-height: 32px; }
-  .hc-arrow { width: 44px; height: 44px; }
+  .hc-kicker { font-size: 11px; gap: 8px; }
+  .hc-rule { width: 24px; }
+  .hc-title { font-size: 24px; line-height: 1.16; margin-top: 10px; }
+  .hc-sub {
+    font-size: 14px; line-height: 1.6; margin-top: 8px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .hc-cta { height: auto; min-height: 44px; padding: 8px 18px; margin-top: 14px; }
+  .hc-controls { position: static; height: 44px; padding: 0 16px; color: var(--color-muted); }
+  .hc-dot { min-height: 44px; width: 40px; }
+  .hc-arrow { width: 44px; height: 44px; opacity: .78; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hc-track { transition: none; }

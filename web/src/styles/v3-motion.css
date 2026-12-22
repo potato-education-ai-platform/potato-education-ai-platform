@@ -1,0 +1,80 @@
+/* V3 动效收敛：一次性入场 / 悬停≤2px / 颗粒质感 / 细节打磨 */
+/* =========================================================
+   V3 动效收敛
+   原则：只保留「一次性淡入上移」与「轻微悬停反馈」
+   不缩放、不回弹、位移不超过 2px；全部尊重「减少动效」偏好
+   ========================================================= */
+
+:root {
+  --dur-1: 140ms;  /* 颜色 / 边框 / 背景 */
+  --dur-2: 200ms;  /* 悬停位移 / 阴影 */
+  --dur-3: 420ms;  /* 入场 */
+}
+
+/* ---------- 一次性入场：淡入 + 上移 12px，逐区块递进 45ms ---------- */
+.page { animation: none; }
+.page > div > * {
+  animation: mpe-rise var(--dur-3) var(--ease-out) both;
+  animation-iteration-count: 1;
+}
+.page > div > *:nth-child(2) { animation-delay: 45ms; }
+.page > div > *:nth-child(3) { animation-delay: 90ms; }
+.page > div > *:nth-child(4) { animation-delay: 135ms; }
+.page > div > *:nth-child(5) { animation-delay: 180ms; }
+.page > div > *:nth-child(n+6) { animation-delay: 225ms; }
+@keyframes mpe-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 悬停反馈：最多 2px 上移，不缩放 ---------- */
+.card-clickable {
+  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-1), box-shadow var(--dur-2);
+}
+.card-clickable:hover { transform: translateY(-2px); }
+.card-clickable:active { transform: none; }
+.app[data-end="student"] .card-clickable:hover,
+.app[data-end="parent"] .card-clickable:hover { transform: translateY(-2px); }
+
+.stat, .tile {
+  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-1), box-shadow var(--dur-2);
+}
+.stat:hover, .tile:hover { transform: translateY(-1px); }
+.tile:active, .stat:active { transform: none; }
+
+.nav-item { transition: background var(--dur-1), color var(--dur-1); }
+.nav-item:hover { transform: none; }
+
+.btn {
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1),
+              box-shadow var(--dur-2), transform var(--dur-1) var(--ease-out);
+}
+.btn:hover { transform: none; }
+.btn:active { transform: translateY(1px); }
+
+.chip, .icon-btn, .answer-opt, .list-item, .table tbody tr, .check-item, .pg, .vtab {
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-2);
+}
+.chip:active, .icon-btn:active, .answer-opt:active, .tile:active { transform: none; }
+
+.bottom-nav a .ico { transition: transform var(--dur-2) var(--ease-out); }
+.bottom-nav a.is-active .ico { transform: translateY(-1px); }
+
+.stat-link { transition: transform var(--dur-2) var(--ease-out); }
+.stat-link:hover { transform: translateY(-1px); }
+
+/* 数值进度：进场时补一次，之后不再复播 */
+.prog > i { transition: width .7s var(--ease-out); }
+.bars .bar i { transition: height .7s var(--ease-out); }
+
+/* ---------- 颗粒质感：极淡噪点，让大面积纯色不再发死 ---------- */
+.shell::after {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 细节打磨 ---------- */
+::selection { background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--color-ink); }
+.page-head h1, .card-head h2, .card-head h3 { text-wrap: balance; }
+.stat-label, .hint, .li-sub { text-wrap: pretty; }

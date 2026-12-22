@@ -1,0 +1,50 @@
+{
+  "time": "2026-12-22T05:23:02.125Z",
+  "dist": "/tmp/potatoedu-main/web/dist",
+  "chromium": "/usr/bin/chromium",
+  "totalPass": 250,
+  "totalFail": 0,
+  "failedModules": [],
+  "results": [
+    {
+      "key": "smoke",
+      "title": "全页面冒烟（三档视口 + 50 屏）",
+      "pass": 66,
+      "fail": 0,
+      "failures": [],
+      "ms": 76490
+    },
+    {
+      "key": "m0",
+      "title": "M0-1 / M0-2 / M0-3 界面流程",
+      "pass": 48,
+      "fail": 0,
+      "failures": [],
+      "ms": 20488
+    },
+    {
+      "key": "m1-m3",
+      "title": "M1 体验 + M3 AI 配置与入口",
+      "pass": 28,
+      "fail": 0,
+      "failures": [],
+      "ms": 26224
+    },
+    {
+      "key": "a11y-keyboard",
+      "title": "axe 无障碍扫描 + 键盘走查",
+      "pass": 49,
+      "fail": 0,
+      "failures": [],
+      "ms": 57878
+    },
+    {
+      "key": "cleanup",
+      "title": "清理收尾：本地功能 + 刷新持久化 + 50 屏占位扫描",
+      "pass": 59,
+      "fail": 0,
+      "failures": [],
+      "ms": 97724
+    }
+  ]
+}

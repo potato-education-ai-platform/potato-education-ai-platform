@@ -1,7 +1,8 @@
 import type { AuthRole } from '@/data/accounts'
+import { DEMO_ACCOUNTS, DEMO_INITIAL_PASSWORDS } from '@/utils/demoAccounts'
 
-// 仅用于单文件本地登录体验：账号资料保存在当前浏览器 localStorage，
-// 密码只存 SHA-256 摘要。它不构成真实的服务端认证或权限隔离；真实上线必须接入后端认证。
+// 仅用于演示 / 开发构建的本地登录体验：账号资料保存在当前浏览器 localStorage，
+// 密码只存 SHA-256 摘要。它不构成真实的服务端认证或权限隔离；正式上线必须接入后端认证。
 export interface LocalAccount {
   account: string
   name: string
@@ -9,13 +10,12 @@ export interface LocalAccount {
   updatedAt: string
 }
 
+export type LocalAuthField = 'account' | 'name' | 'password' | 'confirm'
+
 const KEY_PREFIX = 'mpe-local-account-v1:'
-export const DEFAULT_ACCOUNTS: Record<AuthRole, { account: string; password: string; name: string }> = {
-  student: { account: 'STU12345', password: '123456', name: '马小薯' },
-  teacher: { account: 'TEA12345', password: '12345678', name: '王老师' },
-  parent: { account: 'PAR12345', password: '1234567', name: '马妈妈' },
-  admin: { account: 'admin', password: '12345', name: '张校长' }
-}
+
+// 兼容旧导出：演示账号统一来自 demoAccounts.ts（admin 初始密码已提升为 admin12345）。
+export const DEFAULT_ACCOUNTS: Record<AuthRole, { account: string; password: string; name: string }> = DEMO_ACCOUNTS
 
 export const MIN_PASSWORD_LENGTH = 6
 export const MAX_PASSWORD_LENGTH = 64
@@ -23,9 +23,11 @@ export const MAX_ACCOUNT_LENGTH = 40
 export const MAX_NAME_LENGTH = 30
 
 export class LocalAuthValidationError extends Error {
-  constructor(message: string) {
+  field?: LocalAuthField
+  constructor(message: string, field?: LocalAuthField) {
     super(message)
     this.name = 'LocalAuthValidationError'
+    if (field) this.field = field
   }
 }
 
@@ -64,23 +66,45 @@ export function normalizeDisplayName(value: string): string {
   return value.trim().slice(0, MAX_NAME_LENGTH)
 }
 
-export function validateAccountFields(account: string, name: string): string | null {
+function accountFieldError(account: string, name: string): { field: LocalAuthField; message: string } | null {
   const acc = normalizeAccount(account)
   const display = name.trim()
-  if (acc.length < 3) return '账号至少需要 3 个字符。'
-  if (acc.length > MAX_ACCOUNT_LENGTH) return '账号不能超过 ' + MAX_ACCOUNT_LENGTH + ' 个字符。'
-  if (/\s/.test(acc)) return '账号不能包含空格。'
-  if (display.length < 1) return '请填写姓名或显示名称。'
-  if (display.length > MAX_NAME_LENGTH) return '显示名称不能超过 ' + MAX_NAME_LENGTH + ' 个字符。'
+  if (acc.length < 3) return { field: 'account', message: '账号至少需要 3 个字符。' }
+  if (acc.length > MAX_ACCOUNT_LENGTH) return { field: 'account', message: '账号不能超过 ' + MAX_ACCOUNT_LENGTH + ' 个字符。' }
+  if (/\s/.test(acc)) return { field: 'account', message: '账号不能包含空格。' }
+  if (display.length < 1) return { field: 'name', message: '请填写姓名或显示名称。' }
+  if (display.length > MAX_NAME_LENGTH) return { field: 'name', message: '显示名称不能超过 ' + MAX_NAME_LENGTH + ' 个字符。' }
   return null
 }
 
-export function validatePasswordPair(password: string, confirmPassword: string): string | null {
-  if (!password) return '请设置登录密码。'
-  if (password.length < MIN_PASSWORD_LENGTH) return '登录密码至少需要 ' + MIN_PASSWORD_LENGTH + ' 位。'
-  if (password.length > MAX_PASSWORD_LENGTH) return '登录密码不能超过 ' + MAX_PASSWORD_LENGTH + ' 位。'
-  if (password !== confirmPassword) return '两次输入的密码不一致。'
+export function validateAccountFields(account: string, name: string): string | null {
+  const err = accountFieldError(account, name)
+  return err ? err.message : null
+}
+
+// 是否与任一内置初始密码相同（四端初始密码集合，含 admin 的 admin12345）。
+export function isBuiltinInitialPassword(password: string): boolean {
+  return DEMO_INITIAL_PASSWORDS.indexOf(password) !== -1
+}
+
+// 新密码规则：空 / 长度 / 内置初始密码 / 两次输入不一致；返回字段级错误（用于表单字段提示）。
+export function passwordRuleError(password: string, confirmPassword?: string): { field: 'password' | 'confirm'; message: string } | null {
+  if (!password) return { field: 'password', message: '请设置登录密码。' }
+  if (password.length < MIN_PASSWORD_LENGTH) return { field: 'password', message: '登录密码至少需要 ' + MIN_PASSWORD_LENGTH + ' 位。' }
+  if (password.length > MAX_PASSWORD_LENGTH) return { field: 'password', message: '登录密码不能超过 ' + MAX_PASSWORD_LENGTH + ' 位。' }
+  if (isBuiltinInitialPassword(password)) return { field: 'password', message: '新密码不能与内置初始密码相同，请设置只有你知道的新密码。' }
+  if (confirmPassword !== undefined && password !== confirmPassword) return { field: 'confirm', message: '两次输入的密码不一致。' }
   return null
+}
+
+export function validatePasswordRules(password: string, confirmPassword?: string): string | null {
+  const err = passwordRuleError(password, confirmPassword)
+  return err ? err.message : null
+}
+
+// 兼容旧调用：同样拒绝内置初始密码。
+export function validatePasswordPair(password: string, confirmPassword: string): string | null {
+  return validatePasswordRules(password, confirmPassword)
 }
 
 function isPlausibleHash(value: unknown): value is string {
@@ -125,10 +149,10 @@ export async function readLocalAccount(role: AuthRole): Promise<LocalAccount | n
 
 export async function saveLocalAccount(role: AuthRole, account: string, name: string, password: string): Promise<void> {
   if (!DEFAULT_ACCOUNTS[role]) throw new LocalAuthValidationError('不支持的账号身份。')
-  const fieldError = validateAccountFields(account, name)
-  if (fieldError) throw new LocalAuthValidationError(fieldError)
-  const passwordError = validatePasswordPair(password, password)
-  if (passwordError) throw new LocalAuthValidationError(passwordError)
+  const fieldError = accountFieldError(account, name)
+  if (fieldError) throw new LocalAuthValidationError(fieldError.message, fieldError.field)
+  const passwordError = passwordRuleError(password, password)
+  if (passwordError) throw new LocalAuthValidationError(passwordError.message, passwordError.field)
   const record: LocalAccount = {
     account: normalizeAccount(account),
     name: normalizeDisplayName(name),
@@ -141,20 +165,20 @@ export async function saveLocalAccount(role: AuthRole, account: string, name: st
 // 修改账号或显示名称时保留原密码摘要；只有显式传入非空 newPassword 时才重算摘要。
 // 必须已有格式有效的本机账号记录，否则抛出校验错误（不会用内置默认密码摘要悄悄建号）。
 export async function updateLocalAccount(role: AuthRole, account: string, name: string, newPassword?: string): Promise<void> {
-  const fieldError = validateAccountFields(account, name)
-  if (fieldError) throw new LocalAuthValidationError(fieldError)
+  const fieldError = accountFieldError(account, name)
+  if (fieldError) throw new LocalAuthValidationError(fieldError.message, fieldError.field)
   const existing = readStoredAccount(role)
-  if (!existing) throw new LocalAuthValidationError('尚未设置本机账号，请先完成首次账号设置。')
+  if (!existing) throw new LocalAuthValidationError('尚未设置本机账号，请先完成首次账号设置。', 'account')
   let passwordHash = existing.passwordHash
   if (typeof newPassword === 'string' && newPassword.length > 0) {
-    const passwordError = validatePasswordPair(newPassword, newPassword)
-    if (passwordError) throw new LocalAuthValidationError(passwordError)
+    const passwordError = passwordRuleError(newPassword, newPassword)
+    if (passwordError) throw new LocalAuthValidationError(passwordError.message, passwordError.field)
     passwordHash = await hashPassword(newPassword)
   }
   writeStoredAccount(role, {
     account: normalizeAccount(account),
     name: normalizeDisplayName(name),
-    passwordHash,
+    passwordHash: passwordHash,
     updatedAt: new Date().toISOString()
   })
 }

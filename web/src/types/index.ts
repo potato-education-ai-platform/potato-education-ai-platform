@@ -23,7 +23,6 @@ export interface NavItem {
   label: string
   icon: string
   route?: string
-  todo?: boolean
 }
 
 export interface PageMeta {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
-import { apiPost } from '@/api/client'
+import { apiPost, newIdempotencyKey } from '@/api/client'
+import { downloadText, safeFilename } from '@/utils/localStore'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Tabs from '@/components/common/Tabs.vue'
@@ -19,21 +20,38 @@ const { data, loading, error, reload } = useAsync<any>('/v1/admin/finance')
 
 const rows = ref<any[]>([])
 const last = ref<any>(null)
+
+function errorText(e: any, fallback: string): string {
+  if (e && typeof e.userMessage === 'string' && e.userMessage) return e.userMessage
+  if (e && typeof e.message === 'string' && e.message && e.message.indexOf('MPE-') !== 0) return e.message
+  return fallback
+}
+
 watch(data, function (v) {
   if (!v) return
   last.value = v
-  rows.value = v.list.map(function (r: any) { return Object.assign({}, r) })
+  rows.value = (v.list || []).map(function (r: any) { return Object.assign({}, r) })
+  syncMonths(v)
 })
 const view = computed(function () { return data.value || last.value })
 const showSkeleton = computed(function () { return loading.value && !view.value })
 const months = computed(function () { return (view.value && view.value.months) || [] })
 
-// 营收趋势：月份下拉 + 「筛选」应用
-const draftMonth = ref('2026-11-12')
-const appliedMonth = ref('2026-11-12')
+// 营收趋势：月份下拉 + 「筛选」应用（默认取接口返回的第一个区间，不写死月份）
+const draftMonth = ref('')
+const appliedMonth = ref('')
+function syncMonths(v: any) {
+  const list = (v && v.months) || []
+  if (!list.length) return
+  const keys = list.map(function (m: any) { return m.key })
+  if (!appliedMonth.value || keys.indexOf(appliedMonth.value) < 0) appliedMonth.value = list[0].key
+  if (!draftMonth.value || keys.indexOf(draftMonth.value) < 0) draftMonth.value = appliedMonth.value
+}
 const trend = computed(function () {
   const map = (view.value && view.value.trendByMonth) || {}
-  return map[appliedMonth.value] || []
+  if (map[appliedMonth.value]) return map[appliedMonth.value]
+  const first = months.value[0]
+  return (first && map[first.key]) || []
 })
 
 const appliedMonthLabel = computed(function () {
@@ -42,29 +60,58 @@ const appliedMonthLabel = computed(function () {
 })
 
 function applyMonth() {
+  if (!draftMonth.value) return
   appliedMonth.value = draftMonth.value
   ui.toast('已切换到 ' + appliedMonthLabel.value)
 }
 
 const exporting = ref(false)
+function csvCell(v: unknown) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"' }
+const STATUS_LABEL: Record<string, string> = { paid: '已支付', pending: '待支付', refund: '退款中', refunded: '已退款' }
+function exportDate() {
+  const d = new Date()
+  const p = function (n: number) { return (n < 10 ? '0' : '') + n }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+}
 async function exportStatement() {
   if (exporting.value) return
   exporting.value = true
   try {
-    await apiPost('/v1/admin/finance/export', { month: appliedMonth.value })
-    ui.toast('对账单导出任务已创建')
+    await apiPost<any>('/v1/admin/finance/export', { month: appliedMonth.value }, newIdempotencyKey())
+    const lines = []
+    lines.push(['对账月份', appliedMonthLabel.value || '全部月份'].map(csvCell).join(','))
+    lines.push(['订单号', '用户', '手机号', '课程 / 服务', '类型', '金额', '支付方式', '状态', '时间'].map(csvCell).join(','))
+    rows.value.forEach(function (r) {
+      lines.push([r.id, r.user, r.phone, r.course, r.service, r.amount, r.pay, STATUS_LABEL[r.status] || r.status, r.time].map(csvCell).join(','))
+    })
+    const ok = downloadText(safeFilename('对账单-' + exportDate() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+    if (ok) ui.toast('对账单已导出到本机（CSV）')
+    else ui.toast('对账单生成失败，请稍后再试。', 'bad')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
     exporting.value = false
   }
 }
 
-// 订单列表：Tab + 关键词过滤 + 前端分页
+// 订单列表：Tab + 关键词 + 支付方式 / 服务类型筛选 + 前端分页（筛选为前端可完成项，直接实现）
 const tab = ref('all')
 const keyword = ref('')
+const payFilter = ref('')
+const serviceFilter = ref('')
 const page = ref(1)
 const pageSize = 6
+
+const payOptions = computed(function () {
+  const out: string[] = []
+  rows.value.forEach(function (r: any) { if (r.pay && out.indexOf(r.pay) < 0) out.push(r.pay) })
+  return out
+})
+const serviceOptions = computed(function () {
+  const out: string[] = []
+  rows.value.forEach(function (r: any) { if (r.service && out.indexOf(r.service) < 0) out.push(r.service) })
+  return out
+})
 
 const tabOptions = computed(function () {
   const base = (view.value && view.value.tabs) || []
@@ -81,6 +128,8 @@ const filtered = computed(function () {
   const kw = keyword.value.trim()
   return rows.value.filter(function (r) {
     if (tab.value !== 'all' && r.status !== tab.value) return false
+    if (payFilter.value && r.pay !== payFilter.value) return false
+    if (serviceFilter.value && r.service !== serviceFilter.value) return false
     if (!kw) return true
     return (r.id + r.user + r.phone + r.course + r.service).indexOf(kw) >= 0
   })
@@ -91,12 +140,7 @@ const pageRows = computed(function () {
   return filtered.value.slice(start, start + pageSize)
 })
 
-watch([tab, keyword], function () { page.value = 1 })
-
-// 订单筛选：筛选维度与服务端契约未定义（规格书第 6 章 Q-26），保留统一占位提示
-function todo(label: string) {
-  ui.toast('「' + label + '」正在准备中，请先体验其他功能。', 'warn')
-}
+watch([tab, keyword, payFilter, serviceFilter], function () { page.value = 1 })
 
 function statusLabel(status: string): string {
   if (status === 'paid') return '已支付'
@@ -112,23 +156,24 @@ function statusTone(status: string): string {
   return 'tag-outline'
 }
 
-// 退费审批：危险操作二次确认，文案含对象名
-const busyId = ref('')
+// 退费审批：每行独立 submitting 状态（同步置位 + 禁用）、二次确认、每次操作新的幂等键
+const rowBusy = reactive<Record<string, boolean>>({})
 async function approveRefund(row: any) {
-  const ok = await ui.confirm(
-    '确定通过「' + row.user + '」的订单 ' + row.id + ' 退费审批？退款将原路退回，金额 ¥' + row.amount + '。',
-    '退费审批'
-  )
-  if (!ok) return
-  busyId.value = row.id
+  if (rowBusy[row.id]) return
+  rowBusy[row.id] = true
   try {
-    await apiPost('/v1/admin/finance/refund', { id: row.id })
-    row.status = 'refunded'
-    ui.toast('退费审批已通过，款项将原路退回')
+    const ok = await ui.confirm(
+      '确定通过「' + row.user + '」的订单 ' + row.id + ' 退费审批？通过后订单状态将更新为已退款并记录在本机，金额 ¥' + row.amount + '。',
+      '退费审批'
+    )
+    if (!ok) return
+    const res = await apiPost<any>('/v1/admin/finance/refund', { id: row.id }, newIdempotencyKey())
+    row.status = res.data && res.data.status ? res.data.status : 'refunded'
+    ui.toast('退费审批已通过，订单状态已更新')
   } catch (e: any) {
-    ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
+    ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
-    busyId.value = ''
+    rowBusy[row.id] = false
   }
 }
 
@@ -200,14 +245,13 @@ defineOptions({ name: 'admin-finance-FinanceView' })
 
       <!-- 近 30 天营收趋势 -->
       <section class="card" style="margin-top: 16px">
-        <div class="card-head">
+        <div class="card-head trend-head">
           <Icon name="chart" :size="18" class="text-primary" />
           <h3>近 30 天营收趋势图</h3>
           <span class="tag" style="margin-left: auto">单位：万元</span>
           <select
             v-model="draftMonth"
-            class="select"
-            style="width: auto; min-width: 192px; height: 32px"
+            class="select month-select"
             aria-label="统计月份"
           >
             <option v-for="m in months" :key="m.key" :value="m.key">{{ m.label }}</option>
@@ -232,30 +276,35 @@ defineOptions({ name: 'admin-finance-FinanceView' })
         </div>
       </section>
 
-      <section v-else class="card" style="margin-top: 16px">
+      <section v-else class="card finance-card" style="margin-top: 16px">
         <div class="card-body card-body-tight">
-          <div class="row row-between row-wrap" style="gap: 8px">
+          <div class="row row-between row-wrap orders-toolbar" style="gap: 8px">
             <div class="tabs-inline">
               <Tabs v-model="tab" :tabs="tabOptions" small />
             </div>
-            <div class="row row-wrap" style="gap: 8px">
+            <div class="row row-wrap filters-row" style="gap: 8px">
               <input
                 v-model="keyword"
-                class="input"
+                class="input order-search"
                 type="search"
-                style="width: auto; min-width: 216px"
                 placeholder="输入订单号 / 手机号…"
                 aria-label="搜索订单"
               />
-              <button class="btn btn-sm" type="button" @click="todo('订单筛选')">
-                <Icon name="filter" :size="14" />筛选
-              </button>
+              <select v-model="payFilter" class="select filter-select" aria-label="支付方式">
+                <option value="">全部支付方式</option>
+                <option v-for="p in payOptions" :key="p" :value="p">{{ p }}</option>
+              </select>
+              <select v-model="serviceFilter" class="select filter-select" aria-label="服务类型">
+                <option value="">全部服务类型</option>
+                <option v-for="s in serviceOptions" :key="s" :value="s">{{ s }}</option>
+              </select>
             </div>
           </div>
         </div>
 
+        <!-- 表格：在 .table-wrap 内横向滚动，不撑宽页面 -->
         <div class="table-wrap">
-          <table class="table">
+          <table class="table finance-table">
             <thead>
               <tr>
                 <th>订单号</th>
@@ -278,7 +327,7 @@ defineOptions({ name: 'admin-finance-FinanceView' })
                 </td>
                 <td>{{ row.course }}</td>
                 <td>{{ row.service }}</td>
-                <td class="r num">¥{{ row.amount }}</td>
+                <td class="r num amount-cell">¥{{ row.amount }}</td>
                 <td><span class="tag">{{ row.pay }}</span></td>
                 <td class="num">{{ row.time }}</td>
                 <td><span class="tag" :class="statusTone(row.status)">{{ statusLabel(row.status) }}</span></td>
@@ -288,9 +337,9 @@ defineOptions({ name: 'admin-finance-FinanceView' })
                     <button
                       v-if="row.status === 'refund'"
                       type="button"
-                      :disabled="busyId === row.id"
+                      :disabled="!!rowBusy[row.id]"
                       @click="approveRefund(row)"
-                    >退费审批</button>
+                    >{{ rowBusy[row.id] ? '处理中…' : '退费审批' }}</button>
                   </div>
                 </td>
               </tr>
@@ -298,7 +347,7 @@ defineOptions({ name: 'admin-finance-FinanceView' })
             <tbody v-else>
               <tr>
                 <td colspan="9">
-                  <FilterEmpty text="该状态下暂无订单，可以切换 Tab 或清空搜索词。" />
+                  <FilterEmpty text="该筛选条件下暂无订单，可以切换 Tab、调整筛选或清空搜索词。" />
                 </td>
               </tr>
             </tbody>
@@ -373,8 +422,26 @@ defineOptions({ name: 'admin-finance-FinanceView' })
 </template>
 
 <style scoped>
+/* M1-2：工具条 Tabs 放进可横向滚动容器，窄屏 / 特大字号下不撑宽页面 */
+.tabs-inline {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.tabs-inline :deep(.tabs) { border-bottom: 0; flex-wrap: nowrap; }
+.finance-card { min-width: 0; }
+.orders-toolbar { min-width: 0; }
+.filters-row { min-width: 0; }
+.trend-head { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+.month-select { width: auto; min-width: 168px; max-width: 100%; height: 32px; }
+.order-search { width: auto; min-width: 200px; }
+.filter-select { width: auto; min-width: 132px; }
+/* 表格自身在 .table-wrap 内横向滚动；金额 / 日期 / 订单号不折行（M1-1） */
+.finance-table { min-width: 980px; }
+.finance-table td.num { white-space: nowrap; }
+.amount-cell { white-space: nowrap; }
 /* 工具条里的 Tabs 不需要底部分隔线 */
-.tabs-inline :deep(.tabs) { border-bottom: 0; }
 .detail-amount {
   display: flex; align-items: baseline; gap: 8px;
   margin-top: 16px; padding: 16px;
@@ -382,10 +449,17 @@ defineOptions({ name: 'admin-finance-FinanceView' })
   border-radius: var(--radius-card);
   background: var(--color-surface-2);
 }
-.detail-amount b { font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--color-ink); }
+.detail-amount b { font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--color-ink); white-space: nowrap; }
 /* 详情字段：沿用 grid-2（≤768 自动单列），这里只补定义项排布 */
 .detail-list { margin: 16px 0 0; gap: 16px 24px; }
 .detail-list > div { min-width: 0; }
 .detail-list dt { margin: 0; }
 .detail-list dd { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--color-ink); overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .filters-row { width: 100%; }
+  .order-search { flex: 1 1 100%; min-width: 0; width: 100%; }
+  .filter-select { flex: 1 1 132px; min-width: 0; }
+  .month-select { flex: 1 1 168px; min-width: 0; }
+  .detail-amount { flex-wrap: wrap; }
+}
 </style>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
-import { readLocalAccount, saveLocalAccount, updateLocalAccount, validateAccountFields, validatePasswordPair, LocalAuthValidationError } from '@/utils/localAuth'
+import { authProvider, type AuthField, type AuthOpResult } from '@/api/auth'
 import { safeRedirectForRole } from '@/utils/authRedirect'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
@@ -10,16 +10,19 @@ import BrandMark from '@/components/art/BrandMark.vue'
 import Icon from '@/components/common/Icon.vue'
 import '@/styles/login.css'
 
+// 演示标注仅在演示 / 开发构建显示；正式构建不包含演示账号与本地存储说明。
+const demoMode = __DEMO_MODE__
+
 const route = useRoute()
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
 
 const roleOptions: { key: AuthRole; label: string; title: string; icon: string; placeholder: string }[] = [
-  { key: 'student', label: '学生端', title: '学生账号', icon: 'graduation', placeholder: '学号或学生账号，如 STU12345' },
-  { key: 'teacher', label: '教师端', title: '教师账号', icon: 'presentation', placeholder: '工号或教师账号，如 TEA12345' },
-  { key: 'parent', label: '家长端', title: '家长账号', icon: 'heart', placeholder: '手机号或家长账号，如 PAR12345' },
-  { key: 'admin', label: '管理后台', title: '管理员账号', icon: 'shield-check', placeholder: '管理员账号，如 admin' }
+  { key: 'student', label: '学生端', title: '学生账号', icon: 'graduation', placeholder: '学号或学生账号' },
+  { key: 'teacher', label: '教师端', title: '教师账号', icon: 'presentation', placeholder: '工号或教师账号' },
+  { key: 'parent', label: '家长端', title: '家长账号', icon: 'heart', placeholder: '手机号或家长账号' },
+  { key: 'admin', label: '管理后台', title: '管理员账号', icon: 'shield-check', placeholder: '管理员账号' }
 ]
 
 const isFirst = computed(function () { return route.query.first === '1' })
@@ -40,55 +43,140 @@ const lead = computed(function () {
   return '此页面仅对已验证身份的用户开放。'
 })
 
+function demoAccountFor(r: AuthRole) {
+  if (!demoMode) return null
+  return authProvider.demoAccounts.find(function (a) { return a.role === r }) || null
+}
+const demoCurrentAccount = computed(function () { return demoAccountFor(role.value) })
+const accountPlaceholder = computed(function () {
+  const base = current.value.placeholder
+  if (!demoMode) return base
+  const demo = demoCurrentAccount.value
+  return demo ? base + '，如 ' + demo.account : base
+})
+
 const account = ref('')
 const name = ref('')
 const password = ref('')
 const confirmPassword = ref('')
-const errorMsg = ref('')
+const fieldErrors = reactive<{ account: string; name: string; password: string; confirmPassword: string }>({
+  account: '', name: '', password: '', confirmPassword: ''
+})
+const formError = ref('')
 const saving = ref(false)
 const submitLabel = computed(function () { return saving.value ? '保存中…' : isFirst.value ? '保存并进入工作台' : '保存账号设置' })
 
+const accountInput = ref<HTMLInputElement | null>(null)
+const nameInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
+const confirmInput = ref<HTMLInputElement | null>(null)
+
+type FieldKey = 'account' | 'name' | 'password' | 'confirmPassword'
+
+function clearErrors() {
+  fieldErrors.account = ''
+  fieldErrors.name = ''
+  fieldErrors.password = ''
+  fieldErrors.confirmPassword = ''
+  formError.value = ''
+}
+
+function focusField(field: FieldKey) {
+  nextTick(function () {
+    const el = field === 'account' ? accountInput.value : field === 'name' ? nameInput.value : field === 'password' ? passwordInput.value : confirmInput.value
+    if (el && !el.disabled) el.focus()
+  })
+}
+
+function applyFieldError(field: AuthField | undefined, message: string) {
+  if (field === 'account') { fieldErrors.account = message; focusField('account') }
+  else if (field === 'name') { fieldErrors.name = message; focusField('name') }
+  else if (field === 'password') { fieldErrors.password = message; focusField('password') }
+  else if (field === 'confirm') { fieldErrors.confirmPassword = message; focusField('confirmPassword') }
+  else formError.value = message
+}
+
 watch([role, allowed], async function ([next, ok]) {
-  errorMsg.value = ''
+  clearErrors()
   password.value = ''
   confirmPassword.value = ''
   if (!ok) { account.value = ''; name.value = ''; return }
-  const saved = await readLocalAccount(next)
+  if (__DEMO_MODE__) {
+    let saved: { account: string; name: string } | null = null
+    try {
+      const localAuth = await import('@/utils/localAuth')
+      saved = await localAuth.readLocalAccount(next)
+    } catch (e) {
+      saved = null
+    }
+    if (role.value !== next || !allowed.value) return
+    account.value = saved ? saved.account : ''
+    name.value = saved ? saved.name : ''
+    return
+  }
+  let displayName = ''
+  try {
+    const profile = await authProvider.fetchProfile(next)
+    if (profile && profile.name) displayName = profile.name
+  } catch (e) { /* 忽略资料加载失败，使用当前会话显示名 */ }
   if (role.value !== next || !allowed.value) return
-  account.value = saved ? saved.account : ''
-  name.value = saved ? saved.name : ''
+  account.value = ''
+  name.value = displayName || session.user.name || ''
 }, { immediate: true })
 
 async function submit() {
   if (saving.value || !allowed.value) return
-  errorMsg.value = ''
-  const fieldError = validateAccountFields(account.value, name.value)
-  if (fieldError) { errorMsg.value = fieldError; return }
-  const changingPassword = password.value.length > 0 || confirmPassword.value.length > 0
-  if (isFirst.value || changingPassword) {
-    const passwordError = validatePasswordPair(password.value, confirmPassword.value)
-    if (passwordError) { errorMsg.value = passwordError; return }
-  }
-  const nextRole = role.value
+  clearErrors()
   const acc = account.value.trim()
   const display = name.value.trim()
+  const changingPassword = password.value.length > 0 || confirmPassword.value.length > 0
+  const needPassword = isFirst.value || changingPassword
+  let firstBad: FieldKey | '' = ''
+
+  if (acc.length < 3) { fieldErrors.account = '账号至少需要 3 个字符。'; firstBad = firstBad || 'account' }
+  else if (acc.length > 40) { fieldErrors.account = '账号不能超过 40 个字符。'; firstBad = firstBad || 'account' }
+  else if (/\s/.test(acc)) { fieldErrors.account = '账号不能包含空格。'; firstBad = firstBad || 'account' }
+  if (!display) { fieldErrors.name = '请填写姓名或显示名称。'; firstBad = firstBad || 'name' }
+  else if (display.length > 30) { fieldErrors.name = '显示名称不能超过 30 个字符。'; firstBad = firstBad || 'name' }
+  if (needPassword) {
+    if (!password.value) { fieldErrors.password = '请设置登录密码。'; firstBad = firstBad || 'password' }
+    else if (password.value.length < 6) { fieldErrors.password = '登录密码至少需要 6 位。'; firstBad = firstBad || 'password' }
+    else if (password.value.length > 64) { fieldErrors.password = '登录密码不能超过 64 位。'; firstBad = firstBad || 'password' }
+    if (!fieldErrors.password) {
+      if (!confirmPassword.value) { fieldErrors.confirmPassword = '请再次输入新密码。'; firstBad = firstBad || 'confirmPassword' }
+      else if (confirmPassword.value !== password.value) { fieldErrors.confirmPassword = '两次输入的密码不一致。'; firstBad = firstBad || 'confirmPassword' }
+    }
+  }
+  if (firstBad) { focusField(firstBad); return }
+
+  const nextRole = role.value
+  const option = current.value
   saving.value = true
   try {
-    if (isFirst.value || changingPassword) await saveLocalAccount(nextRole, acc, display, password.value)
-    else await updateLocalAccount(nextRole, acc, display)
+    let op: AuthOpResult
+    if (isFirst.value) {
+      op = await authProvider.changePassword(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
+    } else if (changingPassword) {
+      op = await authProvider.updateAccount(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
+    } else {
+      op = await authProvider.updateAccount(nextRole, { account: acc, name: display })
+    }
     if (role.value !== nextRole) return
+    if (!op.ok) {
+      applyFieldError(op.field, op.message || '保存失败，请稍后重试。')
+      return
+    }
     session.setDisplayName(nextRole, display)
     if (isFirst.value) {
       session.signIn(nextRole)
-      ui.toast('新密码已保存，正在进入' + current.value.label + '工作台')
+      ui.toast('新密码已保存，正在进入' + option.label + '工作台')
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
     } else {
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
       ui.toast('账号与安全设置已保存')
     }
   } catch (e) {
-    if (e instanceof LocalAuthValidationError) errorMsg.value = e.message
-    else errorMsg.value = '保存失败，请确认浏览器允许本地存储且空间充足后重试。'
+    formError.value = demoMode ? '保存失败，请确认浏览器允许本地存储且空间充足后重试。' : '保存失败，请稍后重试。'
   } finally {
     saving.value = false
   }
@@ -100,7 +188,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 <template>
   <div class="setup-page">
     <header class="setup-top">
-      <router-link class="setup-brand" to="/" aria-label="返回马铃薯教育官网">
+      <router-link class="setup-brand" to="/">
         <BrandMark :size="36" /><span><strong>马铃薯教育</strong><small>K12 智慧学习平台</small></span>
       </router-link>
       <router-link class="setup-back" :to="backTo"><Icon name="arrow-l" :size="16" />{{ fromAccount ? '返回工作台' : '返回登录' }}</router-link>
@@ -113,7 +201,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         <p class="setup-lead">{{ lead }}</p>
         <ol v-if="allowed" class="setup-steps">
           <li><span class="num">01</span><div><b>{{ current.label }}账号</b><small>仅修改本端账号资料</small></div></li>
-          <li><span class="num">02</span><div><b>{{ isFirst ? '设置登录密码' : '按需更新密码' }}</b><small>{{ isFirst ? '至少 6 位，保存后原初始密码失效' : '不修改密码时请将两项留空' }}</small></div></li>
+          <li><span class="num">02</span><div><b>{{ isFirst ? '设置登录密码' : '按需更新密码' }}</b><small>{{ isFirst ? '至少 6 位，不得与内置初始密码相同，保存后原初始密码失效' : '不修改密码时请将两项留空；新密码不得与内置初始密码相同' }}</small></div></li>
           <li><span class="num">03</span><div><b>{{ isFirst ? '自动进入工作台' : '保存后返回工作台' }}</b><small>切换账号需先退出登录再重新验证</small></div></li>
         </ol>
       </section>
@@ -125,43 +213,48 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         </div>
 
         <p v-if="isFirst" class="setup-first-tip"><Icon name="shield-check" :size="16" /><span>首次登录：请设置新的登录密码。保存后原初始密码失效，并自动进入{{ current.label }}工作台。</span></p>
-        <p v-if="isFirst" class="setup-admin-tip"><Icon name="info" :size="16" /><span>当前端内置账号 <b>{{ role === 'admin' ? 'admin' : role === 'student' ? 'STU12345' : role === 'teacher' ? 'TEA12345' : 'PAR12345' }}</b>；保存后将改用你在这里设置的账号与密码登录。</span></p>
-        <p v-else class="setup-admin-tip"><Icon name="shield-check" :size="16" /><span>当前登录：<b>{{ current.label }}</b>。修改账号后，下次登录请使用新的账号；已登录会话仅在本标签页有效。</span></p>
+        <p v-if="isFirst && demoMode && demoCurrentAccount" class="setup-admin-tip"><Icon name="info" :size="16" /><span>当前体验账号 <b>{{ demoCurrentAccount.account }}</b>；保存后将改用你在这里设置的账号与密码登录。</span></p>
+        <p v-else-if="isFirst && !demoMode" class="setup-admin-tip"><Icon name="info" :size="16" /><span>保存后将使用你在这里设置的账号与密码登录，后续账号变更由学校统一认证服务管理。</span></p>
+        <p v-else-if="fromAccount" class="setup-admin-tip"><Icon name="shield-check" :size="16" /><span v-if="demoMode">当前登录：<b>{{ current.label }}</b>。修改账号后，下次登录请使用新的账号；已登录会话仅在本标签页有效。</span><span v-else>当前登录：<b>{{ current.label }}</b>。修改后下次登录请使用新的账号信息。</span></p>
 
         <form class="setup-form" novalidate @submit.prevent="submit">
           <div class="setup-field">
             <label for="setup-account">{{ current.title }}</label>
-            <input id="setup-account" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="current.placeholder" maxlength="40" :disabled="saving" :aria-invalid="!!errorMsg" aria-describedby="setup-status" />
+            <input id="setup-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountPlaceholder" maxlength="40" :disabled="saving" :aria-invalid="!!fieldErrors.account" :aria-describedby="fieldErrors.account ? 'setup-account-error setup-status' : 'setup-status'" />
+            <p v-if="fieldErrors.account" id="setup-account-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.account }}</p>
           </div>
           <div class="setup-field">
             <label for="setup-name">姓名 / 显示名称</label>
-            <input id="setup-name" v-model="name" type="text" name="name" autocomplete="name" placeholder="登录后在工作台显示" maxlength="30" :disabled="saving" :aria-invalid="!!errorMsg" aria-describedby="setup-status" />
+            <input id="setup-name" ref="nameInput" v-model="name" type="text" name="name" autocomplete="name" placeholder="登录后在工作台显示" maxlength="30" :disabled="saving" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'setup-name-error setup-status' : 'setup-status'" />
+            <p v-if="fieldErrors.name" id="setup-name-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.name }}</p>
           </div>
           <div class="setup-two">
             <div class="setup-field">
               <label for="setup-password">{{ isFirst ? '新的登录密码' : '新登录密码（可选）' }}</label>
-              <input id="setup-password" v-model="password" type="password" name="new-password" autocomplete="new-password" :placeholder="isFirst ? '至少 6 位' : '留空则保持原密码'" maxlength="64" :disabled="saving" :aria-invalid="!!errorMsg" aria-describedby="setup-status" />
+              <input id="setup-password" ref="passwordInput" v-model="password" type="password" name="new-password" autocomplete="new-password" :placeholder="isFirst ? '至少 6 位，不能与初始密码相同' : '留空则保持原密码'" maxlength="64" :disabled="saving" :aria-invalid="!!fieldErrors.password" :aria-describedby="fieldErrors.password ? 'setup-password-error setup-status' : 'setup-status'" />
+              <p v-if="fieldErrors.password" id="setup-password-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.password }}</p>
             </div>
             <div class="setup-field">
               <label for="setup-confirm">确认新密码</label>
-              <input id="setup-confirm" v-model="confirmPassword" type="password" name="confirm-password" autocomplete="new-password" :placeholder="isFirst ? '再次输入新密码' : '留空则保持原密码'" maxlength="64" :disabled="saving" :aria-invalid="!!errorMsg" aria-describedby="setup-status" />
+              <input id="setup-confirm" ref="confirmInput" v-model="confirmPassword" type="password" name="confirm-password" autocomplete="new-password" :placeholder="isFirst ? '再次输入新密码' : '留空则保持原密码'" maxlength="64" :disabled="saving" :aria-invalid="!!fieldErrors.confirmPassword" :aria-describedby="fieldErrors.confirmPassword ? 'setup-confirm-error setup-status' : 'setup-status'" />
+              <p v-if="fieldErrors.confirmPassword" id="setup-confirm-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.confirmPassword }}</p>
             </div>
           </div>
           <div id="setup-status" class="setup-status" aria-live="polite">
-            <p v-if="errorMsg" class="setup-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ errorMsg }}</p>
+            <p v-if="formError" class="setup-error" role="alert"><Icon name="alert-triangle" :size="16" />{{ formError }}</p>
           </div>
-          <button class="btn btn-primary setup-submit" type="submit" :disabled="saving" :aria-busy="saving">
+          <button id="setup-submit" class="btn btn-primary setup-submit" type="submit" :disabled="saving" :aria-busy="saving">
             {{ submitLabel }}<Icon v-if="!saving" name="arrow-r" :size="16" />
           </button>
         </form>
 
-        <p class="setup-note"><Icon name="info" :size="16" /><span>当前为本地体验环境：账号与密码摘要只保存在当前浏览器，不会发送到服务器；正式账号认证、权限与跨设备登录需接入后端统一认证。</span></p>
+        <p class="setup-note"><Icon name="info" :size="16" /><span v-if="demoMode">账号与密码摘要保存在本机浏览器。</span><span v-else>密码与账号信息由学校统一认证服务校验与保存，本页不保存明文密码。</span></p>
         <p v-if="!fromAccount" class="setup-foot">已有账号？<router-link :to="{ path: '/login', query: { role: role } }">去{{ current.label }}登录</router-link></p>
       </section>
       <section v-else class="setup-card setup-blocked" aria-label="需要身份验证">
         <span class="setup-head-icon"><Icon name="shield-check" :size="24" /></span>
         <h2>需要先验证身份</h2>
-        <p>此页面仅对已通过登录验证的用户开放。本版本不提供通过账号或姓名自助重置密码，也不会在未验证身份的情况下修改本地密码。</p>
+        <p>此页面仅对已通过登录验证的用户开放。本版本不提供通过账号或姓名自助重置密码，也不会在未验证身份的情况下修改密码。</p>
         <p>如忘记登录密码，请联系学校管理员或班主任，按学校统一身份核验流程协助处理。</p>
         <router-link class="btn btn-primary setup-blocked-btn" to="/login">返回登录</router-link>
       </section>
@@ -224,4 +317,6 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 @media (max-width: 960px) { .setup-main { grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 16px; } .setup-lead { max-width: 560px; } .setup-steps { display: none; } .setup-intro h1 { margin-top: 8px; } }
 @media (max-width: 640px) { .setup-top { padding: 16px; } .setup-brand small { display: none; } .setup-back { padding: 8px 10px; } .setup-main { padding: 8px 16px 40px; gap: 16px; } .setup-card { padding: 20px 16px; border-radius: 20px; } .setup-two { grid-template-columns: minmax(0, 1fr); } .setup-first-tip, .setup-admin-tip { padding: 12px; } }
 @media (prefers-reduced-motion: reduce) { .setup-role, .setup-back { transition: none; } }
+.setup-field-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--color-danger); font-size: 12px; line-height: 1.6; }
+.setup-field-error .ico { flex-shrink: 0; margin-top: 2px; }
 </style>
