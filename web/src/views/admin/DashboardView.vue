@@ -26,7 +26,7 @@ const range = ref('7d')
 
 // 时间范围切换触发数据重取；切换中保留旧内容，避免布局跳动
 // useAsync 实现支持函数式 params（切换时间范围后重取），其类型签名暂未覆盖，这里显式断言
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/dashboard', (function () {
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/dashboard', (function () {
   return { range: range.value }
 }) as any)
 
@@ -63,7 +63,7 @@ async function exportReport() {
     lines.push('')
     lines.push(['年级', '完课率'].map(csvCell).join(','))
     ;(v.completion || []).forEach(function (c: any) { lines.push([c.label, c.text].map(csvCell).join(',')) })
-    await apiPost<any>('/v1/admin/dashboard/export', { range: range.value }, newIdempotencyKey())
+    await apiPost<any>('/v1/bff/admin/dashboard/export', { range: range.value }, newIdempotencyKey())
     const ok = downloadText(safeFilename('运营报表-' + exportDate() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
     if (ok) ui.toast('运营报表已导出到本机（CSV）')
     else ui.toast('报表生成失败，请稍后再试。', 'bad')

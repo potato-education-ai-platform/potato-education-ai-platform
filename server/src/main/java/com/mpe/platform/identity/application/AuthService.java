@@ -189,7 +189,7 @@ public class AuthService {
         }
         AuthSessionResponse response = new AuthSessionResponse("Bearer", accessToken,
                 Math.max(0, Duration.between(now, accessExpiresAt).toSeconds()), accessExpiresAt,
-                accountView(account, activeRole, roles));
+                accountView(account, activeRole, roles), account.mustChangePassword());
         return new IssuedAuth(response, refreshToken,
                 Math.max(0, Duration.between(now, refreshExpiresAt).toSeconds()));
     }

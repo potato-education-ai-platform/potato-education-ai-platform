@@ -10,7 +10,8 @@ public record AuthSessionResponse(
         String accessToken,
         long expiresInSeconds,
         Instant accessExpiresAt,
-        AccountView account
+        AccountView account,
+        boolean mustChangePassword
 ) {
     /** 生产前端登录响应兼容别名；原有 accessToken/account 字段保持不变。 */
     @JsonProperty("role")
@@ -23,8 +24,4 @@ public record AuthSessionResponse(
         return account.displayName();
     }
 
-    @JsonProperty("mustChangePassword")
-    public boolean mustChangePassword() {
-        return false;
-    }
 }

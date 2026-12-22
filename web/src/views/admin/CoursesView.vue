@@ -18,7 +18,7 @@ import AdminPager from './components/AdminPager.vue'
 const ui = useUi()
 const route = useRoute()
 const router = useRouter()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/courses')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/courses')
 
 const rows = ref<any[]>([])
 const last = ref<any>(null)
@@ -64,7 +64,7 @@ async function loadDetail(id: string) {
   detailLoading.value = true
   detailError.value = ''
   try {
-    const res = await apiGet<any>('/v1/admin/course-detail', { id: id })
+    const res = await apiGet<any>('/v1/bff/admin/course-detail', { id: id })
     if (seq !== detailSeq) return
     detail.value = res.data || null
   } catch (e: any) {
@@ -148,7 +148,7 @@ async function changeStatus(row: any, next: 'on' | 'off') {
       off ? '下架课程' : '上架课程'
     )
     if (!ok) return
-    const res = await apiPost<any>('/v1/admin/courses/status', { id: row.id, status: next }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/courses/status', { id: row.id, status: next }, newIdempotencyKey())
     row.status = res.data && res.data.status ? res.data.status : next
     ui.toast(off ? '已下架「' + row.title + '」' : '已上架「' + row.title + '」')
   } catch (e: any) {
@@ -162,7 +162,7 @@ async function approve(row: any) {
   if (rowBusy[row.id]) return
   rowBusy[row.id] = true
   try {
-    const res = await apiPost<any>('/v1/admin/courses/review', { id: row.id, decision: 'approve' }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/courses/review', { id: row.id, decision: 'approve' }, newIdempotencyKey())
     row.status = res.data && res.data.status ? res.data.status : 'on'
     ui.toast('「' + row.title + '」审核通过，课程已上架')
   } catch (e: any) {
@@ -181,7 +181,7 @@ async function rejectReview(row: any) {
       '驳回课程'
     )
     if (!ok) return
-    const res = await apiPost<any>('/v1/admin/courses/review', { id: row.id, decision: 'reject' }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/courses/review', { id: row.id, decision: 'reject' }, newIdempotencyKey())
     row.status = res.data && res.data.status ? res.data.status : 'off'
     ui.toast('已驳回「' + row.title + '」，课程已退回下架状态')
   } catch (e: any) {
@@ -232,7 +232,7 @@ async function submitAdd() {
   addSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/courses/create',
+      '/v1/bff/admin/courses/create',
       {
         name: addForm.name.trim(),
         category: addForm.category,
@@ -298,7 +298,7 @@ async function submitEdit() {
   editSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/courses/update',
+      '/v1/bff/admin/courses/update',
       {
         id: editForm.id,
         title: editForm.title.trim(),

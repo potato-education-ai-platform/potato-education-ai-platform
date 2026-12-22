@@ -1,0 +1,107 @@
+package com.mpe.platform.identity.application;
+
+import com.mpe.platform.common.error.BusinessException;
+import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.common.persistence.Db;
+import com.mpe.platform.compliance.application.AuditService;
+import com.mpe.platform.identity.security.AuthPrincipal;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 前端账号与安全设置页的真实写接口。
+ * first-password 仍需携带登录后的会话；首次登录响应 already 通过 mustChangePassword 引导到设置页。
+ */
+@Service
+public class AccountSettingsService {
+    private final Db db;
+    private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
+    private final Clock clock;
+
+    public AccountSettingsService(Db db, PasswordEncoder passwordEncoder, AuditService auditService, Clock clock) {
+        this.db = db;
+        this.passwordEncoder = passwordEncoder;
+        this.auditService = auditService;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public Map<String, Object> updateAccount(AuthPrincipal principal, AccountUpdate request, boolean firstPassword) {
+        String role = request.role() == null ? "" : request.role().trim().toLowerCase(Locale.ROOT);
+        if (!role.equals(principal.activeRole().toLowerCase(Locale.ROOT))) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能修改当前登录身份对应的账号");
+        }
+        String loginName = request.account() == null ? "" : request.account().trim();
+        String displayName = request.name() == null ? "" : request.name().trim();
+        if (loginName.length() < 3 || loginName.length() > 40 || loginName.chars().anyMatch(Character::isWhitespace)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "账号需为3到40个字符且不能包含空格");
+        }
+        if (displayName.isEmpty() || displayName.length() > 30) {
+            throw new BusinessException(ErrorCode.VALIDATION, "显示名称需为1到30个字符");
+        }
+        String password = request.password() == null ? null : request.password();
+        if (password != null && password.isEmpty()) {
+            password = null;
+        }
+        if (firstPassword && password == null) {
+            throw new BusinessException(ErrorCode.VALIDATION, "首次设置必须填写新密码");
+        }
+        if (password != null && (password.length() < 6 || password.length() > 64)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "登录密码需为6到64位");
+        }
+        MapSqlParameterSource countParams = new MapSqlParameterSource()
+                .addValue("loginName", loginName).addValue("selfId", principal.accountId());
+        if (db.queryLong("""
+                SELECT COUNT(*) FROM mpe_account WHERE login_name = :loginName AND id <> :selfId
+                """, countParams) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该账号名已被占用，请换一个");
+        }
+        Instant now = Instant.now(clock);
+        boolean passwordChanged = password != null;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("loginName", loginName).addValue("displayName", displayName)
+                .addValue("accountId", principal.accountId());
+        String sql = """
+                UPDATE mpe_account
+                SET login_name = :loginName, display_name = :displayName,
+                    must_change_password = 0, failed_login_count = 0, locked_until = NULL
+                """ + (passwordChanged ? ", password_hash = :passwordHash" : "") + " WHERE id = :accountId";
+        if (passwordChanged) {
+            params.addValue("passwordHash", passwordEncoder.encode(password));
+        }
+        if (db.update(sql, params) != 1) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "账号不存在");
+        }
+        if (passwordChanged) {
+            // 保留当前会话，撤销其他已登录会话，避免旧密码对应的会话继续存在。
+            db.update("""
+                    UPDATE mpe_auth_session
+                    SET revoked_at = :now
+                    WHERE account_id = :accountId AND id <> :currentSession AND revoked_at IS NULL
+                    """, new MapSqlParameterSource().addValue("now", Timestamp.from(now))
+                    .addValue("accountId", principal.accountId()).addValue("currentSession", principal.sessionId()));
+        }
+        auditService.record(principal.schoolId(), principal.accountId(), "ACCOUNT_UPDATED", "ACCOUNT",
+                String.valueOf(principal.accountId()), Map.of("role", role,
+                        "passwordChanged", passwordChanged, "firstPassword", firstPassword));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ok", true);
+        result.put("role", role);
+        result.put("name", displayName);
+        result.put("passwordChanged", passwordChanged);
+        return result;
+    }
+
+    public record AccountUpdate(String role, String account, String name, String password) {
+    }
+}

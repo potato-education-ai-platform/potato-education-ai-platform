@@ -23,7 +23,7 @@ public class AccountRepository {
     public Optional<Account> findByLoginName(String loginName) {
         return db.queryOne("""
                 SELECT id, school_id, login_name, password_hash, display_name, status,
-                       failed_login_count, locked_until
+                       failed_login_count, locked_until, must_change_password
                 FROM mpe_account WHERE login_name = :login LIMIT 1
                 """, new MapSqlParameterSource("login", loginName), AccountRepository::map);
     }
@@ -34,7 +34,7 @@ public class AccountRepository {
     public Optional<Account> findByLoginNameForUpdate(String loginName) {
         return db.queryOne("""
                 SELECT id, school_id, login_name, password_hash, display_name, status,
-                       failed_login_count, locked_until
+                       failed_login_count, locked_until, must_change_password
                 FROM mpe_account WHERE login_name = :login LIMIT 1 FOR UPDATE
                 """, new MapSqlParameterSource("login", loginName), AccountRepository::map);
     }
@@ -42,7 +42,7 @@ public class AccountRepository {
     public Optional<Account> findById(long id) {
         return db.queryOne("""
                 SELECT id, school_id, login_name, password_hash, display_name, status,
-                       failed_login_count, locked_until
+                       failed_login_count, locked_until, must_change_password
                 FROM mpe_account WHERE id = :id
                 """, new MapSqlParameterSource("id", id), AccountRepository::map);
     }
@@ -78,7 +78,7 @@ public class AccountRepository {
     public List<Account> findBySchoolId(long schoolId) {
         return db.query("""
                 SELECT id, school_id, login_name, password_hash, display_name, status,
-                       failed_login_count, locked_until
+                       failed_login_count, locked_until, must_change_password
                 FROM mpe_account WHERE school_id = :schoolId ORDER BY id
                 """, new MapSqlParameterSource("schoolId", schoolId), AccountRepository::map);
     }
@@ -87,6 +87,19 @@ public class AccountRepository {
         return db.insert("""
                 INSERT INTO mpe_account (school_id, login_name, password_hash, display_name, status)
                 VALUES (:schoolId, :loginName, :passwordHash, :displayName, 'ACTIVE')
+                """, new MapSqlParameterSource()
+                .addValue("schoolId", schoolId)
+                .addValue("loginName", loginName)
+                .addValue("passwordHash", passwordHash)
+                .addValue("displayName", displayName));
+    }
+
+    public long insertRequiringPasswordChange(String loginName, String passwordHash, String displayName,
+                                              Long schoolId) {
+        return db.insert("""
+                INSERT INTO mpe_account
+                    (school_id, login_name, password_hash, display_name, status, must_change_password)
+                VALUES (:schoolId, :loginName, :passwordHash, :displayName, 'ACTIVE', 1)
                 """, new MapSqlParameterSource()
                 .addValue("schoolId", schoolId)
                 .addValue("loginName", loginName)
@@ -113,7 +126,8 @@ public class AccountRepository {
                 rs.getString("display_name"),
                 rs.getString("status"),
                 rs.getInt("failed_login_count"),
-                toInstant(rs.getTimestamp("locked_until"))
+                toInstant(rs.getTimestamp("locked_until")),
+                rs.getBoolean("must_change_password")
         );
     }
 

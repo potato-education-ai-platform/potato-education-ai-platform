@@ -15,7 +15,8 @@ public final class IdentityModels {
             String displayName,
             String status,
             int failedLoginCount,
-            Instant lockedUntil
+            Instant lockedUntil,
+            boolean mustChangePassword
     ) {
     }
 

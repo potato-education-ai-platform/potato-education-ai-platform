@@ -10,7 +10,7 @@ import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/classes')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/classes')
 
 const grade = ref('全部年级')
 const keyword = ref('')
@@ -116,7 +116,7 @@ async function submitEdit() {
   editSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/classes/update',
+      '/v1/bff/admin/classes/update',
       {
         id: editForm.id,
         head: editForm.head,
@@ -170,7 +170,7 @@ async function submitAdd() {
   addSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/classes/create',
+      '/v1/bff/admin/classes/create',
       {
         name: addForm.name.trim(),
         grade: addForm.grade,

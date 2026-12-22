@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
 import { apiPost, newIdempotencyKey } from '@/api/client'
+import { downloadText, safeFilename } from '@/utils/localStore'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -14,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 import AdminPager from './components/AdminPager.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/users')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/users')
 
 // 本地可写副本：行操作（禁用 / 启用、新增、编辑）成功后用服务端返回值同步
 const rows = ref<any[]>([])
@@ -105,7 +106,7 @@ async function toggleStatus(row: any) {
     )
     if (!ok) return
     const res = await apiPost<any>(
-      '/v1/admin/users/status',
+      '/v1/bff/admin/users/status',
       { id: row.id, status: disable ? 'disabled' : 'ok' },
       newIdempotencyKey()
     )
@@ -185,7 +186,7 @@ async function submitAdd() {
   addSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/users/create',
+      '/v1/bff/admin/users/create',
       {
         role: addForm.role,
         name: addForm.name.trim(),
@@ -212,7 +213,11 @@ async function submitAdd() {
     rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    ui.toast('用户创建成功，请线下告知用户登录信息')
+    const loginName = row.loginName || ''
+    const initialPassword = row.initialPassword || ''
+    ui.toast(loginName && initialPassword
+      ? '用户创建成功：账号 ' + loginName + '，初始密码 ' + initialPassword + '（首次登录须改密）'
+      : '用户创建成功，请线下告知用户登录信息')
   } catch (e: any) {
     ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
@@ -246,7 +251,7 @@ async function submitEdit() {
   editSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/users/update',
+      '/v1/bff/admin/users/update',
       { id: target.id, name: editForm.name.trim(), grade: editForm.grade },
       newIdempotencyKey()
     )
@@ -395,9 +400,18 @@ async function submitImport() {
       importError.value = '没有校验通过的数据行' + (bad.length ? '：' + bad.slice(0, 5).join('、') + (bad.length > 5 ? ' 等' : '') : '')
       return
     }
-    const res = await apiPost<any>('/v1/admin/users/import', { rows: parsed }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/users/import', { rows: parsed }, newIdempotencyKey())
     const imported: any[] = res.data && Array.isArray(res.data.users) ? res.data.users : []
     imported.forEach(function (u: any) { rows.value.unshift(Object.assign({}, u)) })
+    const credentialRows = imported.filter(function (u: any) { return u && u.loginName && u.initialPassword })
+    if (credentialRows.length) {
+      const cell = function (v: unknown) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"' }
+      const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
+      credentialRows.forEach(function (u: any) {
+        lines.push([u.loginName, u.name, u.roleLabel, u.initialPassword].map(cell).join(','))
+      })
+      downloadText(safeFilename('新用户初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+    }
     page.value = 1
     importOpen.value = false
     ui.toast('已导入 ' + imported.length + ' 位用户' + (bad.length ? '，' + bad.length + ' 行未通过校验' : ''))

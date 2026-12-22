@@ -16,7 +16,7 @@ import LineChart from '@/components/charts/LineChart.vue'
 import AdminPager from './components/AdminPager.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/finance')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/finance')
 
 const rows = ref<any[]>([])
 const last = ref<any>(null)
@@ -77,7 +77,7 @@ async function exportStatement() {
   if (exporting.value) return
   exporting.value = true
   try {
-    await apiPost<any>('/v1/admin/finance/export', { month: appliedMonth.value }, newIdempotencyKey())
+    await apiPost<any>('/v1/bff/admin/finance/export', { month: appliedMonth.value }, newIdempotencyKey())
     const lines = []
     lines.push(['对账月份', appliedMonthLabel.value || '全部月份'].map(csvCell).join(','))
     lines.push(['订单号', '用户', '手机号', '课程 / 服务', '类型', '金额', '支付方式', '状态', '时间'].map(csvCell).join(','))
@@ -167,7 +167,7 @@ async function approveRefund(row: any) {
       '退费审批'
     )
     if (!ok) return
-    const res = await apiPost<any>('/v1/admin/finance/refund', { id: row.id }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/finance/refund', { id: row.id }, newIdempotencyKey())
     row.status = res.data && res.data.status ? res.data.status : 'refunded'
     ui.toast('退费审批已通过，订单状态已更新')
   } catch (e: any) {
