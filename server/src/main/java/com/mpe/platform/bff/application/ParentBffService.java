@@ -480,6 +480,73 @@ public class ParentBffService {
         return result;
     }
 
+    public Map<String, Object> health(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        Map<String, Object> fitness = new LinkedHashMap<>();
+        fitness.put("tag", "未接入");
+        fitness.put("passLine", "未接入");
+        fitness.put("bars", List.of());
+        fitness.put("raw", List.of());
+        fitness.put("note", "体测成绩尚未接入，当前没有真实健康评估。");
+        Map<String, Object> screen = new LinkedHashMap<>();
+        screen.put("donut", Map.of("value", 0, "label", "未接入", "sub", "无真实屏幕时长数据"));
+        screen.put("tag", "未接入");
+        screen.put("tip", "屏幕使用时长尚未接入，不提供推断。");
+        screen.put("weekAvg", "未接入");
+        screen.put("weekBars", List.of());
+        Map<String, Object> mood = new LinkedHashMap<>();
+        mood.put("tag", "未接入");
+        mood.put("donut", Map.of("value", 0, "label", "未接入", "sub", "无真实情绪评估数据"));
+        mood.put("tips", List.of());
+        mood.put("actionLabel", "心理老师预约（未接入）");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(idOf(child)));
+        result.put("childName", child.get("name"));
+        result.put("stats", List.of(
+                metric("体测成绩", "未接入", null, "activity"),
+                metric("屏幕时长", "未接入", null, "monitor"),
+                metric("情绪状态", "未接入", null, "heart"),
+                metric("健康预警", "未接入", null, "alert-triangle")));
+        result.put("fitness", fitness);
+        result.put("screen", screen);
+        result.put("mood", mood);
+        result.put("counselTimes", List.of());
+        result.put("counselBookings", List.of());
+        result.put("counselHint", "健康数据与心理老师预约尚未接入；当前不提供医疗或心理诊断建议。");
+        return result;
+    }
+
+    public Map<String, Object> fees(AuthPrincipal principal, String rawChildId, String rawPaid) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(idOf(child)));
+        result.put("childName", child.get("name"));
+        result.put("stats", List.of());
+        result.put("chips", List.of(option("all", "全部订单"), option("unpaid", "待缴费"),
+                option("paid", "已支付"), option("service", "校园服务"), option("invoice", "发票管理")));
+        result.put("pending", null);
+        result.put("orders", List.of());
+        result.put("invoices", List.of());
+        result.put("services", List.of());
+        result.put("payMethods", List.of());
+        result.put("noPaymentBackend", true);
+        return result;
+    }
+
+    public Map<String, Object> unsupportedHealthAction(AuthPrincipal principal, Map<String, Object> body) {
+        parentScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "健康档案与心理老师预约尚未接入，未保存任何预约或健康信息");
+    }
+
+    public Map<String, Object> unsupportedPaymentAction(AuthPrincipal principal, Map<String, Object> body) {
+        parentScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, "真实支付渠道、账单与退款尚未接入，未发起支付或更改订单状态");
+    }
+
     private ParentScope parentScope(AuthPrincipal principal) {
         if (principal == null || !"PARENT".equalsIgnoreCase(principal.activeRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅家长可以使用家长端接口");

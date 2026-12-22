@@ -145,6 +145,37 @@ public class ParentBffController {
         return ApiResponse.ok(service.education(principal));
     }
 
+    @GetMapping("/health")
+    public ApiResponse<Map<String, Object>> health(@AuthenticationPrincipal AuthPrincipal principal,
+                                                   @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.health(principal, childId));
+    }
+
+    @PostMapping("/health/counsel")
+    public ApiResponse<Map<String, Object>> counsel(@AuthenticationPrincipal AuthPrincipal principal,
+                                                    @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                    @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                    @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:health:counsel", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedHealthAction(principal, body)));
+    }
+
+    @GetMapping("/fees")
+    public ApiResponse<Map<String, Object>> fees(@AuthenticationPrincipal AuthPrincipal principal,
+                                                 @RequestParam(required = false) String childId,
+                                                 @RequestParam(required = false) String paid) {
+        return ApiResponse.ok(service.fees(principal, childId, paid));
+    }
+
+    @PostMapping("/fees/pay")
+    public ApiResponse<Map<String, Object>> pay(@AuthenticationPrincipal AuthPrincipal principal,
+                                                @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:fees:pay", firstKey(idemKey, idempotencyKey), body,
+                () -> service.unsupportedPaymentAction(principal, body)));
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
                                     Supplier<Map<String, Object>> action) {

@@ -39,7 +39,7 @@ const paid = computed(function () { return ui.state === 'paid' })
 
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value, paid: paid.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/fees', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/fees', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -205,7 +205,7 @@ async function confirmPay() {
   paying.value = true
   payError.value = ''
   try {
-    await apiPost('/v1/parent/fees/pay', {
+    await apiPost('/v1/bff/parent/fees/pay', {
       childId: currentChildId.value,
       orderId: order.id,
       method: payMethod.value
@@ -449,6 +449,7 @@ defineOptions({ name: 'parent-fees-FeesView' })
     </div>
 
     <template v-else>
+      <AlertBar tone="warn" style="margin-bottom: 12px">账单、支付与退款服务尚未接入；当前不显示真实账单，也不会发起任何支付。以下为空数据展示。</AlertBar>
       <section class="stats">
         <StatCard v-for="s in stats" :key="s.label" :item="s" />
       </section>

@@ -153,6 +153,41 @@ class ParentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.empty").value(true))
                 .andExpect(jsonPath("$.data.reason").value("education-content-not-connected"))
                 .andExpect(jsonPath("$.data.articles").isEmpty());
+        mockMvc.perform(get("/v1/bff/parent/health").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.childName").value("马小薯"))
+                .andExpect(jsonPath("$.data.stats.length()").value(4))
+                .andExpect(jsonPath("$.data.fitness.tag").value("未接入"))
+                .andExpect(jsonPath("$.data.fitness.bars").isEmpty())
+                .andExpect(jsonPath("$.data.screen.donut.value").value(0))
+                .andExpect(jsonPath("$.data.mood.tips").isEmpty())
+                .andExpect(jsonPath("$.data.mood.actionLabel").value("心理老师预约（未接入）"))
+                .andExpect(jsonPath("$.data.counselTimes").isEmpty())
+                .andExpect(jsonPath("$.data.counselBookings").isEmpty());
+        mockMvc.perform(get("/v1/bff/parent/health").param("childId", String.valueOf(otherChild))
+                        .header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.empty").value(true));
+        mockMvc.perform(jsonPost("/v1/bff/parent/health/counsel", bearer, "parent-health-counsel-1",
+                        Map.of("childId", String.valueOf(ownChild), "time", "明天", "note", "不会保存")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/parent/fees").param("childId", String.valueOf(ownChild))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.childName").value("马小薯"))
+                .andExpect(jsonPath("$.data.stats").isEmpty())
+                .andExpect(jsonPath("$.data.chips.length()").value(5))
+                .andExpect(jsonPath("$.data.orders").isEmpty())
+                .andExpect(jsonPath("$.data.invoices").isEmpty())
+                .andExpect(jsonPath("$.data.services").isEmpty())
+                .andExpect(jsonPath("$.data.payMethods").isEmpty())
+                .andExpect(jsonPath("$.data.noPaymentBackend").value(true));
+        mockMvc.perform(get("/v1/bff/parent/fees").param("childId", String.valueOf(otherChild))
+                        .header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.empty").value(true));
+        mockMvc.perform(jsonPost("/v1/bff/parent/fees/pay", bearer, "parent-fees-pay-1",
+                        Map.of("childId", String.valueOf(ownChild), "orderId", "x", "method", "wechat")))
+                .andExpect(status().isNotImplemented());
         mockMvc.perform(get("/v1/bff/parent/messages").param("childId", String.valueOf(ownChild))
                         .header("Authorization", bearer))
                 .andExpect(status().isOk())

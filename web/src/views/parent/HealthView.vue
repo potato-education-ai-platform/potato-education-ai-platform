@@ -24,7 +24,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 const childName = computed(function () { return session.child ? session.child.name : '' })
 
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/health', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/health', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -78,7 +78,7 @@ async function submitCounsel() {
   if (Object.keys(e).length > 0) return
   submitting.value = true
   try {
-    await apiPost('/v1/parent/health/counsel', {
+    await apiPost('/v1/bff/parent/health/counsel', {
       childId: currentChildId.value,
       time: counselForm.time,
       note: counselForm.note.trim()
