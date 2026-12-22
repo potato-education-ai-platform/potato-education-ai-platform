@@ -164,6 +164,12 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
                     .andExpect(jsonPath("$.data.simulated").value(false))
                     .andReturn();
             assertThat(chat1.getResponse().getContentAsString()).doesNotContain("原始提问不应写日志");
+            Map<String, Object> cached = jdbc.queryForMap("""
+                    SELECT response_json FROM mpe_idempotency_record
+                    WHERE scope = 'ai:chat' AND idem_key = 'student-chat-001'
+                    """);
+            assertThat(cached.get("response_json").toString()).doesNotContain("来自假上游的真实链路回复")
+                    .contains("\"replyEncrypted\":\"v1:");
             assertThat(calls.get()).isEqualTo(callsBeforeChat + 1);
             JsonNode upstreamRequest = mapper.readTree(lastBody.get());
             assertThat(upstreamRequest.path("model").asText()).isEqualTo("agnes-2.5-flash");

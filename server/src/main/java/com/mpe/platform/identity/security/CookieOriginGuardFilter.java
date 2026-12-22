@@ -14,11 +14,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,9 +55,16 @@ public class CookieOriginGuardFilter extends OncePerRequestFilter {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.setCharacterEncoding("UTF-8");
-                response.getWriter().write(objectMapper.writeValueAsString(Map.of(
-                        "code", "MPE-02-002", "message", "跨站请求来源校验失败",
-                        "traceId", String.valueOf(request.getAttribute("traceId")), "data", "")));
+                String traceId = MDC.get("traceId");
+                if (traceId == null) {
+                    traceId = request.getHeader("X-Trace-Id") == null ? "" : request.getHeader("X-Trace-Id");
+                }
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("code", "MPE-02-002");
+                body.put("message", "跨站请求来源校验失败");
+                body.put("traceId", traceId);
+                body.put("data", null);
+                response.getWriter().write(objectMapper.writeValueAsString(body));
                 return;
             }
         }
