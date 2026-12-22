@@ -451,4 +451,5 @@
 - profile：parentScope 本人账户真实 display_name/created_at 月份/头像字，绑定 ACTIVE 孩子数真实；phone 明确“未绑定手机号”（库无手机号字段）；沟通记录/缴费订单“未接入”；settings 从 `mpe_parent_pref` 读取或默认（notice/report/fee=true，marketing=false），desc 说明短信/实时推送尚未接入；services 空。ProfileView 本地昵称/手机号编辑仍本机存储，本次不宣称服务端持久化。
 - notify：白名单 key notice/report/fee/marketing 对应固定列名，on 必须 Boolean，未知键/非布尔400；INSERT IGNORE 默认行后参数化 UPDATE，审计 `PARENT_NOTIFY_PREF_UPDATED`（schoolId=null 账户级，actor 本人，resource ACCOUNT）；返回最新 settings。只保存开关，不发送短信/推送。
 - portfolio：仅绑定 ACTIVE 孩子，其他/缺失 empty；chips 5 静态分类；overall 0 星标签“整合评价（暂无成长档案数据）”、evaluation/records 空，不复制演示星级/奖项。
-- 测试 ParentBffIntegrationTest 扩展 profile 账户/孩子数/设置、notify 两项写入回读/非法 key/非布尔、portfolio 空内容；targeted通过，typecheck通过。重点审查（bff-parent-profile-review）和全量测试待收尾。
+- 测试 ParentBffIntegrationTest 扩展 profile 账户/孩子数/设置、notify 两项写入回读/非法 key/非布尔、portfolio 空内容；targeted通过，typecheck通过。
+- 独立审查 `bff-parent-profile-review`（984036c）：**P0=0、P1=0**，P2=3（本机编辑披露/文档、账户级审计 school=NULL 的可见范围、joined 用 DB UTC DATE_FORMAT）。`409ee42` 已加弹窗本机仅浏览器保存提示并更新 README/API 切换清单，joined 改为 Java 按 Asia/Shanghai 从 created_at 计算；审计 school=null 保留为账户级（家长可跨校绑定，不复制到多校，学校审计查询看不到属已记录限制）。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
