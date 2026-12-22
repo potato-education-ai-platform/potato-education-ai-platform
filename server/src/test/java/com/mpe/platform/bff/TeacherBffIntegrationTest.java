@@ -201,7 +201,7 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                         Map.of("type", "mark", "id", String.valueOf(postId), "on", true)))
                 .andExpect(status().isNotImplemented());
         mockMvc.perform(jsonPost("/v1/bff/teacher/community/topics", bearer, "teacher-topic-1",
-                        Map.of("title", "待审核话题", "category", "命题研讨", "body", "必须人工审核后发布")))
+                        Map.of("title", "待审核话题", "category", "教案分享", "body", "必须人工审核后发布")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pendingReview").value(true));
         assertThat(jdbc.queryForObject("SELECT status FROM mpe_content_item WHERE title = '待审核话题'", String.class))
@@ -213,7 +213,7 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.sessions").isEmpty())
                 .andExpect(jsonPath("$.data.classOptions[0]").value("七年级2班"));
         mockMvc.perform(jsonPost("/v1/bff/teacher/messages/broadcast", bearer, "teacher-broadcast-1",
-                        Map.of("klass", "七年级2班", "content", "补测班级通知")))
+                        Map.of("classId", classId, "klass", "七年级2班", "content", "补测班级通知")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.recipientCount").value(2));
         assertThat(jdbc.queryForObject("""

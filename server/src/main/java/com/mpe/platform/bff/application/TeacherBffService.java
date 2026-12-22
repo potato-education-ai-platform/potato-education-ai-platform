@@ -721,9 +721,9 @@ public class TeacherBffService {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("chips", List.of(
-                option("all", "全部"), option("lesson", "教案分享"), option("open", "公开课观摩"),
-                option("topic", "命题研讨"), option("research", "课题研究")));
-        result.put("categories", List.of("教案分享", "公开课观摩", "命题研讨", "课题研究"));
+                option("all", "全部"), option("lesson", "教案分享")));
+        // 数据库当前没有话题分类字段，不能把审核通过的帖子都伪装成用户原先选择的研讨/观摩分类。
+        result.put("categories", List.of("教案分享"));
         result.put("posts", posts);
         result.put("previews", List.of());
         result.put("mentors", List.of());
@@ -736,13 +736,12 @@ public class TeacherBffService {
         String title = required(body, "title", "请填写话题标题").trim();
         String text = required(body, "body", "请填写正文").trim();
         if (title.length() > 160) throw new BusinessException(ErrorCode.VALIDATION, "标题不能超过160字");
+        if (text.length() > 10000) throw new BusinessException(ErrorCode.VALIDATION, "正文不能超过10000字");
         String chosen = textOr(body.get("category"), "教案分享");
-        String category = switch (chosen) {
-            case "公开课观摩" -> "open";
-            case "命题研讨" -> "topic";
-            case "课题研究" -> "research";
-            default -> "lesson";
-        };
+        if (!"教案分享".equals(chosen)) {
+            throw new BusinessException(ErrorCode.VALIDATION, "当前仅支持教案分享分类，其他分类尚未建模");
+        }
+        String category = "lesson";
         var created = governanceService.submitContent(principal, new SubmitContentRequest("POST", title, text, null));
         Map<String, Object> post = new LinkedHashMap<>();
         post.put("id", String.valueOf(created.id()));
@@ -783,10 +782,18 @@ public class TeacherBffService {
         if (!(body.get("on") instanceof Boolean on)) {
             throw new BusinessException(ErrorCode.VALIDATION, "on 需为布尔值");
         }
-        if (on) governanceRepository.insertLike(id, principal.accountId(), now());
-        else governanceRepository.deleteLike(id, principal.accountId());
-        auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_COMMUNITY_LIKED",
-                "CONTENT", String.valueOf(id), Map.of("liked", on));
+        boolean before = governanceRepository.likedBy(id, principal.accountId());
+        boolean changed = false;
+        if (on) changed = governanceRepository.insertLike(id, principal.accountId(), now());
+        else if (before) {
+            governanceRepository.deleteLike(id, principal.accountId());
+            changed = true;
+        }
+        if (changed) {
+            auditService.record(scope.schoolId(), principal.accountId(),
+                    on ? "TEACHER_COMMUNITY_LIKED" : "TEACHER_COMMUNITY_UNLIKED",
+                    "CONTENT", String.valueOf(id), Map.of("liked", on));
+        }
         return Map.of("ok", true, "liked", on, "likes", governanceRepository.countLikes(id));
     }
 
@@ -816,8 +823,16 @@ public class TeacherBffService {
         String klassName = required(body, "klass", "请选择班级").trim();
         String content = required(body, "content", "请填写通知内容").trim();
         if (content.length() > 1000) throw new BusinessException(ErrorCode.VALIDATION, "通知内容不能超过1000字");
-        Map<String, Object> klass = scope.classes().stream()
-                .filter(c -> klassName.equals(c.get("name"))).findFirst().orElse(null);
+        String requestedClassId = textOr(body.get("classId"), "");
+        Map<String, Object> klass = requestedClassId.isBlank() ? null
+                : scope.classes().stream().filter(c -> requestedClassId.equals(String.valueOf(c.get("id"))))
+                .findFirst().orElse(null);
+        if (klass == null && requestedClassId.isBlank()) {
+            // 旧客户端未传 classId 时按中文班名回退；新前端应传 classId 以避免同名班歧义。
+            List<Map<String, Object>> matched = scope.classes().stream()
+                    .filter(c -> klassName.equals(c.get("name"))).toList();
+            if (matched.size() == 1) klass = matched.get(0);
+        }
         if (klass == null) throw new BusinessException(ErrorCode.FORBIDDEN, "只能向本人任教班级发送通知");
         String title = "班级通知";
         long classId = Long.parseLong(String.valueOf(klass.get("id")));

@@ -310,7 +310,7 @@ async function submitBroadcast() {
   try {
     const res = await apiPost<{ message: ChatMsg }>(
       '/v1/bff/teacher/messages/broadcast',
-      { klass: bc.value.klass, content: text },
+      { classId: session.getClassId(bc.value.klass), klass: bc.value.klass, content: text },
       newIdempotencyKey('broadcast')
     )
     const group = sessions.value.find(function (s) { return s.kind === 'group' })
