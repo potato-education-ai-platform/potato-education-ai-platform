@@ -111,6 +111,21 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 教师社区、消息、直播页面和学生/家长全部 BFF 仍为后续批次。旧 `/v1/teacher/homework` 等旧接口及旧提交/批改规则保持不变。
 
+### 3B.2 教师社区/消息/直播（边界实现）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/teacher/community` | 只读本校 `PUBLISHED` POST（`governanceRepository.listPublished`）；无分类字段时统一诚实归为“教案分享”，`chips/categories` 也只声明该真实分类；previews/mentors 空，未接入直播预约/导师关注 |
+| POST | `/v1/bff/teacher/community/topics` | `{title,category:'教案分享',body}`，标题≤160、正文≤10000；只支持已建模的教案分享分类，其他分类明确 422；委托既有治理 `submitContent(POST)` 写 PENDING_REVIEW+审核任务/审计并返回 `pendingReview:true`，不直接发布；前端收到后提示“已提交审核”且不插入已发布列表 |
+| POST | `/v1/bff/teacher/community/interact` | 仅支持 `{type:'like',id,on}`：校验同校已发布内容，点赞 `insertLike` 幂等/取消赞仅当已点赞才删除；仅真实变化写 `TEACHER_COMMUNITY_LIKED/UNLIKED` 审计，返回最新计数；`mark/book/follow` 返回 501“尚未接入”，前端不会假成功 |
+| GET | `/v1/bff/teacher/messages` | 返回 chips/quickReplies/真实任教班 classOptions，`sessions:[]`（私信会话/实时基础设施未建，不伪造消息） |
+| POST | `/v1/bff/teacher/messages/send` | 明确 501：私信会话与实时消息推送尚未接入，不保存假消息 |
+| POST | `/v1/bff/teacher/messages/broadcast` | `{classId?,klass,content}` 新前端传 classId，旧客户端可按唯一中文班名回退；仅当前教师有效任教班，content≤1000，向该班 ACTIVE 学生账号写 `mpe_notification(type=TEACHER_BROADCAST, resource=CLASS)`，同事务审计+外层幂等重放不重发 |
+| GET | `/v1/bff/teacher/live` | 诚实离在线空壳：`online:0,total=当前任教班去重学生数,startSeconds:0,quiz空结构`，`title='直播课堂尚未接入'`，所有消息/连麦/学生数组为空，不声称直播或生成假答题 |
+| POST | `/v1/bff/teacher/live/{quiz,end}` | 明确 501：直播推流/连麦/实时答题未接入，不写直播/答题状态；前端本地仅保存自己的结束/答题 UI 标记，不代表服务端直播状态 |
+
+至此教师端全部视图已切 BFF。未接入的实时/私信/直播等能力为显式 501 或空壳；学生、家长 BFF 仍为后续批次。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

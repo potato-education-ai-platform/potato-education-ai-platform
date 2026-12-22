@@ -401,3 +401,13 @@
 - 前端 LessonsView/HomeworkView/QuestionBankView 切 `/v1/bff/teacher`，模拟模式回退原 registry。Homework page 当前可读真实旧作业（含题目型），但新建按钮会收到明确 422 口径限制。
 - 独立审查 `bff-teacher-extra-review`（7fab80d）：**P0=0、P1=1、P2=4**。P1 即无题 PUBLISHED 作业不可提交/批改；P2：课程按标题选第一门可能重名/并发 lesson_no、创建响应假年级状态、占位章节/题库版本年级、组卷 toast 过度宣称、编辑无题作业等。已在 `474b070` 修复：明确拒绝新作业创建（彻底消除混合模式 P2-4）、课程行锁、真实响应状态/年级、移除占位选项、组卷提示诚实。未再做第二轮子智能体复核；基于审查建议直接修复并跑完整测试。
 - 验证：`mvn test` **32/32通过**；`TeacherBffIntegrationTest` 覆盖课程草稿→lesson 创建→真实章节写库、作业创建拒绝/无假题、题库/试题篮/组卷；前端 typecheck 及 124+17 单测通过。尚未切换教师社区/消息/直播与学生/家长 BFF，目标继续留 active。
+
+## 15. 2026-12-22 晚：教师社区/消息/直播边界
+
+- `1359b72` + `f40be2b` 完成教师最后三页并切换视图：
+  - 社区 GET 只读本校已发布 POST，未建模的发帖分类诚实固定为“教案分享”（只返回该真实分类，其他请求 422）；发帖改走既有 `GovernanceService.submitContent` → PENDING_REVIEW+审核任务/审计，返回 `pendingReview:true`；前端不再立即加入已发布列表，toast 改为“已提交审核，通过后才会公开”。正文≤10000，标题≤160。
+  - 社区互动仅支持点赞：校验同校 PUBLISHED，`insertLike` 幂等/`deleteLike` 只有已赞才删，只有真实变化才写 `TEACHER_COMMUNITY_LIKED/UNLIKED` 审计；mark/book/follow 返回 501，前端 `interact()` 失败不改本地状态、不提示成功。
+  - 消息 GET 返回真实任教班 classOptions 和空 sessions，不伪造私信；`messages/send` 501。`messages/broadcast` 真实写站内通知：仅当前教师 scope 的班级（新前端发 classId，旧客户端唯一中文名回退），向 ACTIVE 班籍学生账号写 `TEACHER_BROADCAST` 通知，同事务审计，幂等重放不重发；测试验证2个学生各收到一条。
+  - 直播 GET 返回 `online:0`、total 为当前任教班去重学生数、空消息/连麦/学生数组、空 quiz 与标题“直播课堂尚未接入”；`live/quiz`、`live/end` 501 且不落状态。没有推流/连麦/实时答题基础设施，不伪造正在直播或答题成功。
+- 独立审查 `bff-teacher-final-review`（1359b72）：**P0=0、P1=0、P2=3**：话题分类未持久且正文未限长、点赞/取消赞审计动作不区分且重复无变化也审计、广播按中文班名；均已在 f40be2b 修复（只保留教案分享真实分类/限制10000、LIKED/UNLIKED 分离且只变更留痕、classId 优先/同名回退仅唯一）。未再二次复核。
+- 验证：`TeacherBffIntegrationTest` 新增覆盖已发布帖读取、like计数/回读、mark501、topic PENDING_REVIEW、broadcast2对象、send501、live壳/quiz501/end501；targeted通过；最终 `mvn test` **32/32通过**，前端 typecheck 通过。教师端全部视图 BFF 切换完成，学生/家长 BFF 尚未实现。

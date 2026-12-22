@@ -21,6 +21,7 @@
 | 管理后台与账号设置 BFF | V13：新增 `/v1/bff/admin/*` 管理读模型与写接口（运营大盘、用户、教师、班级、课程、内容审核、财务空态、系统设置），复用真实账号/课程/审核数据并留审计；新建学生/教师返回一次性随机初始密码（幂等缓存中加密保存），首次登录响应 `mustChangePassword=true`，认证过滤器强制除 `/v1/auth/{me,account,first-password,logout}` 外业务接口 403，直到真正改密；普通改密需当前密码。课程上/下架仅允许 `PUBLISHED↔OFFLINE`，草稿不能绕过审核。前端管理页切 `/v1/bff/admin` 并保留演示 Mock 回退；原始 `/v1/admin/*`、`/v1/teacher/*` 等 legacy 路径未改 |
 | 教师端 BFF（核心批次） | V14：新增 `/v1/bff/me/context` 按当前主体下发教师真实任教班（含 classId）/家长 ACTIVE 绑定孩子/学生班级，正式模式登录、刷新、首次改密后 hydrate 前端 session，解决真实模式空班/空孩子问题。新增 `/v1/bff/teacher/{home,profile,classes,analytics}` 读模型与 `home/tasks`、`profile/save`、`classes/notice`、`analytics/export` 写接口；`classId` 必须是当前教师有效任教班并显式传参，名册/学情只统计本人创建的作业、以 `REVIEWED` 状态和 `final_score*100/total_score` 百分制归一；公告、个人偏好、待办完成态真实持久化并审计。教师备课/作业/题库/社区/消息/直播页面接口尚未切换，继续下一批 |
 | 教师端 BFF（备课/作业/题库） | V15：新增 `/v1/bff/teacher/{lessons,homework,question-bank}` 读接口与 `lessons/create`、`question-bank/basket`、`question-bank/paper` 写接口；课程/课时复用 `CurriculumCommandService` 合法性/审计；展示真实教师课程、教案、作业与题库，支持教师课程内建教案、题库试题篮持久化和组卷校验；`homework/create` 因当前前端不采集题目，会明确 422 拒绝，避免发布无法提交/批改的无题作业（不伪造题目）。教师社区/消息/直播及学生、家长 BFF 尚未完成 |
+| 教师端 BFF（社区/消息/直播边界） | `GET /v1/bff/teacher/community` 只读本校已发布 POST；`topics` 走既有 `GovernanceService.submitContent` 进入 PENDING_REVIEW（前端提示已提交审核、不立即显示）；`interact` 仅点赞真实持久化，mark/book/follow 明确501。`GET /messages` 空会话+真实班级选项，`messages/broadcast` 仅向本人有效任教班 ACTIVE 学生写站内 `TEACHER_BROADCAST` 通知，`messages/send` 501。`GET /live` 返回明确未接入的离线空壳，quiz/end 501不落状态。教师全部页面已切 `/v1/bff/teacher`；作业创建仍受无题目422边界，真实上传/直播/私信基础设施未接入 |
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
 | 数据库 | Flyway V1—V15：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮；MySQL 8.0+、InnoDB、utf8mb4 |
 
@@ -203,6 +204,8 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `b2f50e0` | 教师 BFF 复核修复：名册用真实 REVIEWED 状态、只聚合本人创建作业、成绩按满分百分制归一；待办审计、done 标签、导出仅 ack、context 校验学校，跨教师/20分制测试通过 |
 | `7fab80d` | 教师备课/作业/题库 BFF：V15、lessons/homework/question-bank 读与 lessons/create、basket、paper 写接口，三页切 BFF（32项测试） |
 | `474b070` | 教师扩展复核修复：因前端创建作业无题目，明确 422 拒绝无题 PUBLISHED；课程行锁编号、真实课程状态/年级响应、移除占位分类、题库提示不声称生成可下载试卷 |
+| `1359b72` | 教师社区/消息/直播边界：已发布帖只读、点赞、发帖先审后发，班级广播写学生真实通知，私信/直播接口明确501；三页切 BFF |
+| `f40be2b` | 教师社区审查修复：未建模分类仅保留教案分享并校验正文≤10000、点赞/取消赞分审计且仅变化留痕、广播支持 classId 消除同名班歧义 |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
