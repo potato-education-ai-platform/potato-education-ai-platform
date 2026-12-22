@@ -14,7 +14,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 
 const session = useSession()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/portfolio')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/portfolio')
 const cat = ref('all')
 
 const records = computed(function () {

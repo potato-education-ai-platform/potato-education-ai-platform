@@ -11,7 +11,7 @@ import { readLocal, writeLocal } from '@/utils/localStore'
 
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/live')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/live')
 const teacherName = computed(function () { return (data.value && data.value.teacherName) || '授课老师' })
 const teacherAvatar = computed(function () { return (data.value && data.value.teacherAvatar) || teacherName.value.slice(0, 1) })
 
@@ -288,6 +288,10 @@ defineOptions({ name: 'student-live-LiveView' })
     <AlertBar v-else-if="error" tone="bad" title="直播没能加载出来">
       {{ error }}
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
+    </AlertBar>
+
+    <AlertBar v-else-if="data && data.empty" tone="info" title="直播课堂尚未接入">
+      当前没有真实直播服务或直播课堂，未接入推流、连麦、实时聊天与答题；不会显示为正在直播。
     </AlertBar>
 
     <template v-else-if="data">

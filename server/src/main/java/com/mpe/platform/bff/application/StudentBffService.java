@@ -571,6 +571,57 @@ public class StudentBffService {
         return result;
     }
 
+    // ------------------------------------------------------------------ remaining student page boundaries
+    public Map<String, Object> community(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("chips", List.of(option("all", "全部动态"), option("note", "学习笔记"),
+                option("wrong", "错题讨论"), option("checkin", "打卡挑战")));
+        result.put("posts", List.of());
+        result.put("groups", List.of());
+        result.put("stars", List.of());
+        result.put("reportReasons", List.of());
+        result.put("saved", false);
+        result.put("joined", false);
+        return result;
+    }
+
+    public Map<String, Object> messages(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("contacts", List.of());
+        result.put("notices", List.of());
+        result.put("threads", Map.of());
+        result.put("quickReplies", List.of());
+        Map<String, Object> notice = new LinkedHashMap<>();
+        notice.put("title", "消息服务尚未接入");
+        notice.put("text", "当前没有真实师生会话或班级通知数据；消息发送尚未接入。");
+        result.put("message", notice);
+        return result;
+    }
+
+    public Map<String, Object> live(AuthPrincipal principal) {
+        studentScope(principal);
+        return Map.of("empty", true, "reason", "live-not-connected");
+    }
+
+    public Map<String, Object> portfolio(AuthPrincipal principal) {
+        studentScope(principal);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("chips", List.of(option("all", "全部记录"), option("honor", "荣誉获奖"),
+                option("work", "优秀作品"), option("comment", "教师寄语"), option("practice", "实践活动")));
+        result.put("metrics", List.of());
+        result.put("records", List.of());
+        result.put("term", "暂无成长档案数据");
+        return result;
+    }
+
+    public Map<String, Object> unsupportedStudentAction(AuthPrincipal principal, Map<String, Object> body,
+                                                        String message) {
+        studentScope(principal);
+        throw new BusinessException(ErrorCode.NOT_IMPLEMENTED, message);
+    }
+
     private String leaveStatus(String status) {
         return switch (status) {
             case "APPROVED" -> "已批准";

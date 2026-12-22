@@ -160,6 +160,42 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.topics").isEmpty())
                 .andExpect(jsonPath("$.data.banner.title").value("探索内容尚未接入"));
+        mockMvc.perform(get("/v1/bff/student/community").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chips.length()").value(4))
+                .andExpect(jsonPath("$.data.posts").isEmpty())
+                .andExpect(jsonPath("$.data.groups").isEmpty())
+                .andExpect(jsonPath("$.data.stars").isEmpty())
+                .andExpect(jsonPath("$.data.reportReasons").isEmpty());
+        mockMvc.perform(jsonPost("/v1/bff/student/community/save", bearer, "student-community-save-1",
+                        Map.of("postId", "p1")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/student/community/groups/join", bearer, "student-community-group-1",
+                        Map.of("groupId", "g1")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/student/community/posts", bearer, "student-community-post-1",
+                        Map.of("title", "不会发布", "body", "不会保存", "cat", "note", "tags", java.util.List.of())))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/student/messages").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.contacts").isEmpty())
+                .andExpect(jsonPath("$.data.notices").isEmpty())
+                .andExpect(jsonPath("$.data.threads").isEmpty())
+                .andExpect(jsonPath("$.data.quickReplies").isEmpty())
+                .andExpect(jsonPath("$.data.message.title").value("消息服务尚未接入"));
+        mockMvc.perform(jsonPost("/v1/bff/student/messages/send", bearer, "student-message-send-1",
+                        Map.of("contactId", "c1", "text", "不会发送")))
+                .andExpect(status().isNotImplemented());
+        mockMvc.perform(get("/v1/bff/student/live").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.empty").value(true))
+                .andExpect(jsonPath("$.data.reason").value("live-not-connected"));
+        mockMvc.perform(get("/v1/bff/student/portfolio").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chips.length()").value(5))
+                .andExpect(jsonPath("$.data.metrics").isEmpty())
+                .andExpect(jsonPath("$.data.records").isEmpty())
+                .andExpect(jsonPath("$.data.term").value("暂无成长档案数据"));
 
         LoginSession teacher = login("TEA12345", "12345678", "TEACHER");
         mockMvc.perform(get("/v1/bff/student/profile").header("Authorization", teacher.bearer()))

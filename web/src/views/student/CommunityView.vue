@@ -16,7 +16,7 @@ import CatMascot from '@/components/art/CatMascot.vue'
 import PotatoAvatar, { type PotatoVariant } from '@/components/art/PotatoAvatar.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/community')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/community')
 
 const cat = ref('all')
 const open = ref(false)
@@ -76,7 +76,7 @@ async function toggleSave(p: any) {
   if (!p || !p.id || pendingSave.value[p.id]) return
   pendingSave.value = { ...pendingSave.value, [p.id]: true }
   try {
-    const res = await apiPost<any>('/v1/student/community/save', { postId: p.id }, newIdempotencyKey('student-save'))
+    const res = await apiPost<any>('/v1/bff/student/community/save', { postId: p.id }, newIdempotencyKey('student-save'))
     const saved = res.data && typeof res.data.saved === 'boolean' ? res.data.saved : !p.saved
     p.saved = saved
     ui.toast(saved ? '已收藏' : '已取消收藏')
@@ -95,7 +95,7 @@ async function join(g: any) {
   if (!g || !g.id || pendingJoin.value[g.id]) return
   pendingJoin.value = { ...pendingJoin.value, [g.id]: true }
   try {
-    const res = await apiPost<any>('/v1/student/community/groups/join', { groupId: g.id }, newIdempotencyKey('student-group-join'))
+    const res = await apiPost<any>('/v1/bff/student/community/groups/join', { groupId: g.id }, newIdempotencyKey('student-group-join'))
     const joined = res.data && typeof res.data.joined === 'boolean' ? res.data.joined : !g.joined
     g.joined = joined
     ui.toast(joined ? '已加入「' + g.name + '」' : '已退出「' + g.name + '」')
@@ -145,7 +145,7 @@ async function submit() {
   const payload = { title: postTitle.value.trim(), body: postText.value.trim(), cat: postCat.value, tags: tags }
   const key = newIdempotencyKey('student-community-post')
   try {
-    const res = await apiPost<any>('/v1/student/community/posts', payload, key)
+    const res = await apiPost<any>('/v1/bff/student/community/posts', payload, key)
     const post = res.data && res.data.post ? res.data.post : null
     if (post && data.value) {
       data.value = {
