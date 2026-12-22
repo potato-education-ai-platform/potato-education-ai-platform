@@ -518,3 +518,12 @@
 
 ### 26.4 结论
 - 静态契约覆盖、分批评审/修复/测试/文档/推送与最终构建验收已完成；**整轮“全部真实内部功能 BFF”尚未达成**，Goal 保持 active，后续应优先实现学生作业（读取+真实提交/回执）、练习题库、社区真实互动/举报/收藏、消息与教师/家长相应真实内部功能，而不是继续提供更多空壳。不得用假数据/假成功冒充补全。
+
+## 27. 2026-12-22 晚：学生真实作业读取（首段真实内部功能补齐）
+
+- `c403a67`：StudentBffService 注入既有 `AssessmentQueryService`，`GET /v1/bff/student/homework` 不再返回 unavailable 空壳，改为读真实 `studentHomeworks(principal)`：
+  - 真实 PUBLISHED 班级作业映射 todo：id 字符串、title、学科 label/key、publish/deadline 时间、countdown、urgent。
+  - 有提交且未批改→submitted（真实 submittedAt/状态）；`finalScore != null` 或 `reviewStatus=REVIEWED`→graded（score/full/rank—/gradedAt—/wrong 来自真实 answers+teacherComment）。
+  - `stats/subjects/sorts` 从真实作业聚合；`submitFlow` 仅提供提交范围 UI 配置；`receipts` 映射真实提交（SUB-id、提交时间、已答题/总题数 pageUnit=题、逐题在线作答/附件提交、等待批改/已批改、评语）；`results` 映射真实批改结果。
+  - 文件上传/网页提交仍未实现：`submissionUnavailable:true`+message；POST submit/withdraw 仍501，不保存文件/假回执/不撤回；SubmitView 在提交流程顶部常驻警告并说明按钮不会成功。`/practice` 仍 unavailable。
+- 测试 StudentBffIntegrationTest：真实插入 PUBLISHED MATH作业（种子班级/教师），GET 断言 todo 真实 title/subject/subjectKey/deadline、submissionUnavailable、stats4、subjects2、submitFlow modes；submit/withdraw 501仍覆盖。targeted通过，typecheck通过。独立审查（bff-homework-real-read-review）和全量测试待收尾。

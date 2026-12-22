@@ -242,6 +242,12 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 
 学生四页中的 AiTutorView 未改：仍使用已有真实 `/v1/student/ai-tutor`（bootstrap）与 `/v1/ai/chat`（真实/已配置模型或明确不可用状态），此批没有新增假模型接口或模型凭据。当前 BFF 已覆盖管理/教师/家长全部页面，以及学生除 AiTutor 复用旧真实接口之外的所有页面；未接入能力保持诚实边界。
 
+### 3F.1 学生真实作业读取（`c403a67`）
+
+- `GET /v1/bff/student/homework`：注入 `AssessmentQueryService`，通过真实 `studentHomeworks(principal)` 读本人班级 PUBLISHED 作业；映射 todo（id string/title/subject/subjectKey/publish/deadline/countdown/urgent）、submitted（有提交且未批改，sub 提交时间/待批改 tag）、graded（finalScore 非空或 reviewStatus=REVIEWED；score/full/rank/gradedAt/wrong 来自真实 submission answers + teacherComment）；`stats/subjects/sorts` 来自真实作业；`submitFlow{scope:{maxPages:6,modes:['整页提交（推荐）']},result:null}`；`receipts` 映射真实提交回执（统一编号 SUB-id、真实提交时间、已答题/题数+pageUnit题、模式、等待批改状态、整体评语），`results` 映射真实批改结果。
+- 仍为边界：`submissionUnavailable:true` 与 message 明确 **文件上传/网页提交尚未接入**；`POST /homework/submit`、`/homework/withdraw` 仍501（不保存文件/不生成回执/不撤回）。HomeworkSubmitView 在提交流程顶部显示警告，说明只可查看真实作业/已有回执与结果，按钮不会成功，不会生成假回执。练习 `/practice` 仍 unavailable。
+- 测试：StudentBffIntegrationTest 插入真实 PUBLISHED MATH 作业并断言 GET 返回 todo 真实映射（标题/数学/math/deadline）、submissionUnavailable、stats4、subjects2、submitFlow scope；submit/withdraw 501仍覆盖。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

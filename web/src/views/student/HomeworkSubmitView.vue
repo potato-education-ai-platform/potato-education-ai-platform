@@ -297,7 +297,7 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       </div>
 
       <AlertBar v-if="data.submissionUnavailable" tone="warn" title="文件上传与网页提交尚未接入">
-        当前仅能查看真实作业信息、已有回执与批改结果；拍摄/上传和提交按钮不会成功，服务端会明确拒绝，不会生成假回执。
+        当前仅能查看真实作业信息、已有回执与批改结果；拍摄/上传、提交和撤回按钮不会成功，服务端会明确拒绝，不会生成假回执或改变提交状态。
       </AlertBar>
 
       <ol v-if="viewStep !== 'result'" class="wf-steps">
@@ -479,7 +479,7 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
       <section v-else-if="viewStep === 'receipt' && receipt" class="stack">
         <AlertBar v-if="submitError" tone="bad" title="撤回没能完成">{{ submitError }}</AlertBar>
         <AlertBar tone="ok" title="作业已提交，等待老师批改">
-          {{ receipt.teacherNote }}
+          {{ receipt.studentNote ? '我的提交说明：' + receipt.studentNote : '教师尚未批改，本页为学校作业记录中的真实提交回执。' }}
         </AlertBar>
         <div class="card">
           <div class="card-head">
@@ -505,12 +505,12 @@ defineOptions({ name: 'student-homework-submit-HomeworkSubmitView' })
                 </div>
               </div>
             </template>
-            <p class="hint" style="margin-top: 12px">提交记录已保存在本机，刷新后仍可查看。</p>
+            <p class="hint" style="margin-top: 12px">回执读取自学校作业记录，最终以老师批改结果为准。</p>
           </div>
         </div>
         <div class="row row-end" style="gap: 8px">
-          <button class="btn" type="button" :disabled="withdrawing" :aria-busy="withdrawing" @click="withdraw">
-            {{ withdrawing ? '撤回中…' : '撤回重交' }}
+          <button class="btn" type="button" :disabled="withdrawing || data.submissionUnavailable" :aria-busy="withdrawing" @click="withdraw" :title="data.submissionUnavailable ? '网页撤回尚未接入' : undefined">
+            {{ withdrawing ? '撤回中…' : '撤回重交（未接入）' }}
           </button>
           <button class="btn" type="button" @click="backToList">返回作业列表</button>
           <button class="btn btn-primary" type="button" @click="backToList">查看作业列表<Icon name="chev-r" :size="16" /></button>

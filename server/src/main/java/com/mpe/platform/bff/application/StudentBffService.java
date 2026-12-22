@@ -675,8 +675,15 @@ public class StudentBffService {
             receipt.put("pageUnit", "题");
             receipt.put("mode", submission.attachmentKey() != null ? "附件提交" : "逐题在线作答");
             receipt.put("expect", isGraded ? "已完成批改" : "等待老师批改");
-            receipt.put("files", List.of());
-            receipt.put("teacherNote", submission.contentText() == null ? "" : submission.contentText());
+            List<Map<String, Object>> receiptFiles = new ArrayList<>();
+            if (submission.attachmentKey() != null && !submission.attachmentKey().isBlank()) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("name", submission.attachmentKey());
+                f.put("size", 0);
+                receiptFiles.add(f);
+            }
+            receipt.put("files", receiptFiles);
+            receipt.put("studentNote", submission.contentText() == null ? "" : submission.contentText());
             receipts.put(id, receipt);
             if (!isGraded) {
                 item.put("sub", "提交于 " + receipt.get("at") + " · 等待批改");
@@ -712,11 +719,12 @@ public class StudentBffService {
         }
         List<Map<String, Object>> subjects = new ArrayList<>();
         for (var entry : subjectOptions.entrySet()) subjects.add(option(entry.getKey(), entry.getValue()));
+        long urgentCount = todo.stream().filter(m -> Boolean.TRUE.equals(m.get("urgent"))).count();
         List<Map<String, Object>> stats = List.of(
                 metric("待完成", String.valueOf(todo.size()), "份", "clipboard"),
                 metric("已提交", String.valueOf(submitted.size()), "份", "send"),
                 metric("已批改", String.valueOf(graded.size()), "份", "check-circle"),
-                metric("即将截止", "0", "份", "clock"));
+                metric("即将截止", String.valueOf(urgentCount), "份", "clock"));
         Map<String, Object> flowScope = new LinkedHashMap<>();
         flowScope.put("maxPages", 6);
         flowScope.put("modes", List.of("整页提交（推荐）"));
