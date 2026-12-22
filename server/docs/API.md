@@ -196,6 +196,16 @@ V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night
 
 当前仍未接：家长 Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education、学生作业/社区/消息等。外部能力保持明确未接入，不伪造。
 
+### 3D.4 家长安全与教育边界
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/parent/safety?childId=` | 仅本人绑定 ACTIVE 孩子，否则 empty；`settings` 为 V20 已保存权限偏好 + `studyWindow:'未接入'`；stats：时长偏好真实 maxHours，其余使用记录/异常提醒/管控状态均“未接入”；`usage:{total:'未接入',rows:[],note}`、`alertsTag:{text:'未接入',tone:'outline'}`、`alerts:[]`、slider 1–4/0.5。不提供设备遥测/异常提醒，不宣称已实际管控 |
+| POST | `/v1/bff/parent/settings/save` | SafetyView 复用已有偏好保存（同3D.2），成功 toast 改为“设置偏好已保存；设备/应用实际管控与使用遥测尚未接入，不会实际生效” |
+| GET | `/v1/bff/parent/education` | parentScope 且至少一个绑定孩子；无运营内容源返回 `{empty:true,reason:'education-content-not-connected',articles:[],chips:[]}`。EducationView 已切 BFF；其 `educationContent` 是前端离线静态 fallback，原页面在接口空时展示这些内置文章，不代表后端内容、不代表AI生成；后续需运营后台/内容表才能返回真实文章 |
+
+当前仍未接：家长 Fees（支付）、Health（健康/咨询/预警）、学生若干页面。外部能力保持明确未接入，不伪造。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`

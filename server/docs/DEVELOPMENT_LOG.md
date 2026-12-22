@@ -467,3 +467,9 @@
 
 - `492dbd4`：ParentBffService/Controller 新增 `GET /v1/bff/parent/messages?childId=`（只本人绑定 ACTIVE 孩子，否则empty；notice明确“消息服务尚未接入/无真实亲子会话/不会伪造老师回复”，conversations/dayLabel/reply/meetingStatus为空）、`POST /messages/send` `/messages/meeting` 先parentScope后501不写任何状态。Parent MessageView 三处路径切 BFF。
 - 测试 ParentBffIntegrationTest：messages自己孩子notice+空字段、他人孩子empty、send/meeting 501；targeted通过，typecheck通过。独立审查 `bff-parent-messages-review`（492dbd4）：**P0=0、P1=0、P2=0**；核验绑定孩子限制、空态文案、501不落状态、MessageView无会话时安全且不会本地伪发送。最终全量 `mvn test` **34/34通过**，前端 typecheck 通过。
+
+## 22. 2026-12-22 晚：家长安全偏好与教育边界
+
+- `dc2cad5`：ParentBffService/Controller 新增 `GET /v1/bff/parent/safety?childId=`（绑定ACTIVE孩子，否则empty；settings=已保存权限偏好+studyWindow未接入；stats中真实maxHours偏好+使用/警报/管控未接入；usage total未接入/rows[]/note，alertsTag未接入/alerts[]，slider；不伪造遥测）；`GET /education`（parentScope且至少一个绑定孩子，否则empty；无运营内容源返回empty:true/reason/articles[]/chips[]）。SafetyView/EducationView 切 BFF；SafetyView 复用 settings/save 并改成功toast为偏好不实际生效。
+- 文档明确 EducationView 原有 `educationContent` 内置文章是客户端离线静态fallback，不代表后端内容/AI生成。
+- 测试 ParentBffIntegrationTest 增 safety own child stats4/usage未接入/alerts空/studyWindow未接入/maxHours3、other child empty、education empty reason/articles空；targeted通过，typecheck通过。独立审查（bff-parent-safety-review）与全量测试待收尾。

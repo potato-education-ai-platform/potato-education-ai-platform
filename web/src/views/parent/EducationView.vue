@@ -41,6 +41,11 @@ const viewData = computed(function () {
   return fallbackData
 })
 
+const contentEmpty = computed(function () {
+  const d = data.value
+  return !!(d && d.empty && d.reason === 'education-content-not-connected')
+})
+
 const chip = ref('all')
 const page = ref(1)
 const jump = ref(1)
@@ -189,6 +194,10 @@ defineOptions({ name: 'parent-education-EducationView' })
         <button class="btn btn-sm" type="button" @click="reload">重新加载</button>
       </template>
     </AlertBar>
+
+    <div v-else-if="contentEmpty" class="card">
+      <EmptyState title="家庭教育内容尚未接入" desc="当前没有真实的运营文章数据源；未展示内置演示文章、虚构作者或阅读量。后续接入内容运营后可在这里查看真实专栏。" />
+    </div>
 
     <template v-else>
       <!-- hero 卡：本期推荐 + 开始阅读 -->
