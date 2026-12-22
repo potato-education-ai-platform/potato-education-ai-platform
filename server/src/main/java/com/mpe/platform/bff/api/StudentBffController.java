@@ -1,0 +1,96 @@
+package com.mpe.platform.bff.api;
+
+import com.mpe.platform.bff.application.StudentBffService;
+import com.mpe.platform.common.api.ApiResponse;
+import com.mpe.platform.common.idempotency.IdempotencyService;
+import com.mpe.platform.identity.security.AuthPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+import java.util.function.Supplier;
+
+@RestController
+@RequestMapping("/v1/bff/student")
+@PreAuthorize("hasRole('STUDENT')")
+public class StudentBffController {
+    private final StudentBffService service;
+    private final IdempotencyService idempotencyService;
+
+    public StudentBffController(StudentBffService service, IdempotencyService idempotencyService) {
+        this.service = service;
+        this.idempotencyService = idempotencyService;
+    }
+
+    @GetMapping("/profile")
+    public ApiResponse<Map<String, Object>> profile(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.profile(principal));
+    }
+
+    @PostMapping("/profile")
+    public ApiResponse<Map<String, Object>> updateProfile(@AuthenticationPrincipal AuthPrincipal principal,
+                                                          @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                          @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                          @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:student:profile", firstKey(idemKey, idempotencyKey), body,
+                () -> service.updateProfile(principal, body)));
+    }
+
+    @PostMapping("/unbind")
+    public ApiResponse<Map<String, Object>> unbind(@AuthenticationPrincipal AuthPrincipal principal,
+                                                   @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                   @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> request = body == null ? Map.of() : body;
+        return ApiResponse.ok(run(principal, "bff:student:unbind", firstKey(idemKey, idempotencyKey), request,
+                () -> service.unbindGuardian(principal)));
+    }
+
+    @GetMapping("/home")
+    public ApiResponse<Map<String, Object>> home(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.home(principal));
+    }
+
+    @GetMapping("/courses")
+    public ApiResponse<Map<String, Object>> courses(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.courses(principal));
+    }
+
+    @GetMapping("/course-detail")
+    public ApiResponse<Map<String, Object>> courseDetail(@AuthenticationPrincipal AuthPrincipal principal,
+                                                         @RequestParam(required = false) String id) {
+        return ApiResponse.ok(service.courseDetail(principal, id == null ? "" : id));
+    }
+
+    @GetMapping("/classroom")
+    public ApiResponse<Map<String, Object>> classroom(@AuthenticationPrincipal AuthPrincipal principal) {
+        return ApiResponse.ok(service.classroom(principal));
+    }
+
+    @PostMapping("/classroom/notes")
+    public ApiResponse<Map<String, Object>> saveNote(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                     @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                     @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:student:classroom:notes", firstKey(idemKey, idempotencyKey),
+                body, () -> service.saveNote(principal, body)));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Map<String, Object> run(AuthPrincipal principal, String scope, String idemKey, Object request,
+                                    Supplier<Map<String, Object>> action) {
+        Class<Map<String, Object>> type = (Class) Map.class;
+        return idempotencyService.execute(principal.accountId(), scope, idemKey, request, type, action);
+    }
+
+    private String firstKey(String idemKey, String idempotencyKey) {
+        return idemKey != null && !idemKey.isBlank() ? idemKey : idempotencyKey;
+    }
+}

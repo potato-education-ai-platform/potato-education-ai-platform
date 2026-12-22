@@ -1,0 +1,138 @@
+package com.mpe.platform.bff;
+
+import com.mpe.platform.support.IntegrationTestSupport;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class StudentBffIntegrationTest extends IntegrationTestSupport {
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void studentProfileHomeCoursesClassroomNotesAndUnbindUseOwnRealData() throws Exception {
+        LoginSession student = login("STU12345", "123456", "STUDENT");
+        String bearer = student.bearer();
+
+        mockMvc.perform(get("/v1/bff/student/profile").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.basic.name").value("马小薯"))
+                .andExpect(jsonPath("$.data.basic.studentNo").value("20260702"))
+                .andExpect(jsonPath("$.data.basic.klass").value("七年级2班"))
+                .andExpect(jsonPath("$.data.basic.parent").value(org.hamcrest.Matchers.containsString("马妈妈")))
+                .andExpect(jsonPath("$.data.classes.length()").value(1))
+                .andExpect(jsonPath("$.data.goalSettings.minutes").value(30))
+                .andExpect(jsonPath("$.data.unbound").value(false));
+        mockMvc.perform(jsonPost("/v1/bff/student/profile", bearer, "student-pref-1",
+                        Map.of("eyeCare", false, "notify", false, "remindTime", "20:15",
+                                "difficulty", "较难", "goalMinutes", 45)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profile.prefs.eyeCare").value(false))
+                .andExpect(jsonPath("$.data.profile.prefs.remindTime").value("20:15"))
+                .andExpect(jsonPath("$.data.profile.goalSettings.minutes").value(45));
+        assertThat(jdbc.queryForObject("SELECT goal_minutes FROM mpe_student_pref WHERE account_id = ?",
+                Integer.class, student.accountId())).isEqualTo(45);
+        mockMvc.perform(jsonPost("/v1/bff/student/profile", bearer, "student-name-1",
+                        Map.of("name", "马小薯改")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profile.basic.name").value("马小薯改"));
+        mockMvc.perform(jsonPost("/v1/bff/student/profile", bearer, "student-class-1",
+                        Map.of("klass", "七年级1班")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(jsonPost("/v1/bff/student/profile", bearer, "student-phone-1",
+                        Map.of("phone", "13800138000")))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 初始没有已选课程：首页为空态但不是假数据。
+        mockMvc.perform(get("/v1/bff/student/home").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.todayCourse").doesNotExist())
+                .andExpect(jsonPath("$.data.metrics.length()").value(4))
+                .andExpect(jsonPath("$.data.tasks").isEmpty())
+                .andExpect(jsonPath("$.data.aiAssistant.actionRoute").value("/student/ai"));
+        mockMvc.perform(get("/v1/bff/student/courses").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list").isEmpty());
+
+        // 插入一个真实发布课程（两个课时）并给当前学生选课。
+        long teacherAccount = jdbc.queryForObject("SELECT id FROM mpe_account WHERE login_name = 'TEA12345'", Long.class);
+        jdbc.update("""
+                INSERT INTO mpe_course (school_id, title, description, subject_code, grade_code, status,
+                    created_by_account_id, published_at, version)
+                VALUES (1, '学生补测课程', '课程说明', 'MATH', 'G7', 'PUBLISHED', ?, NOW(6), 0)
+                """, teacherAccount);
+        long courseId = jdbc.queryForObject("SELECT id FROM mpe_course WHERE title = '学生补测课程'", Long.class);
+        jdbc.update("""
+                INSERT INTO mpe_lesson (course_id, lesson_no, title, content_text, duration_seconds)
+                VALUES (?, 1, '第一课时', '第一课时真实内容', 180), (?, 2, '第二课时', '第二课时内容', 240)
+                """, courseId, courseId);
+        long studentId = jdbc.queryForObject("""
+                SELECT s.id FROM mpe_student s JOIN mpe_account a ON a.id = s.account_id WHERE a.login_name = 'STU12345'
+                """, Long.class);
+        jdbc.update("INSERT INTO mpe_course_enrollment (course_id, student_id) VALUES (?, ?)", courseId, studentId);
+        mockMvc.perform(get("/v1/bff/student/courses").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].title").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.list[0].lessons").value(2))
+                .andExpect(jsonPath("$.data.list[0].enrolled").value(true))
+                .andExpect(jsonPath("$.data.list[0].action").value("继续学习"));
+        mockMvc.perform(get("/v1/bff/student/home").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.todayCourse.title").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.todayCourse.progress").value(0));
+        mockMvc.perform(get("/v1/bff/student/course-detail").param("id", String.valueOf(courseId))
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.category").value("数学"))
+                .andExpect(jsonPath("$.data.teacher.name").value("王老师"))
+                .andExpect(jsonPath("$.data.chapters[0].lessons.length()").value(2))
+                .andExpect(jsonPath("$.data.chapters[0].lessons[0].state").value("playing"))
+                .andExpect(jsonPath("$.data.chapters[0].lessons[1].state").value("locked"));
+        mockMvc.perform(get("/v1/bff/student/course-detail").param("id", "999999").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.empty").value(true))
+                .andExpect(jsonPath("$.data.reason").value("course-not-found"));
+        mockMvc.perform(get("/v1/bff/student/classroom").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.courseTitle").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.lessonNo").value(1))
+                .andExpect(jsonPath("$.data.lessonTitle").value("第一课时"))
+                .andExpect(jsonPath("$.data.summary[0].text").value("第一课时真实内容"));
+        mockMvc.perform(jsonPost("/v1/bff/student/classroom/notes", bearer, "student-note-1",
+                        Map.of("courseTitle", "学生补测课程", "lessonNo", 1, "text", "我的课堂笔记")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").isNotEmpty());
+        mockMvc.perform(get("/v1/bff/student/classroom").header("Authorization", bearer))
+                .andExpect(jsonPath("$.data.note").value("我的课堂笔记"));
+        mockMvc.perform(jsonPost("/v1/bff/student/classroom/notes", bearer, "student-note-bad",
+                        Map.of("courseTitle", "不存在课程", "lessonNo", 1, "text", "不应保存")))
+                .andExpect(status().isNotFound());
+
+        LoginSession teacher = login("TEA12345", "12345678", "TEACHER");
+        mockMvc.perform(get("/v1/bff/student/profile").header("Authorization", teacher.bearer()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(jsonPost("/v1/bff/student/unbind", bearer, "student-unbind-1", Map.of()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profile.unbound").value(true))
+                .andExpect(jsonPath("$.data.profile.basic.parent").value("未绑定家长"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_guardian_student_binding WHERE student_id = ? AND status = 'ACTIVE'",
+                Integer.class, studentId)).isZero();
+    }
+
+    private MockHttpServletRequestBuilder jsonPost(String path, String bearer, String idemKey, Object body)
+            throws Exception {
+        return post(path).header("Authorization", bearer).header("Idempotency-Key", idemKey)
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+    }
+}

@@ -11,7 +11,7 @@ import Icon from '@/components/common/Icon.vue'
 import MascotArt from '@/components/art/MascotArt.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/classroom')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/classroom')
 
 const tab = ref('ai')
 const tabs = [
@@ -125,7 +125,7 @@ async function persistNote(isAuto: boolean) {
   const text = note.value
   const key = newIdempotencyKey('student-classroom-note')
   try {
-    const res = await apiPost<any>('/v1/student/classroom/notes', {
+    const res = await apiPost<any>('/v1/bff/student/classroom/notes', {
       courseTitle: d.courseTitle,
       lessonNo: d.lessonNo,
       text: text

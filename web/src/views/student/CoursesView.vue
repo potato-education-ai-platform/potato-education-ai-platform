@@ -13,7 +13,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/courses')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/courses')
 
 const subject = ref('all')
 const sort = ref('recommend')

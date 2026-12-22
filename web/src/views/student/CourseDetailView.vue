@@ -21,7 +21,7 @@ const courseId = computed<string>(function () {
   const raw = route.query.id
   return typeof raw === 'string' ? raw.trim() : ''
 })
-const { data, loading, error, reload } = useAsync<any>('/v1/student/course-detail', function () {
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/course-detail', function () {
   return { id: courseId.value }
 })
 

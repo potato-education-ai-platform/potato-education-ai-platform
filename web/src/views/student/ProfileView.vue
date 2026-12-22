@@ -15,7 +15,7 @@ import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/profile')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/profile')
 
 const tab = ref('basic')
 const name = ref('')
@@ -80,7 +80,7 @@ async function sendProfile(payload: Record<string, unknown>, okText: string) {
   formError.value = ''
   const key = newIdempotencyKey('student-profile')
   try {
-    const res = await apiPost<any>('/v1/student/profile', payload, key)
+    const res = await apiPost<any>('/v1/bff/student/profile', payload, key)
     applyProfile(res)
     ui.toast(okText)
   } catch (e) {
@@ -113,7 +113,7 @@ async function unbind() {
   if (!ok) return
   unbinding.value = true
   try {
-    const res = await apiPost<any>('/v1/student/unbind', {}, newIdempotencyKey('student-unbind'))
+    const res = await apiPost<any>('/v1/bff/student/unbind', {}, newIdempotencyKey('student-unbind'))
     applyProfile(res)
     ui.toast('已解绑家长，家长将无法查看你的学习数据')
   } catch (e) {
@@ -157,7 +157,7 @@ async function saveGoal() {
   goalSaving.value = true
   goalError.value = ''
   try {
-    const res = await apiPost<any>('/v1/student/profile', { goalMinutes: m }, newIdempotencyKey('student-goal'))
+    const res = await apiPost<any>('/v1/bff/student/profile', { goalMinutes: m }, newIdempotencyKey('student-goal'))
     applyProfile(res)
     goalOpen.value = false
     ui.toast('学习目标已更新')
