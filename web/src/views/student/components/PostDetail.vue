@@ -78,7 +78,7 @@ async function submitReport() {
   reportError.value = ''
   const key = newIdempotencyKey('student-report')
   try {
-    const res = await apiPost<any>('/v1/student/community/reports', {
+    const res = await apiPost<any>('/v1/bff/student/community/reports', {
       postId: postId,
       reason: reason,
       detail: detailInput.value.trim()

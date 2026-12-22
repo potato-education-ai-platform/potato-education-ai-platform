@@ -165,6 +165,14 @@ public class StudentBffController {
         return communityAction(principal, "post", idemKey, idempotencyKey, body);
     }
 
+    @PostMapping("/community/reports")
+    public ApiResponse<Map<String, Object>> communityReport(@AuthenticationPrincipal AuthPrincipal principal,
+                                                             @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                             @RequestBody(required = false) Map<String, Object> body) {
+        return communityAction(principal, "report", idemKey, idempotencyKey, body);
+    }
+
     private ApiResponse<Map<String, Object>> communityAction(AuthPrincipal principal, String action, String idemKey,
                                                              String idempotencyKey, Map<String, Object> body) {
         Map<String, Object> request = body == null ? Map.of() : body;

@@ -176,6 +176,9 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(jsonPost("/v1/bff/student/community/posts", bearer, "student-community-post-1",
                         Map.of("title", "不会发布", "body", "不会保存", "cat", "note", "tags", java.util.List.of())))
                 .andExpect(status().isNotImplemented());
+        mockMvc.perform(jsonPost("/v1/bff/student/community/reports", bearer, "student-community-report-1",
+                        Map.of("postId", "p1", "reason", "不实信息", "detail", "不会举报")))
+                .andExpect(status().isNotImplemented());
         mockMvc.perform(get("/v1/bff/student/messages").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.contacts").isEmpty())
