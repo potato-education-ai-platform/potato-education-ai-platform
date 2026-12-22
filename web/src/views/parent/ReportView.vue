@@ -37,7 +37,7 @@ const rangeOptions = [
 ]
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value, range: range.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/report', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/report', params)
 
 // 切换「当前孩子」或时间范围后重新取数
 watch(function () { return currentChildId.value + ':' + range.value }, function () {
@@ -80,7 +80,7 @@ function exportReport() {
     return { name: b.label, score: b.text !== undefined && b.text !== null ? String(b.text) : String(b.value) }
   })
   const sections = [
-    { title: 'AI 家长伴学建议', lines: [adviceText.value].filter(Boolean) },
+    { title: '家长伴学建议（暂无个性化生成）', lines: [adviceText.value].filter(Boolean) },
     {
       title: '近期测评',
       lines: (Array.isArray(d.exams) ? d.exams : []).map(function (e: any) {
@@ -134,7 +134,7 @@ async function loadExams() {
     return
   }
   try {
-    const res = await apiGet<any>('/v1/parent/report', { childId: currentChildId.value, range: examsRange.value })
+    const res = await apiGet<any>('/v1/bff/parent/report', { childId: currentChildId.value, range: examsRange.value })
     if (seq !== examsSeq) return
     examsList.value = (res.data && !res.data.empty && res.data.exams) || []
   } catch (e: any) {
@@ -273,11 +273,11 @@ defineOptions({ name: 'parent-report-ReportView' })
           </div>
         </div>
 
-        <!-- AI 家长伴学建议 -->
+        <!-- 家长伴学建议（当前BFF不生成个性化建议） -->
         <div class="card card-tint">
           <div class="card-head">
             <Icon name="sparkles" :size="18" style="color: var(--color-accent)" />
-            <h3>AI 家长伴学建议</h3>
+            <h3>家长伴学建议（暂无个性化生成）</h3>
             <span v-if="aiUnavailable" class="tag tag-outline" style="margin-left: auto">模板建议</span>
           </div>
           <div class="card-body">

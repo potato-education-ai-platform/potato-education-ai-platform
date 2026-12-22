@@ -1,0 +1,285 @@
+package com.mpe.platform.bff.application;
+
+import com.mpe.platform.common.error.BusinessException;
+import com.mpe.platform.common.error.ErrorCode;
+import com.mpe.platform.compliance.application.AuditService;
+import com.mpe.platform.identity.security.AuthPrincipal;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 家长端核心只读 BFF；只允许访问自己当前有效绑定的孩子，缺失数据保持空态。 */
+@Service
+public class ParentBffService {
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    private final NamedParameterJdbcTemplate jdbc;
+    private final AuditService auditService;
+    private final Clock clock;
+
+    public ParentBffService(NamedParameterJdbcTemplate jdbc, AuditService auditService, Clock clock) {
+        this.jdbc = jdbc;
+        this.auditService = auditService;
+        this.clock = clock;
+    }
+
+    public Map<String, Object> children(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        List<Map<String, Object>> children = boundChildren(scope);
+        Map<String, Object> selected = child(scope, rawChildId);
+        if (selected == null) return Map.of("empty", true);
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("maxHours", 2.5);
+        settings.put("nightOff", true);
+        settings.put("community", true);
+        settings.put("gameLimit", true);
+        settings.put("nightWindow", "22:00 – 07:00");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(selected.get("id")));
+        result.put("childName", selected.get("name"));
+        result.put("children", children);
+        result.put("pendingChildren", List.of());
+        result.put("settings", settings);
+        result.put("slider", Map.of("min", 1, "max", 4, "step", 0.5));
+        result.put("guardians", List.of());
+        result.put("bindHint", "");
+        result.put("scopeNote", "学习时间与设备权限控制尚未接入，页面展示的是默认值，保存不会修改孩子设备或学习权限。");
+        return result;
+    }
+
+    public Map<String, Object> home(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        long studentId = idOf(child);
+        List<Map<String, Object>> leaves = leaves(scope, studentId);
+        long completed = count("""
+                SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
+                WHERE e.student_id = :studentId AND lp.status = 'COMPLETED'
+                """, params().addValue("studentId", studentId));
+        long enrolled = count("SELECT COUNT(*) FROM mpe_course_enrollment WHERE student_id = :studentId",
+                params().addValue("studentId", studentId));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(studentId));
+        result.put("childName", child.get("name"));
+        result.put("stats", List.of(
+                metric("已完成课时", String.valueOf(completed), "节", "check-circle"),
+                metric("已选课程", String.valueOf(enrolled), "门", "book-open"),
+                metric("请假申请", String.valueOf(leaves.size()), "次", "file-text")));
+        result.put("todayTimeline", List.of());
+        result.put("homeworkFeed", List.of());
+        Map<String, Object> brief = new LinkedHashMap<>();
+        brief.put("text", "暂无足够的真实学情数据生成家长摘要；可在学情报告中查看课程进度与请假记录。");
+        brief.put("fallback", "暂无足够的真实学情数据生成家长摘要。");
+        brief.put("actionLabel", "查看学情报告");
+        brief.put("route", "/parent/report");
+        result.put("aiBrief", brief);
+        result.put("todos", List.of());
+        result.put("quickEntries", List.of());
+        result.put("leaveTypes", List.of("病假", "事假", "其他"));
+        result.put("leaveRecords", leaves);
+        return result;
+    }
+
+    public Map<String, Object> report(AuthPrincipal principal, String rawChildId, String rawRange) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        String range = List.of("week", "month", "term").contains(rawRange) ? rawRange : "term";
+        long studentId = idOf(child);
+        long completed = count("""
+                SELECT COUNT(*) FROM mpe_lesson_progress lp JOIN mpe_course_enrollment e ON e.id = lp.enrollment_id
+                WHERE e.student_id = :studentId AND lp.status = 'COMPLETED'
+                """, params().addValue("studentId", studentId));
+        long enrolled = count("SELECT COUNT(*) FROM mpe_course_enrollment WHERE student_id = :studentId",
+                params().addValue("studentId", studentId));
+        String advice = "当前暂无足够的真实考试/测验数据生成个性化建议；课程进度与请假记录为真实数据。";
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(studentId));
+        result.put("childName", child.get("name"));
+        result.put("range", range);
+        result.put("ranges", List.of(option("week", "本周"), option("month", "本月"), option("term", "本学期")));
+        result.put("stats", List.of(
+                metric("已完成课时", String.valueOf(completed), "节", "check-circle"),
+                metric("已选课程", String.valueOf(enrolled), "门", "book-open"),
+                metric("考试记录", "0", "条", "file-text")));
+        result.put("fullMark", "—");
+        result.put("bars", List.of());
+        result.put("radar", List.of());
+        result.put("advice", advice);
+        result.put("adviceFallback", advice);
+        result.put("adviceGenerated", false);
+        result.put("exams", List.of());
+        return result;
+    }
+
+    public Map<String, Object> schedule(AuthPrincipal principal, String rawChildId) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, rawChildId);
+        if (child == null) return Map.of("empty", true);
+        long studentId = idOf(child);
+        List<Map<String, Object>> leaves = leaves(scope, studentId);
+        Map<String, Object> attendance = new LinkedHashMap<>();
+        attendance.put("tag", "未接入");
+        attendance.put("timeline", List.of());
+        attendance.put("summary", "考勤数据尚未接入，暂无出勤结论；请假申请与审批状态来自真实记录。");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("childId", String.valueOf(studentId));
+        result.put("childName", child.get("name"));
+        result.put("stats", List.of(
+                metric("课表", "未接入", null, "calendar"),
+                metric("考勤", "未接入", null, "check-circle"),
+                metric("请假申请", String.valueOf(leaves.size()), "次", "file-text")));
+        result.put("days", List.of("周一", "周二", "周三", "周四", "周五"));
+        result.put("timetable", List.of());
+        result.put("attendance", attendance);
+        result.put("leaveTypes", List.of("病假", "事假", "其他"));
+        result.put("leaveRecords", leaves);
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> submitLeave(AuthPrincipal principal, Map<String, Object> body) {
+        ParentScope scope = parentScope(principal);
+        Map<String, Object> child = child(scope, body.get("childId") == null ? "" : String.valueOf(body.get("childId")));
+        if (child == null) throw new BusinessException(ErrorCode.FORBIDDEN, "只能为本人当前绑定的孩子提交请假");
+        long studentId = idOf(child);
+        String type = body.get("type") == null ? "" : String.valueOf(body.get("type")).trim();
+        if (!List.of("病假", "事假", "其他").contains(type)) throw new BusinessException(ErrorCode.VALIDATION, "请假类型不正确");
+        String date = body.get("date") == null ? "" : String.valueOf(body.get("date")).trim();
+        java.time.LocalDate leaveDate;
+        try { leaveDate = java.time.LocalDate.parse(date); }
+        catch (Exception e) { throw new BusinessException(ErrorCode.VALIDATION, "请假日期格式应为 YYYY-MM-DD"); }
+        java.time.LocalDate today = java.time.LocalDate.now(clock.withZone(ZONE));
+        if (leaveDate.isBefore(today) || leaveDate.isAfter(today.plusDays(365))) {
+            throw new BusinessException(ErrorCode.VALIDATION, "请假日期需为今天起365天内");
+        }
+        String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();
+        if (reason.isEmpty() || reason.length() > 200) throw new BusinessException(ErrorCode.VALIDATION, "请假事由需为1到200字");
+        if (count("""
+                SELECT COUNT(*) FROM mpe_student_leave
+                WHERE student_id = :studentId AND leave_date = :leaveDate AND status = 'PENDING'
+                """, params().addValue("studentId", studentId)
+                .addValue("leaveDate", java.sql.Date.valueOf(leaveDate))) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该日期已有待审批的请假申请，请勿重复提交");
+        }
+        jdbc.update("""
+                INSERT INTO mpe_student_leave (student_id, school_id, leave_type, leave_date, reason, status)
+                VALUES (:studentId, :schoolId, :type, :leaveDate, :reason, 'PENDING')
+                """, params().addValue("studentId", studentId).addValue("schoolId",
+                        jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
+                                params().addValue("studentId", studentId), Long.class))
+                .addValue("type", type).addValue("leaveDate", java.sql.Date.valueOf(leaveDate)).addValue("reason", reason));
+        auditService.record(jdbc.queryForObject("SELECT school_id FROM mpe_student WHERE id = :studentId",
+                        params().addValue("studentId", studentId), Long.class), principal.accountId(), "PARENT_LEAVE_SUBMITTED", "STUDENT",
+                String.valueOf(studentId), Map.of("type", type));
+        Map<String, Object> leave = new LinkedHashMap<>();
+        leave.put("id", String.valueOf(jdbc.queryForObject("SELECT LAST_INSERT_ID()", params(), Long.class)));
+        leave.put("type", type); leave.put("date", date); leave.put("reason", reason); leave.put("status", "待审批");
+        return Map.of("ok", true, "leave", leave);
+    }
+
+    private List<Map<String, Object>> leaves(ParentScope scope, long studentId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id, leave_type, DATE_FORMAT(leave_date, '%Y-%m-%d') AS leave_date, reason, status
+                FROM mpe_student_leave WHERE student_id = :studentId ORDER BY id DESC LIMIT 100
+                """, params().addValue("studentId", studentId));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", String.valueOf(row.get("id")));
+            item.put("type", String.valueOf(row.get("leave_type")));
+            item.put("date", String.valueOf(row.get("leave_date")));
+            item.put("reason", String.valueOf(row.get("reason")));
+            item.put("status", switch (String.valueOf(row.get("status"))) {
+                case "APPROVED" -> "已批准"; case "REJECTED" -> "已驳回"; default -> "待审批";
+            });
+            out.add(item);
+        }
+        return out;
+    }
+
+    private Map<String, Object> child(ParentScope scope, String rawChildId) {
+        long id;
+        try { id = Long.parseLong(rawChildId == null ? "" : rawChildId); }
+        catch (Exception e) { return null; }
+        for (Map<String, Object> child : boundChildren(scope)) if (idOf(child) == id) return child;
+        return null;
+    }
+
+    private List<Map<String, Object>> boundChildren(ParentScope scope) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT s.id, a.display_name, s.student_no, sch.school_name AS school_name, c.class_name
+                FROM mpe_guardian g
+                JOIN mpe_guardian_student_binding b ON b.guardian_id = g.id AND b.status = 'ACTIVE'
+                    AND (b.revoked_at IS NULL OR b.revoked_at > :now)
+                JOIN mpe_student s ON s.id = b.student_id
+                JOIN mpe_account a ON a.id = s.account_id
+                JOIN mpe_school sch ON sch.id = s.school_id
+                LEFT JOIN mpe_class_student cs ON cs.student_id = s.id AND cs.left_at IS NULL
+                LEFT JOIN mpe_class c ON c.id = cs.class_id
+                WHERE g.account_id = :accountId
+                ORDER BY s.id, c.id
+                """, params().addValue("accountId", scope.accountId()).addValue("now", Timestamp.from(scope.now())));
+        Map<Long, Map<String, Object>> unique = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            long id = num(row.get("id"));
+            if (unique.containsKey(id)) continue;
+            String name = String.valueOf(row.getOrDefault("display_name", ""));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", String.valueOf(id));
+            item.put("name", name);
+            item.put("klass", row.get("class_name") == null ? "未分班" : String.valueOf(row.get("class_name")));
+            item.put("studentNo", String.valueOf(row.getOrDefault("student_no", "")));
+            item.put("school", row.get("school_name") == null ? "" : String.valueOf(row.get("school_name")));
+            item.put("avatar", name.isEmpty() ? "学" : name.substring(0, 1));
+            unique.put(id, item);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private ParentScope parentScope(AuthPrincipal principal) {
+        if (principal == null || !"PARENT".equalsIgnoreCase(principal.activeRole())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅家长可以使用家长端接口");
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT g.id FROM mpe_guardian g WHERE g.account_id = :accountId
+                """, params().addValue("accountId", principal.accountId()));
+        if (rows.isEmpty()) throw new BusinessException(ErrorCode.FORBIDDEN, "当前账号没有家长档案");
+        return new ParentScope(principal.accountId(), num(rows.get(0).get("id")), Instant.now(clock));
+    }
+
+    private MapSqlParameterSource params() { return new MapSqlParameterSource(); }
+
+    private Map<String, Object> metric(String label, String value, String unit, String icon) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", label); m.put("value", value); if (unit != null) m.put("unit", unit); m.put("icon", icon);
+        return m;
+    }
+
+    private Map<String, Object> option(String key, String label) { return Map.of("key", key, "label", label); }
+
+    private long count(String sql, MapSqlParameterSource params) {
+        Long value = jdbc.queryForObject(sql, params, Long.class);
+        return value == null ? 0 : value;
+    }
+
+    private static long num(Object value) { return value instanceof Number n ? n.longValue() : 0L; }
+
+    private static long idOf(Map<String, Object> map) {
+        try { return Long.parseLong(String.valueOf(map.get("id"))); }
+        catch (Exception e) { return 0L; }
+    }
+
+    private record ParentScope(long accountId, long guardianId, Instant now) {
+    }
+}

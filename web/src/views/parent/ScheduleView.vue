@@ -23,7 +23,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 const childName = computed(function () { return session.child ? session.child.name : '' })
 
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/schedule', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/schedule', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -107,7 +107,7 @@ async function submitLeave() {
   if (!validateLeave()) return
   submitting.value = true
   try {
-    await apiPost('/v1/parent/leave', {
+    await apiPost('/v1/bff/parent/leave', {
       childId: leaveForm.childId,
       type: leaveForm.type,
       date: leaveForm.date,

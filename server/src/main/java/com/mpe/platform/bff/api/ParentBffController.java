@@ -1,0 +1,74 @@
+package com.mpe.platform.bff.api;
+
+import com.mpe.platform.bff.application.ParentBffService;
+import com.mpe.platform.common.api.ApiResponse;
+import com.mpe.platform.common.idempotency.IdempotencyService;
+import com.mpe.platform.identity.security.AuthPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+import java.util.function.Supplier;
+
+@RestController
+@RequestMapping("/v1/bff/parent")
+@PreAuthorize("hasRole('PARENT')")
+public class ParentBffController {
+    private final ParentBffService service;
+    private final IdempotencyService idempotencyService;
+
+    public ParentBffController(ParentBffService service, IdempotencyService idempotencyService) {
+        this.service = service;
+        this.idempotencyService = idempotencyService;
+    }
+
+    @GetMapping("/children")
+    public ApiResponse<Map<String, Object>> children(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.children(principal, childId));
+    }
+
+    @GetMapping("/home")
+    public ApiResponse<Map<String, Object>> home(@AuthenticationPrincipal AuthPrincipal principal,
+                                                 @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.home(principal, childId));
+    }
+
+    @GetMapping("/report")
+    public ApiResponse<Map<String, Object>> report(@AuthenticationPrincipal AuthPrincipal principal,
+                                                   @RequestParam(required = false) String childId,
+                                                   @RequestParam(required = false) String range) {
+        return ApiResponse.ok(service.report(principal, childId, range));
+    }
+
+    @GetMapping("/schedule")
+    public ApiResponse<Map<String, Object>> schedule(@AuthenticationPrincipal AuthPrincipal principal,
+                                                     @RequestParam(required = false) String childId) {
+        return ApiResponse.ok(service.schedule(principal, childId));
+    }
+
+    @PostMapping("/leave")
+    public ApiResponse<Map<String, Object>> leave(@AuthenticationPrincipal AuthPrincipal principal,
+                                                 @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+                                                 @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                                                 @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(run(principal, "bff:parent:leave", firstKey(idemKey, idempotencyKey), body,
+                () -> service.submitLeave(principal, body)));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Map<String, Object> run(AuthPrincipal principal, String scope, String key, Object request,
+                                    Supplier<Map<String, Object>> action) {
+        Class<Map<String, Object>> type = (Class) Map.class;
+        return idempotencyService.execute(principal.accountId(), scope, key, request, type, action);
+    }
+
+    private String firstKey(String a, String b) { return a != null && !a.isBlank() ? a : b; }
+}
