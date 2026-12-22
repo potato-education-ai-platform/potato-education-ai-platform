@@ -462,3 +462,8 @@
 - `POST /children/code`、`/children/bind` 明确 501，不生成码、不建待确认/绑定记录；ChildView 的孩子姓名、共同监护人、邀请家人编辑仍是原有本机localStorage功能，未冒充服务端持久化。
 - 测试 ParentBffIntegrationTest：settings 保存/回读、maxHours5→400、nightOff字符串→400、别人孩子→403、code/bind→501；targeted通过，typecheck通过。
 - 独立审查 `bff-parent-child-review`（b577ffa）：**P0=0、P1=0**，P2=2（ChildView 本机共同监护人/邀请仍有“等待对方接受”等误导成功文案；nightWindow 只读/未知字段静默忽略、解绑后偏好保留）。`e0b4909` 修复 P2-1：卡片常驻 AlertBar 与 EmptyState、资料/主要监护人/移除/toast 全部明确“仅本机记录、不改变真实授权、不通知其他家长”。P2-2 保留：nightWindow 当前只读默认，解绑不清理偏好（已记录语义）。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 21. 2026-12-22 晚：家长消息空态
+
+- `492dbd4`：ParentBffService/Controller 新增 `GET /v1/bff/parent/messages?childId=`（只本人绑定 ACTIVE 孩子，否则empty；notice明确“消息服务尚未接入/无真实亲子会话/不会伪造老师回复”，conversations/dayLabel/reply/meetingStatus为空）、`POST /messages/send` `/messages/meeting` 先parentScope后501不写任何状态。Parent MessageView 三处路径切 BFF。
+- 测试 ParentBffIntegrationTest：messages自己孩子notice+空字段、他人孩子empty、send/meeting 501；targeted通过，typecheck通过。独立审查 `bff-parent-messages-review`（492dbd4）：**P0=0、P1=0、P2=0**；核验绑定孩子限制、空态文案、501不落状态、MessageView无会话时安全且不会本地伪发送。最终全量 `mvn test` **34/34通过**，前端 typecheck 通过。

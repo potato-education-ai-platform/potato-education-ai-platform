@@ -187,6 +187,15 @@ V19 `mpe_parent_pref(account_id PK, notify_notice/notify_report/notify_fee tinyi
 
 V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night_off,community,game_limit,night_window,updated_at, PK(account_id,student_id))`。新切 BFF：Parent ChildView。
 
+### 3D.3 家长消息（诚实边界）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/parent/messages?childId=` | parentScope+本人绑定 ACTIVE 孩子校验，否则 `{empty:true}`；返回 `notice:{title:'消息服务尚未接入',text:...}`、`conversations:[]`、`dayLabel:''`、`reply:''`、`meetingStatus:{}`；不复制演示聊天、不伪造老师消息或家长会安排 |
+| POST | `/v1/bff/parent/messages/send`、`/messages/meeting` | 明确 501“家校消息发送与家长会回复尚未接入，未发送或保存任何内容”，不写会话/回复/本地假成功。Parent MessageView 三处路径已切 BFF |
+
+当前仍未接：家长 Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education、学生作业/社区/消息等。外部能力保持明确未接入，不伪造。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
