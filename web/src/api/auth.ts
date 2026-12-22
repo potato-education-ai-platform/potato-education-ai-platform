@@ -106,6 +106,7 @@ async function realLogin(role: AuthRole, account: string, password: string): Pro
       { idempotencyKey: newIdempotencyKey('login'), suppressUnauthorized: true }
     )
     const data = res && res.data ? res.data : {}
+    await loadSessionContext(role)
     if (data.mustChangePassword) return { status: 'first-login', name: typeof data.name === 'string' ? data.name : undefined }
     return { status: 'ok', name: typeof data.name === 'string' ? data.name : undefined }
   } catch (e) {
@@ -117,6 +118,15 @@ async function realLogin(role: AuthRole, account: string, password: string): Pro
     }
     return { status: 'bad', message: '登录校验没有完成，请稍后重试。' }
   }
+}
+
+/** 正式模式登录/刷新后把教师班级、家长孩子写入会话；失败不阻断登录，业务页仍可显示空态。 */
+export async function loadSessionContext(role: AuthRole): Promise<void> {
+  if (__USE_MOCK__ || __DEMO_MODE__) return
+  try {
+    const res = await httpGet<any>('/v1/bff/me/context', {}, { suppressUnauthorized: true })
+    if (res && res.data) useSession().hydrateContext(role, res.data)
+  } catch (e) { /* 不阻断登录；由业务页错误/空态处理 */ }
 }
 
 export const authProvider: AuthProvider = {
@@ -242,7 +252,10 @@ export async function bootstrapAuth(): Promise<void> {
     const data = res && res.data ? res.data : null
     if (data && isAuthRole(data.role)) {
       if (data.mustChangePassword) session.beginFirstPasswordSetup(data.role)
-      else session.hydrateAuth(data.role, typeof data.name === 'string' ? data.name : undefined)
+      else {
+        session.hydrateAuth(data.role, typeof data.name === 'string' ? data.name : undefined)
+        await loadSessionContext(data.role)
+      }
     } else {
       session.logout()
     }

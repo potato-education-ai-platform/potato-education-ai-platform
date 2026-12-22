@@ -19,7 +19,7 @@ import AiAvatar from '@/components/art/AiAvatar.vue'
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/home')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/home')
 
 // 页头日期与 AI 服务状态（未配置 / 停用时在 AI 卡片内给出页内提示，不报错）
 const todayLabel = cnDate() + ' ' + cnWeekday()
@@ -55,7 +55,7 @@ async function toggleTask(t: any) {
   const next = !t.done
   taskBusy.value = t.id
   try {
-    await apiPost('/v1/teacher/home/tasks', { id: t.id, done: next }, newIdempotencyKey('task'))
+    await apiPost('/v1/bff/teacher/home/tasks', { id: t.id, done: next }, newIdempotencyKey('task'))
     t.done = next
     t.tag = next ? { text: '已完成', tone: 'ok' } : t.origTag
   } catch (e: any) {

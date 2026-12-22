@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
-import { authProvider, type AuthField, type AuthOpResult } from '@/api/auth'
+import { authProvider, loadSessionContext, type AuthField, type AuthOpResult } from '@/api/auth'
 import { safeRedirectForRole } from '@/utils/authRedirect'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
@@ -174,6 +174,7 @@ async function submit() {
     }
     session.setDisplayName(nextRole, display)
     if (isFirst.value) {
+      await loadSessionContext(nextRole)
       session.signIn(nextRole)
       ui.toast('新密码已保存，正在进入' + option.label + '工作台')
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))

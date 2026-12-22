@@ -25,7 +25,7 @@ import java.util.Set;
 public class TokenAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> PASSWORD_CHANGE_ALLOWED_PATHS = Set.of(
             "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/me",
-            "/v1/auth/account", "/v1/auth/first-password");
+            "/v1/auth/account", "/v1/auth/first-password", "/v1/bff/me/context");
     private final AuthService authService;
     private final ObjectMapper objectMapper;
 

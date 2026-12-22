@@ -218,8 +218,9 @@ export const useSession = defineStore('session', function () {
   })
   const pendingChildren = ref<PendingChild[]>(readPendingChildren(children.value))
 
-  const classes = defaultClasses()
-  const klass = ref<string>(safeLocalGet('mpe-class') || classes[0] || '')
+  const classes = ref<string[]>(defaultClasses())
+  const klass = ref<string>(safeLocalGet('mpe-class') || classes.value[0] || '')
+  const classIds = ref<Record<string, string>>({})
 
   // 登录/账号设置成功后同步显示名称，持久化到本机并按角色隔离。
   function setDisplayName(forRole: Role, name: string) {
@@ -362,6 +363,45 @@ export const useSession = defineStore('session', function () {
     klass.value = k
     safeLocalSet('mpe-class', k)
   }
+
+  /**
+   * 正式模式登录/刷新后，从 /v1/bff/me/context 下发当前用户自己的班级或孩子，
+   * 修复生产构建里 session.classes/children 一直为空的问题。
+   */
+  function hydrateContext(forRole: AuthRole, context: any): void {
+    if (!context || typeof context !== 'object') return
+    if (forRole === 'parent' && context.parent && Array.isArray(context.parent.children)) {
+      const valid = context.parent.children.filter(function (c: any) {
+        return c && ['id', 'name', 'klass', 'studentNo', 'school', 'avatar'].every(function (k) {
+          return typeof c[k] === 'string'
+        })
+      }).map(function (c: any) {
+        return { id: c.id, name: c.name, klass: c.klass, studentNo: c.studentNo, school: c.school, avatar: c.avatar }
+      })
+      children.value = valid
+      childId.value = initChildSelection(valid)
+    }
+    if (forRole === 'teacher' && context.teacher && Array.isArray(context.teacher.classes)) {
+      const valid = context.teacher.classes.filter(function (c: any) {
+        return c && typeof c.id === 'string' && typeof c.label === 'string' && c.label
+      })
+      classes.value = valid.map(function (c: any) { return c.label })
+      classIds.value = {}
+      valid.forEach(function (c: any) { classIds.value[c.label] = c.id })
+      const stored = safeLocalGet('mpe-class')
+      const keep = stored && classIds.value[stored] ? stored : (valid[0] ? valid[0].label : '')
+      klass.value = keep
+      if (keep) safeLocalSet('mpe-class', keep)
+    }
+    if (forRole === 'student' && context.student && context.student.className) {
+      setDisplayName('student', users.value.student?.name || '同学')
+    }
+  }
+
+  function getClassId(label?: string): string {
+    const key = label || klass.value
+    return classIds.value[key] || ''
+  }
   function applyFont() {
     if (typeof document === 'undefined') return
     const el = document.documentElement
@@ -379,9 +419,9 @@ export const useSession = defineStore('session', function () {
 
   return {
     role, user, users, collapsed, font, motionOff, authedRole, pendingSetupRole, isAuthed, home,
-    children, childId, child, pendingChildren, classes, klass,
+    children, childId, child, pendingChildren, classes, klass, classIds,
     setRole, signIn, hydrateAuth, beginFirstPasswordSetup, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff,
-    setChild, addPendingChild, removePendingChild, addChild, setKlass,
+    setChild, addPendingChild, removePendingChild, addChild, setKlass, hydrateContext, getClassId,
     applyFont, applyMotion, applyPreferences
   }
 })

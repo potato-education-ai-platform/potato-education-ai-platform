@@ -17,7 +17,7 @@ import AvatarEditor from '@/components/common/AvatarEditor.vue'
 defineOptions({ name: 'teacher-profile-ProfileView' })
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/profile')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/profile')
 const { statusTitle, statusUnavailable } = useTeacherAi()
 
 // teacher.ts 的 Profile 未提供这两项：页签与降级模板文案（示例数据）
@@ -179,7 +179,7 @@ async function save() {
   try {
     const name = form.value.name.trim()
     const subject = form.value.subject.trim()
-    await apiPost('/v1/teacher/profile/save', {
+      await apiPost('/v1/bff/teacher/profile/save', {
       name: name,
       subject: subject,
       liveRemind: liveRemind.value,
