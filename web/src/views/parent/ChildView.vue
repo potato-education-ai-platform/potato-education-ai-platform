@@ -282,7 +282,7 @@ function saveGuardian() {
   persistGuardians()
   guardianNotice.value = ''
   guardianEditOpen.value = false
-  ui.toast('监护人信息已保存到本机')
+  ui.toast('监护人信息仅保存到本机，不改变真实授权')
 }
 function setPrimaryGuardian(g: GuardianItem) {
   if (g.primary) return
@@ -295,7 +295,7 @@ function setPrimaryGuardian(g: GuardianItem) {
   })
   persistGuardians()
   guardianNotice.value = ''
-  ui.toast('已将「' + g.name + '」设为主要监护人，并保存到本机')
+  ui.toast('已将「' + g.name + '」设为本机主要监护人（不改变真实授权）')
 }
 async function removeGuardian(g: GuardianItem) {
   guardianNotice.value = ''
@@ -322,7 +322,7 @@ async function removeGuardian(g: GuardianItem) {
   }
   guardians.value = remaining
   persistGuardians()
-  ui.toast('已移除监护人「' + g.name + '」')
+  ui.toast('已从本机列表移除「' + g.name + '」（不改变真实授权）')
 }
 
 // ---- 邀请新成员：生成待接受邀请记录并本地持久化，支持撤销 ----
@@ -370,7 +370,7 @@ function submitInvite() {
   invites.value = [record].concat(invites.value)
   persistInvites()
   inviteOpen.value = false
-  ui.toast('邀请已生成并记录，等待对方接受')
+  ui.toast('邀请仅生成本机记录；家庭协作服务未接入，对方不会收到')
 }
 async function revokeInvite(inv: GuardianInvite) {
   const ok = await ui.confirm('确认撤销对 ' + inv.phoneMasked + ' 的' + inv.relation + '邀请？撤销后该邀请不再显示在待接受列表。', '撤销邀请')
@@ -718,12 +718,13 @@ defineOptions({ name: 'parent-child-ChildView' })
               <h3>家庭共同监护人</h3>
               <span class="tag tag-outline num" style="margin-left: auto">{{ guardians.length }} 位成员</span>
             </div>
+            <AlertBar tone="warn" style="margin: 0 16px 12px">本机演示：共同监护人编辑、主要监护人设置与邀请仅保存在此浏览器，不会改变真实授权，也不会通知其他家长。</AlertBar>
             <AlertBar v-if="guardianNotice" tone="warn" title="需要保留主要监护人" style="margin: 0 16px 12px">
               {{ guardianNotice }}
             </AlertBar>
             <div class="card-body card-body-flush">
               <div v-if="guardians.length === 0">
-                <EmptyState title="还没有共同监护人" desc="邀请家庭成员后，可以一起查看孩子的学习情况。">
+                <EmptyState title="还没有共同监护人" desc="家庭协作服务尚未接入；以下邀请仅为本机记录，不会通知对方。">
                   <template #action>
                     <button class="btn btn-sm" type="button" @click="openInvite">邀请新成员</button>
                   </template>

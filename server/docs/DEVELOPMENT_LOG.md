@@ -453,3 +453,11 @@
 - portfolio：仅绑定 ACTIVE 孩子，其他/缺失 empty；chips 5 静态分类；overall 0 星标签“整合评价（暂无成长档案数据）”、evaluation/records 空，不复制演示星级/奖项。
 - 测试 ParentBffIntegrationTest 扩展 profile 账户/孩子数/设置、notify 两项写入回读/非法 key/非布尔、portfolio 空内容；targeted通过，typecheck通过。
 - 独立审查 `bff-parent-profile-review`（984036c）：**P0=0、P1=0**，P2=3（本机编辑披露/文档、账户级审计 school=NULL 的可见范围、joined 用 DB UTC DATE_FORMAT）。`409ee42` 已加弹窗本机仅浏览器保存提示并更新 README/API 切换清单，joined 改为 Java 按 Asia/Shanghai 从 created_at 计算；审计 school=null 保留为账户级（家长可跨校绑定，不复制到多校，学校审计查询看不到属已记录限制）。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 20. 2026-12-22 晚：家长孩子设置与绑定边界
+
+- `b577ffa`，V20 `mpe_parent_child_setting`（家长+孩子维度：max_hours DECIMAL(4,1) 默认2.5、night_off/community/game_limit 默认1、night_window 22:00–07:00）。ChildView 四处路径切 BFF，保存成功提示改为“学习权限偏好已保存；设备管控尚未接入，不会实际限制孩子设备”。
+- `GET /children` settings 改从表读取当前家长+所选孩子，无记录才默认；scopeNote 明确偏好记录、设备/应用实际管控未接入。
+- `POST /settings/save`：parentScope+child 绑定校验（他人孩子403）、maxHours 必须 Number 且1–4且0.5步长（NaN/越界400）、nightOff/community/gameLimit 必须 Boolean，按(account,student) upsert 并审计（孩子学校/家长 actor/STUDENT/detail）；返回 settings。仅保存偏好，不控制设备。
+- `POST /children/code`、`/children/bind` 明确 501，不生成码、不建待确认/绑定记录；ChildView 的孩子姓名、共同监护人、邀请家人编辑仍是原有本机localStorage功能，未冒充服务端持久化。
+- 测试 ParentBffIntegrationTest：settings 保存/回读、maxHours5→400、nightOff字符串→400、别人孩子→403、code/bind→501；targeted通过，typecheck通过。独立审查（bff-parent-child-review）和全量测试待收尾。

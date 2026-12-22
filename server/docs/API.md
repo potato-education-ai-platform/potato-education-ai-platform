@@ -179,6 +179,14 @@ V17 `mpe_student_leave(id, student_id, school_id, leave_type, leave_date, reason
 
 V19 `mpe_parent_pref(account_id PK, notify_notice/notify_report/notify_fee tinyint default 1, notify_marketing tinyint default 0, updated_at)`。新切 BFF：Parent ProfileView、PortfolioView。其余家长页面仍未切。
 
+### 3D.2 家长孩子中心（V20）
+
+- `GET /v1/bff/parent/children?childId=` 沿用绑定孩子/childId 校验；`settings` 从 `mpe_parent_child_setting` 读取当前家长+所选孩子的记录，无记录返回默认 `maxHours:2.5,nightOff:true,community:true,gameLimit:true,nightWindow:'22:00 – 07:00'`；`scopeNote` 明确只保存权限偏好，设备/应用实际管控尚未接入，保存不会限制孩子设备。
+- `POST /v1/bff/parent/settings/save`：`{childId,maxHours,nightOff,community,gameLimit}`；仅当前家长有效绑定孩子（否则403）；maxHours 必须数字且 1–4、0.5 步长（非法400）；三项布尔严格 boolean；按(account_id,student_id) upsert 并审计 `PARENT_CHILD_SETTING_SAVED`（schoolId=孩子学校），返回 `{ok,settings}`。只保存偏好，无实际设备管控。
+- `POST /v1/bff/parent/children/code`、`POST /children/bind`：**明确 501**“孩子绑定码、学校确认与关系管理流程尚未接入”，不生成验证码、不创建待确认关系。ChildView 仍保留本机孩子资料/共同监护人/邀请家人编辑（localStorage），本批未接服务端，文档已披露。
+
+V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night_off,community,game_limit,night_window,updated_at, PK(account_id,student_id))`。新切 BFF：Parent ChildView。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
