@@ -42,16 +42,21 @@ jobs:
       - name: Download MySQL Community Server 9.7.0 runtime
         shell: pwsh
         run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'mysql-9.7.0-winx64.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'mysql-runtime-9.7.0-win64.zip'
           $extract = Join-Path $env:RUNNER_TEMP 'mysql-runtime'
-          Invoke-WebRequest -Uri 'https://dev.mysql.com/get/Downloads/MySQL-9.7/mysql-9.7.0-winx64.zip' -OutFile $zip -UseBasicParsing
+          # Oracle's download endpoint can reject GitHub-hosted runner IPs. Use the pinned trimmed runtime
+          # published by this repository, with a hard SHA256 check (MySQL Community Edition license included).
+          $url = 'https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/runtime-mysql-9.7.0/mysql-runtime-9.7.0-win64.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = '4b7e504a069b1760a96b332e84afab386f1c90c7e56840aef74d8cf82295a080'
+          if ($actual -ne $expected) { throw "MySQL runtime SHA256 mismatch: $actual" }
           Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
-          $root = Get-ChildItem -LiteralPath $extract -Directory |
-            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\mysqld.exe') } |
-            Select-Object -First 1
-          if (-not $root) { throw 'MySQL runtime bin\mysqld.exe was not found after extraction.' }
-          "MYSQL_BASE=$($root.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "MySQL runtime: $($root.FullName)"
+          if (-not (Test-Path -LiteralPath (Join-Path $extract 'bin\mysqld.exe'))) {
+            throw 'MySQL runtime bin\mysqld.exe was not found after extraction.'
+          }
+          "MYSQL_BASE=$extract" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MySQL runtime: $extract"
 
       - name: Start local MySQL test database
         shell: pwsh
