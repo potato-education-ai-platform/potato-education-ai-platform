@@ -152,24 +152,18 @@ class TeacherBffIntegrationTest extends IntegrationTestSupport {
                 WHERE c.title = '教师补测课程' AND l.title = '函数入门教案' AND l.chapter_name = '第一单元'
                 """, Integer.class)).isEqualTo(1);
         String dueDay = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(3).toString();
-        MvcResult hwCreated = mockMvc.perform(jsonPost("/v1/bff/teacher/homework/create", bearer, "teacher-hw-1",
+        int homeworkBefore = jdbc.queryForObject("SELECT COUNT(*) FROM mpe_homework", Integer.class);
+        // 当前前端新建表单不含题目：必须明确拒绝，不能发布学生永远无法提交/教师无法批改的无题 PUBLISHED 作业。
+        mockMvc.perform(jsonPost("/v1/bff/teacher/homework/create", bearer, "teacher-hw-1",
                         Map.of("title", "补测任务型作业", "klass", "七年级2班", "type", "预习任务",
                                 "deadline", dueDay, "note", "任务说明", "editingId", "")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("补测任务型作业"))
-                .andExpect(jsonPath("$.data.typeTag.text").value("预习任务"))
-                .andReturn();
-        String homeworkId = objectMapper.readTree(hwCreated.getResponse().getContentAsString())
-                .path("data").path("id").asText();
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("未包含题目")));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_homework", Integer.class)).isEqualTo(homeworkBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_homework_question hq JOIN mpe_homework h ON h.id = hq.homework_id WHERE h.title = '补测任务型作业'", Integer.class)).isZero();
         mockMvc.perform(get("/v1/bff/teacher/homework").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[?(@.id == '" + homeworkId + "')].title").value("补测任务型作业"));
-        mockMvc.perform(jsonPost("/v1/bff/teacher/homework/create", bearer, "teacher-hw-update-1",
-                        Map.of("title", "补测任务型作业（修订）", "klass", "七年级2班", "type", "课后作业",
-                                "deadline", dueDay, "note", "", "editingId", homeworkId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(homeworkId))
-                .andExpect(jsonPath("$.data.title").value("补测任务型作业（修订）"));
+                .andExpect(jsonPath("$.data.items[?(@.title == '本教师补测作业')].title").value("本教师补测作业"));
         mockMvc.perform(get("/v1/bff/teacher/question-bank").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.questions.length()").value(2))

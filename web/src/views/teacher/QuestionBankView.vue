@@ -210,7 +210,7 @@ async function generatePaper() {
       ids: basket.value.map(function (b: any) { return b.id }),
       difficulty: avgText.value
     }, newIdempotencyKey('paper'))
-    ui.toast('试卷已生成，可在上方「预览」查看试题篮结构')
+    ui.toast('题目校验通过并已记录组卷意向；当前尚未接入可下载试卷文件，可在上方「预览」查看试题篮结构')
   } catch (e: any) {
     ui.toast(e.userMessage || '这次操作没能完成，请稍后再试一次。', 'bad')
   } finally {

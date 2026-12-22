@@ -438,9 +438,6 @@ public class TeacherBffService {
                 """, params().addValue("accountId", principal.accountId()).addValue("schoolId", scope.schoolId()),
                 String.class);
         chapterOptions.addAll(chapters);
-        if (chapterOptions.isEmpty() && !courseOptions.isEmpty()) {
-            chapterOptions.addAll(List.of("第一单元", "第二单元", "第三单元"));
-        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("tabs", List.of(
                 tabOption("all", "全部教案", lessons.size()), tabOption("mine", "我创建的", mine.size()),
@@ -465,7 +462,7 @@ public class TeacherBffService {
         if (chapter.length() > 120 || name.length() > 160) throw new BusinessException(ErrorCode.VALIDATION, "教案信息过长");
         List<Long> courseIds = jdbc.queryForList("""
                 SELECT id FROM mpe_course WHERE school_id = :schoolId AND created_by_account_id = :accountId
-                  AND title = :title ORDER BY id LIMIT 1
+                  AND title = :title ORDER BY id LIMIT 1 FOR UPDATE
                 """, params().addValue("schoolId", scope.schoolId()).addValue("accountId", principal.accountId())
                 .addValue("title", courseTitle), Long.class);
         if (courseIds.isEmpty()) throw new BusinessException(ErrorCode.VALIDATION, "只能在自己创建的课程中新建教案");
@@ -477,20 +474,25 @@ public class TeacherBffService {
                 new CreateLessonRequest(nextNo, name, null, null, 0));
         jdbc.update("UPDATE mpe_lesson SET chapter_name = :chapter WHERE id = :id",
                 params().addValue("chapter", chapter).addValue("id", created.id()));
+        Map<String, Object> courseMeta = jdbc.queryForList("""
+                SELECT grade_code, status FROM mpe_course WHERE id = :id
+                """, params().addValue("id", courseId)).stream().findFirst().orElse(Map.of());
+        String createdGrade = stageLabel(String.valueOf(courseMeta.getOrDefault("grade_code", "")));
+        Map<String, Object> createdStatus = courseStatusBadge(String.valueOf(courseMeta.getOrDefault("status", "DRAFT")));
         Map<String, Object> lesson = new LinkedHashMap<>();
         lesson.put("id", String.valueOf(created.id()));
         lesson.put("title", name);
         lesson.put("subject", profileSubject(principal));
         lesson.put("coverLabel", profileSubject(principal));
         lesson.put("kind", "教案");
-        lesson.put("status", Map.of("text", "草稿", "tone", "outline"));
+        lesson.put("status", createdStatus);
         lesson.put("collab", false);
         lesson.put("shared", 0);
         lesson.put("chapters", chapter);
         lesson.put("duration", "0 分钟");
         lesson.put("updated", formatTime(now()));
         lesson.put("created", formatTime(now()));
-        lesson.put("grade", "全部年级科目");
+        lesson.put("grade", createdGrade);
         lesson.put("subjectName", profileSubject(principal));
         lesson.put("previewLabel", "查看教案");
         Map<String, Object> result = new LinkedHashMap<>();
@@ -550,81 +552,12 @@ public class TeacherBffService {
 
     @Transactional
     public Map<String, Object> saveHomework(AuthPrincipal principal, Map<String, Object> body) {
-        TeacherScope scope = teacherScope(principal);
-        String title = required(body, "title", "请输入作业名称").trim();
-        String type = textOr(body.get("type"), "课后作业").trim();
-        String klassName = textOr(body.get("klass"), "").trim();
-        String note = textOr(body.get("note"), "").trim();
-        if (title.length() > 160) throw new BusinessException(ErrorCode.VALIDATION, "作业名称过长");
-        if (type.length() > 32) throw new BusinessException(ErrorCode.VALIDATION, "作业类型过长");
-        if (note.length() > 1000) throw new BusinessException(ErrorCode.VALIDATION, "作业说明过长");
-        Map<String, Object> klass = scope.classes().stream()
-                .filter(c -> klassName.isEmpty() || klassName.equals(c.get("name"))).findFirst().orElse(null);
-        if (klass == null) throw new BusinessException(ErrorCode.VALIDATION, "请选择当前任教的班级");
-        long classId = Long.parseLong(String.valueOf(klass.get("id")));
-        LocalDate day;
-        try {
-            day = LocalDate.parse(required(body, "deadline", "请选择截止日期").substring(0, 10));
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.VALIDATION, "截止日期格式应为 YYYY-MM-DD");
-        }
-        Instant dueAt = day.atTime(23, 59, 59).atZone(ZONE).toInstant();
-        if (!dueAt.isAfter(now())) throw new BusinessException(ErrorCode.VALIDATION, "截止时间必须晚于当前时间");
-        String subjectCode = jdbc.queryForList("""
-                SELECT subject_code FROM mpe_teacher WHERE id = :teacherId
-                """, params().addValue("teacherId", scope.teacherId()), String.class)
-                .stream().findFirst().orElse("GENERAL");
-        if (subjectCode == null || subjectCode.isBlank()) subjectCode = "GENERAL";
-        String editing = textOr(body.get("editingId"), "");
-        long homeworkId;
-        if (!editing.isBlank()) {
-            long id;
-            try { id = Long.parseLong(editing); }
-            catch (NumberFormatException e) { throw new BusinessException(ErrorCode.VALIDATION, "作业编号不正确"); }
-            Long own = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM mpe_homework
-                    WHERE id = :id AND created_by_teacher_id = :teacherId AND school_id = :schoolId
-                    """, params().addValue("id", id).addValue("teacherId", scope.teacherId())
-                    .addValue("schoolId", scope.schoolId()), Long.class);
-            if (own == null || own == 0) throw new BusinessException(ErrorCode.NOT_FOUND, "作业不存在或不属于当前教师");
-            if (count("SELECT COUNT(*) FROM mpe_submission WHERE homework_id = :id",
-                    params().addValue("id", id)) > 0) {
-                throw new BusinessException(ErrorCode.CONFLICT, "已有学生提交，不能再修改作业");
-            }
-            jdbc.update("""
-                    UPDATE mpe_homework SET class_id = :classId, subject_code = :subjectCode, title = :title,
-                        homework_type = :type, description = :description, due_at = :dueAt,
-                        updated_at = :now, version = version + 1 WHERE id = :id
-                    """, params().addValue("classId", classId).addValue("subjectCode", subjectCode)
-                    .addValue("title", title).addValue("type", type).addValue("description", note.isEmpty() ? null : note)
-                    .addValue("dueAt", Timestamp.from(dueAt)).addValue("now", Timestamp.from(now())).addValue("id", id));
-            homeworkId = id;
-            auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_HOMEWORK_UPDATED", "HOMEWORK",
-                    String.valueOf(id), Map.of("type", type));
-        } else {
-            homeworkId = insertReturning("""
-                    INSERT INTO mpe_homework (school_id, class_id, subject_code, title, homework_type, description,
-                        due_at, status, total_score, created_by_teacher_id, published_at, created_at, updated_at)
-                    VALUES (:schoolId, :classId, :subjectCode, :title, :type, :description, :dueAt, 'PUBLISHED',
-                        0, :teacherId, :now, :now, :now)
-                    """, params().addValue("schoolId", scope.schoolId()).addValue("classId", classId)
-                    .addValue("subjectCode", subjectCode).addValue("title", title).addValue("type", type)
-                    .addValue("description", note.isEmpty() ? null : note).addValue("dueAt", Timestamp.from(dueAt))
-                    .addValue("teacherId", scope.teacherId()).addValue("now", Timestamp.from(now())));
-            auditService.record(scope.schoolId(), principal.accountId(), "TEACHER_HOMEWORK_PUBLISHED", "HOMEWORK",
-                    String.valueOf(homeworkId), Map.of("type", type));
-        }
-        Map<String, Object> row = jdbc.queryForList("""
-                SELECT h.id, h.class_id, c.class_name, h.title, h.homework_type, h.description, h.due_at,
-                       h.status, h.created_at, h.published_at,
-                       (SELECT COUNT(*) FROM mpe_submission s WHERE s.homework_id = h.id) AS submitted,
-                       (SELECT COUNT(*) FROM mpe_class_student cs WHERE cs.class_id = h.class_id AND cs.left_at IS NULL) AS total
-                FROM mpe_homework h JOIN mpe_class c ON c.id = h.class_id WHERE h.id = :id
-                """, params().addValue("id", homeworkId)).stream().findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "作业不存在"));
-        return homeworkRow(row, now());
+        teacherScope(principal);
+        // 当前前端表单只采集标题/班级/截止时间，不采集题目。没有题目的 PUBLISHED 作业会被旧提交链拒绝
+        // （answers 非空但与空题目集合不匹配），因此在此明确拒绝，不能制造永远无法提交/批改的作业行。
+        throw new BusinessException(ErrorCode.BUSINESS_RULE,
+                "当前新建作业表单未包含题目，无法生成可提交、可批改的作业；请先通过题库组卷并布置作业");
     }
-
     private Map<String, Object> homeworkRow(Map<String, Object> row, Instant now) {
         long id = num(row.get("id"));
         long submitted = num(row.get("submitted"));
@@ -680,8 +613,8 @@ public class TeacherBffService {
             questions.add(q);
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versions", List.of("全部", "人教版"));
-        result.put("grades", List.of("全部", "七年级"));
+        result.put("versions", List.of("全部"));
+        result.put("grades", List.of("全部"));
         result.put("types", List.of("全部", "选择", "填空", "解答"));
         result.put("difficulties", List.of("全部", "简单", "中等", "困难"));
         result.put("sortOptions", List.of(option("used", "使用次数"), option("difficulty", "难度")));
