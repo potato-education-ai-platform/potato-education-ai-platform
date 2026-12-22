@@ -526,4 +526,5 @@
   - 有提交且未批改→submitted（真实 submittedAt/状态）；`finalScore != null` 或 `reviewStatus=REVIEWED`→graded（score/full/rank—/gradedAt—/wrong 来自真实 answers+teacherComment）。
   - `stats/subjects/sorts` 从真实作业聚合；`submitFlow` 仅提供提交范围 UI 配置；`receipts` 映射真实提交（SUB-id、提交时间、已答题/总题数 pageUnit=题、逐题在线作答/附件提交、等待批改/已批改、评语）；`results` 映射真实批改结果。
   - 文件上传/网页提交仍未实现：`submissionUnavailable:true`+message；POST submit/withdraw 仍501，不保存文件/假回执/不撤回；SubmitView 在提交流程顶部常驻警告并说明按钮不会成功。`/practice` 仍 unavailable。
-- 测试 StudentBffIntegrationTest：真实插入 PUBLISHED MATH作业（种子班级/教师），GET 断言 todo 真实 title/subject/subjectKey/deadline、submissionUnavailable、stats4、subjects2、submitFlow modes；submit/withdraw 501仍覆盖。targeted通过，typecheck通过。独立审查（bff-homework-real-read-review）和全量测试待收尾。
+- 测试 StudentBffIntegrationTest：真实插入 PUBLISHED MATH作业（种子班级/教师），GET 断言 todo 真实 title/subject/subjectKey/deadline、submissionUnavailable、stats4、subjects2、submitFlow modes；submit/withdraw 501仍覆盖。targeted通过，typecheck通过。
+- 独立审查 `bff-homework-real-read-review`（c403a67）：**P0=0、P1=0，通过**；P2=4（回执仍称本机保存/撤回按钮看似可用、teacherNote实为学生提交说明、urgent统计硬编码0、gradedAt/rank/题型技术值未美化）。`c017748` 修复：SubmitView 撤回按钮禁用并标“未接入”，warn 提及撤回；回执改为“读取自学校作业记录/以老师批改结果为准”；contentText 改 studentNote 并显示“我的提交说明”，真实 attachmentKey 映射文件名；urgent 统计按真实 todo urgent 计数。rank/gradedAt 诚实显示“—”及题型技术值保留为已记录限制。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。

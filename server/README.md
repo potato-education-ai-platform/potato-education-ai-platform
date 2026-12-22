@@ -239,6 +239,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `1772444` | 学生作业/提交/练习未接入边界：GET unavailable空结构、提交撤回501、三页切BFF提示；AiTutor保留已有真实接口 |
 | `6270da4` | 学生作业边界审查：submit/withdraw 分别使用独立幂等scope；独立审查通过，全量34/34 |
 | `c403a67` | 学生真实作业读取：复用 AssessmentQueryService 映射真实作业/提交/批改到 BFF 契约；文件上传/网页提交仍明确未接入 |
+| `c017748` | 真实作业读取审查修复：回执明确来自学校记录、撤回按钮禁用且标未接入、studentNote不再误称教师评语、映射真实attachmentKey、urgent统计使用真实值 |
 
 代码审查按里程碑由独立子线程只读完成，审查发现会回到主线程修复并重跑测试；本文件后续提交的文档不改变业务行为。逐时间记录的功能、原因、bug、审查发现与验证证据见 [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md)。
 
