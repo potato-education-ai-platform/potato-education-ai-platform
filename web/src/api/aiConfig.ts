@@ -10,6 +10,8 @@ export interface AiConfigMasked {
   provider: string
   baseUrl: string
   model: string
+  imageModel?: string
+  videoModel?: string
   keyConfigured: boolean
   keyMasked: string
   enabled: boolean
@@ -23,6 +25,8 @@ export interface AiConfigPatch {
   provider?: string
   baseUrl?: string
   model?: string
+  imageModel?: string
+  videoModel?: string
   /** 仅非空时提交；留空表示不修改已保存的 Key */
   apiKey?: string
   enabled?: boolean
@@ -134,6 +138,8 @@ function normalizeConfig(raw: unknown): AiConfigMasked {
     provider: typeof r.provider === 'string' ? r.provider : '',
     baseUrl: typeof r.baseUrl === 'string' ? r.baseUrl : '',
     model: typeof r.model === 'string' ? r.model : '',
+    imageModel: typeof r.imageModel === 'string' ? r.imageModel : '',
+    videoModel: typeof r.videoModel === 'string' ? r.videoModel : '',
     keyConfigured: r.keyConfigured === true,
     keyMasked: typeof r.keyMasked === 'string' ? r.keyMasked : '',
     enabled: r.enabled === true,
@@ -182,6 +188,8 @@ export async function saveAiConfig(patch: AiConfigPatch = {}): Promise<AiConfigS
     body.baseUrl = String(patch.baseUrl).trim()
   }
   if (patch.model !== undefined) body.model = String(patch.model).trim()
+  if (patch.imageModel !== undefined) body.imageModel = String(patch.imageModel).trim()
+  if (patch.videoModel !== undefined) body.videoModel = String(patch.videoModel).trim()
   if (patch.enabled !== undefined) body.enabled = !!patch.enabled
   if (patch.dailyQuota !== undefined) {
     const quota = Number(patch.dailyQuota)
