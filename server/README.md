@@ -32,6 +32,8 @@
 | 家长端 BFF（消息空态） | `GET /v1/bff/parent/messages?childId=` 仅本人绑定 ACTIVE 孩子，明确“消息服务尚未接入”，conversations/dayLabel/reply/meetingStatus 为空；`POST /messages/send`、`/messages/meeting` 明确501不发送/不保存。Parent MessageView 切 BFF；费用/健康/安全/教育仍未切，不伪造家校会话或老师回复 |
 | 家长端 BFF（安全/教育边界） | `GET /v1/bff/parent/safety?childId=` 仅绑定 ACTIVE 孩子：真实读取V20权限偏好，使用记录/异常/管控状态标“未接入”，不伪造设备遥测；SafetyView 切BFF并复用 settings/save，页面常驻警告“仅偏好不控制设备”，时长/夜间/社区/游戏控件均改标未接入偏好，关闭假生效文案，alertsTag按text/tone渲染。`GET /v1/bff/parent/education` 无运营数据源时明确空负载；EducationView 对 education-content-not-connected 显示“家庭教育内容尚未接入”空态，不再用内置演示文章/虚构专家与阅读量填充；Fees/Health 仍未切，不接假支付/健康咨询 |
 | 家长端 BFF（健康/费用边界） | `GET /health?childId=` 仅绑定 ACTIVE 孩子；全部健康指标/评估明确“未接入”，空图表/预约，不提供医疗或心理诊断；`POST /health/counsel` 501不保存预约。`GET /fees?childId=&paid=` 仅绑定孩子；空账单/订单/发票/服务/支付方式、无待缴；`POST /fees/pay` 501不发起支付/不改订单；FeesView 顶部常驻未接入/不会支付警告，HealthView 预约按钮标未接入；两页切BFF。所有家长页面均已切BFF；不伪造支付、医疗、设备管控、短信等外部能力 |
+
+> 上表为各批次交付历史；个别行中“尚未完成”为当时状态。截至 **2026-12-22 最终验收**，管理后台、教师端、家长端和学生端全部可见页面已切 `/v1/bff/*`（学生 AiTutor 继续使用既有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`，不是缺失接口）。尚未接入的内外能力以 unavailable/501/空态明确标注，真实缺口清单见 DEVELOPMENT_LOG 第26节。
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
 | 数据库 | Flyway V1—V20：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮、学生偏好/课堂笔记/请假申请、同学生同日单条PENDING生成列唯一约束、家长提醒偏好、家长孩子权限偏好；MySQL 8.0+、InnoDB、utf8mb4 |
 
@@ -106,7 +108,7 @@ mvn spring-boot:run
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
 ```
 
-最近一次验证：`mvn test` **33 个测试全部通过**（既有认证/数据范围/作业/报告/课程/治理/通信/AI 回归，加上管理 BFF、教师各批 BFF，以及学生核心 BFF：资料偏好目标、真实课程/进度、课堂笔记、解绑和家长绑定撤销、越权403）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库；真实 Provider 测试只连接测试内本地 `HttpServer`，不使用真实 API Key 或收费调用。前端 `npm run typecheck`、`vitest` 124+17 项、`build:prod`、`test:prod-scan` 40/40 通过。
+最近一次验证（最终验收 2026-12-22）：`mvn test` **34 个测试全部通过**（既有认证/数据范围/作业/报告/课程/治理/通信/AI 回归，加上管理 BFF、教师各批 BFF、学生核心与边界 BFF、家长各批 BFF）。测试使用独立库 `mpe_platform_test`，每个用例前 Flyway clean + migrate，不会清空开发库；真实 Provider 测试只连接测试内本地 `HttpServer`，不使用真实 API Key 或收费调用。前端 `npm run typecheck`、`vitest` **124+17 项**、`build:prod`、`test:prod-scan` **40/40** 通过；本机后端已重启并迁移到 **V20**，四端真实 HTTP 冒烟通过。
 
 ### 使用 Docker Compose（可选，尚未在本机实跑）
 

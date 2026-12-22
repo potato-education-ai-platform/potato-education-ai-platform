@@ -493,3 +493,28 @@
 - `1772444`（无新迁移）：StudentBffService/Controller 新增 `GET /v1/bff/student/homework`（unavailable:true/明确message；todo/submitted/graded/exam/stats空、subjects仅all、sorts空、submitFlow:null、receipts/results{}）；`POST /homework/{submit,withdraw}` 501不保存文件/回执/不撤回；`GET /practice`（unavailable:true、entries/weak/weekBars/bank空、accuracy0）。HomeworkView/HomeworkSubmitView/PracticeView 切 BFF，并在正常模板前显示未接入 Alert/EmptyState。AiTutorView 未改，继续使用已有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`。
 - 测试 StudentBffIntegrationTest 增 homework unavailable/空数组/submitFlow、submit/withdraw 501；practice unavailable/空数组/accuracy0；targeted通过，typecheck通过。
 - 独立审查 `bff-student-homework-review`（1772444）：**P0=0、P1=0，通过**；P2=2（submit/withdraw 共用幂等scope的前瞻碰撞；未接入分支仍保留旧本地脚本但当前不可达）。`6270da4` 已按动作拆分 submit/withdraw 幂等 scope。旧本地 fallback 仅在未接入分支不可达，后续重新接入真实作业前清理。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
+
+## 26. 2026-12-22 晚：最终验收（Goal 保持 active，仍有真实内部功能缺口）
+
+### 26.1 验收证据
+- 分支 `feat/backend-mvp` 工作区干净，远端与本地同步；本轮验收修复提交 `3ef8f6a`。
+- 静态扫描：全部视图/子组件中旧业务 API 路径只剩 `student/AiTutorView.vue` 的 `/v1/student/ai-tutor`（已有真实后端接口，继续使用；聊天走 `/v1/ai/chat` 真实配置/不可用态），无其它旧 `/v1/(student|parent|teacher|admin)/` 调用。
+- 验收补齐两个漏网子组件：家长 `HomeLeaveModal.vue` 改调真实 `/v1/bff/parent/leave`（同一真实请假流程）；学生 `PostDetail.vue` 举报改调 `/v1/bff/student/community/reports`，明确501且独立幂等 scope `bff:student:community:report`，测试覆盖。此前后已审批次新增1条报告测试，后端总用例数仍为34（StudentBffIntegrationTest、ParentBffIntegrationTest同测通过）。
+- `mvn -B -ntp test`：**34/34 通过**。
+- 前端 `npm run typecheck`：通过；`npm run build:prod`：通过（Vite 生产构建）。
+- 前端 `npm run test:unit`：主套 **124/124**、real 套 **17/17**，共 **141** 通过。
+- `npm run test:prod-scan`：此前扫描脚本直接 spawn Windows `.bin/vite` 导致 `status:null`，直接用 npm build 成功。验收修复 `web/tests/prod-scan.mjs` 改用 `process.execPath + node_modules/vite/bin/vite.js` 跨平台启动；完整重跑 **40/40 通过**，`docs/release/qa/prod-scan.txt/json` 更新。
+- 本机后端重新打包、停止旧 java、启动当前 jar：Flyway 从 V16 自动应用 V18/V19/V20 成功到 **V20**，`/actuator/health=UP`，启动日志 `Started MpeApplication`。真实 HTTP 冒烟：教师 `/v1/bff/teacher/community` 200（3 条已发布帖）、学生 `/student/homework` 200 unavailable=true、学生 `/student/practice` 200 unavailable=true、家长 `/v1/bff/parent/children?childId=1` 返回真实绑定孩子。
+
+### 26.2 已可真实使用的核心（摘要）
+- 共享账号首次改密、管理员账号/AI 配置、真实 Provider 配置与多模态、管理 BFF、教师核心/资料/课程/名册/分析/备课/作业读/题库/社区只读+点赞/审核发帖/真实班级广播；学生资料偏好目标/首页/课程/课堂/笔记/请假/成长真实指标/工具；家长绑定孩子/首页/报告（仅累计口径）/课表/真实请假/资料/通知偏好/真实档案空态/孩子权限偏好；安全实时网络能力缺失处全部明确空或501。
+
+### 26.3 诚实缺口（因此不能宣布整轮 BFF 目标 100% 完成）
+以下并非外部厂商缺凭据，而是当前确实未接入/未实现的**内部业务功能**，当前统一以 unavailable/501/空态标注，不伪造成功：
+- 学生作业：列表、上传/提交、撤回、回执、批改结果均为 unavailable/501；练习题库与作答记录为空态。旧 `/v1/student/homework` 的 assessment DTO 与新前端文件提交契约不一致，尚未完成真实映射/文件处理（不能伪造题目答案或回执）。
+- 学生社区发帖/收藏/小组/举报、学生消息、直播均空态/501；家长消息、教育运营内容、费用/支付、健康数据与咨询也空态/501；教师社区仅已建模“教案分享”分类/点赞，其他互动、私信、直播 501；教师作业创建因无题目422拒绝；孩子绑定码/学校确认/家庭共同监护人仍是本机演示（501/本机提示）；成长档案/综合评价、荣誉、成长雷达等无数据源空态。
+- 支付、短信/微信/站内推送、真实文件上传、直播推流/连麦、设备管控制、健康/安全遥测、第三方内容机审、真实AI缺配置时的能力仍明确未接入；已配置的 AI 能力使用既有真实链路，未伪造/未使用用户泄露密钥。
+- 家长 Fees/Health/Safety 等页面无真实后端数据；只能展示偏好/空态，不能执行真实支付/咨询/管控。
+
+### 26.4 结论
+- 静态契约覆盖、分批评审/修复/测试/文档/推送与最终构建验收已完成；**整轮“全部真实内部功能 BFF”尚未达成**，Goal 保持 active，后续应优先实现学生作业（读取+真实提交/回执）、练习题库、社区真实互动/举报/收藏、消息与教师/家长相应真实内部功能，而不是继续提供更多空壳。不得用假数据/假成功冒充补全。
