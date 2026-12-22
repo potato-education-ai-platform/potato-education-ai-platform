@@ -79,6 +79,24 @@ Base URL（本地）：`http://127.0.0.1:8080`。
 
 课程状态 `OFFLINE` 已加入旧 `GET /v1/admin/courses?status=` 白名单；`/v1/teacher|student|parent` 的 BFF 批次尚未在本文档列出（下一批）。
 
+## 3B. 教师端 BFF（`/v1/bff/teacher/*`，核心批次）
+
+所有教师 BFF 要求 activeRole TEACHER，并由教师档案与当前学校校验；`classId` 必须是当前教师 **ACTIVE 任教学关系**内的班级，否则 403。未传 `classId` 时默认第一个任教班（列表空时返回空结构）。前端切换班级后显式带 `classId`，不依赖中文班名。以下写接口均需 `Idem-Key`/`Idempotency-Key`、写审计。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/bff/me/context` | 已登录用户读取自己：教师返回 `teacher.classes[{id,name,label,isHead,subjectCodes}]` 和 `defaultClassId`；家长返回 ACTIVE 绑定 `parent.children[{id,name,klass,studentNo,school,avatar}]` 和 `defaultChildId`；学生返回本人 `studentId/classId/className/studentNo`。该只读路径也在 `mustChangePassword` 的允许清单内，用于首次改密页刷新 |
+| GET | `/v1/bff/teacher/home` | 四指标（班级数、待批改作业、学生数、未读通知）、`schedule:[]`（未接排课）、由真实待批改/未读通知生成 `tasks[]`、模板化 `aiBrief`（不伪造 AI 分数）、静态快捷入口 tiles |
+| POST | `/v1/bff/teacher/home/tasks` | `{id: pending-review\|unread-notifications, done:boolean}`；保存到 `mpe_teacher_task_state` 并写 `TEACHER_TASK_TOGGLED` 审计，回读 `done` 与标签一致 |
+| GET | `/v1/bff/teacher/profile` | 当前教师的账号/学校/职称/学科、真实任教班和学生数；`phone/email` 无来源时返回 `—`；AI 说明为模板不返回假生成内容 |
+| POST | `/v1/bff/teacher/profile/save` | `{name,subject,liveRemind,signature}`：更新本人 display_name、教师 subject_code，保存 live_remind/signature_mode 到 `mpe_teacher_pref`；不改变任教学关系授权 |
+| GET | `/v1/bff/teacher/classes?classId=` | 班级花名册（仅真实班级学生）、`attendance` 明确为 unknown/未接入考勤、近期成绩仅当前教师创建且 `review_status='REVIEWED'` 的作业按 `final_score*100/total_score` 百分制平均、提交率同样仅本人作业；最近班级公告由 `mpe_class_notice` 实时读出；值日/分组空态 |
+| POST | `/v1/bff/teacher/classes/notice` | `{classId,title,body}`（兼容旧中文 `klass` 仅展示不用于授权）；校验本人任教班，写 `mpe_class_notice` 与审计 |
+| GET | `/v1/bff/teacher/analytics?classId=` | 仅本人创建作业的已批改成绩：均分/四档分布按满分归一，`mastery:[]`（无知识点权重数据）、`warnings:[]`、diagnosis 基于已批改数量说明；AI 个性化诊断只返回诚实降级文案 |
+| POST | `/v1/bff/teacher/analytics/export` | 校验 classId 并写导出审计，仅返回 `{ok:true}`（CSV 由前端浏览器本地生成，不伪造服务端导出任务号） |
+
+正式模式：`loadSessionContext` 在登录、启动 `/auth/me`、首次改密完成后调用 `/v1/bff/me/context`，前端 `session.hydrateContext` 写入 `classes/classIds/children`。教师备课、作业、题库、社区、消息、直播接口以及学生/家长全部 BFF 为后续批次。
+
 ## 4. 作业与学情
 
 ### 教师：GET `/v1/teacher/questions?subjectCode=MATH`
