@@ -460,4 +460,5 @@
 - `GET /children` settings 改从表读取当前家长+所选孩子，无记录才默认；scopeNote 明确偏好记录、设备/应用实际管控未接入。
 - `POST /settings/save`：parentScope+child 绑定校验（他人孩子403）、maxHours 必须 Number 且1–4且0.5步长（NaN/越界400）、nightOff/community/gameLimit 必须 Boolean，按(account,student) upsert 并审计（孩子学校/家长 actor/STUDENT/detail）；返回 settings。仅保存偏好，不控制设备。
 - `POST /children/code`、`/children/bind` 明确 501，不生成码、不建待确认/绑定记录；ChildView 的孩子姓名、共同监护人、邀请家人编辑仍是原有本机localStorage功能，未冒充服务端持久化。
-- 测试 ParentBffIntegrationTest：settings 保存/回读、maxHours5→400、nightOff字符串→400、别人孩子→403、code/bind→501；targeted通过，typecheck通过。独立审查（bff-parent-child-review）和全量测试待收尾。
+- 测试 ParentBffIntegrationTest：settings 保存/回读、maxHours5→400、nightOff字符串→400、别人孩子→403、code/bind→501；targeted通过，typecheck通过。
+- 独立审查 `bff-parent-child-review`（b577ffa）：**P0=0、P1=0**，P2=2（ChildView 本机共同监护人/邀请仍有“等待对方接受”等误导成功文案；nightWindow 只读/未知字段静默忽略、解绑后偏好保留）。`e0b4909` 修复 P2-1：卡片常驻 AlertBar 与 EmptyState、资料/主要监护人/移除/toast 全部明确“仅本机记录、不改变真实授权、不通知其他家长”。P2-2 保留：nightWindow 当前只读默认，解绑不清理偏好（已记录语义）。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
