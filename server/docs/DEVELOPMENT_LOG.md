@@ -491,4 +491,5 @@
 ## 25. 2026-12-22 晚：学生作业/提交/练习边界；AiTutor 保留已有真实接口
 
 - `1772444`（无新迁移）：StudentBffService/Controller 新增 `GET /v1/bff/student/homework`（unavailable:true/明确message；todo/submitted/graded/exam/stats空、subjects仅all、sorts空、submitFlow:null、receipts/results{}）；`POST /homework/{submit,withdraw}` 501不保存文件/回执/不撤回；`GET /practice`（unavailable:true、entries/weak/weekBars/bank空、accuracy0）。HomeworkView/HomeworkSubmitView/PracticeView 切 BFF，并在正常模板前显示未接入 Alert/EmptyState。AiTutorView 未改，继续使用已有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`。
-- 测试 StudentBffIntegrationTest 增 homework unavailable/空数组/submitFlow、submit/withdraw 501；practice unavailable/空数组/accuracy0；targeted通过，typecheck通过。独立审查（bff-student-homework-review）与全量测试待收尾。
+- 测试 StudentBffIntegrationTest 增 homework unavailable/空数组/submitFlow、submit/withdraw 501；practice unavailable/空数组/accuracy0；targeted通过，typecheck通过。
+- 独立审查 `bff-student-homework-review`（1772444）：**P0=0、P1=0，通过**；P2=2（submit/withdraw 共用幂等scope的前瞻碰撞；未接入分支仍保留旧本地脚本但当前不可达）。`6270da4` 已按动作拆分 submit/withdraw 幂等 scope。旧本地 fallback 仅在未接入分支不可达，后续重新接入真实作业前清理。最终全量 `mvn test` **34/34通过**，typecheck通过；未二次子智能体复核。
