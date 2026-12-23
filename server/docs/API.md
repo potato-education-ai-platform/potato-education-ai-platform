@@ -194,7 +194,7 @@ V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night
 | GET | `/v1/bff/parent/messages?childId=` | parentScope+本人绑定 ACTIVE 孩子校验，否则 `{empty:true}`；返回 `notice:{title:'消息服务尚未接入',text:...}`、`conversations:[]`、`dayLabel:''`、`reply:''`、`meetingStatus:{}`；不复制演示聊天、不伪造老师消息或家长会安排 |
 | POST | `/v1/bff/parent/messages/send`、`/messages/meeting` | 明确 501“家校消息发送与家长会回复尚未接入，未发送或保存任何内容”，不写会话/回复/本地假成功。Parent MessageView 三处路径已切 BFF |
 
-当前仍未接：家长 Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education、学生作业/社区/消息等。外部能力保持明确未接入，不伪造。
+当前仍未接：家长 Fees（支付）、Health（健康/咨询）、Safety（设备管控）、Education，以及学生社区写操作/消息等。学生作业逐题文字提交与批改前撤回已在 §3F 接入；外部能力保持明确未接入，不伪造。
 
 ### 3D.4 家长安全与教育边界
 
@@ -215,7 +215,7 @@ V20 `mpe_parent_child_setting(account_id,student_id,max_hours DECIMAL(4,1),night
 | GET | `/v1/bff/parent/fees?childId=&paid=` | 仅本人绑定 ACTIVE 孩子，否则 empty；stats 空、chips 五个静态分类、pending null、orders/invoices/services/payMethods 空、`noPaymentBackend:true`；不生成任何假账单/支付方式/缴费状态。FeesView 主内容顶部常驻警告并识别 noPaymentBackend：显示中性“暂无真实账单数据”，不显示绿色“所有账单均已结清”、不推算0笔/¥0，不合并本机演示办理记录 |
 | POST | `/v1/bff/parent/fees/pay` | 明确 501：真实支付渠道、账单与退款未接入，未发起支付或更改订单状态 |
 
-家长端全部页面（Home/Report/Schedule/Profile/Portfolio/Child/Message/Education/Safety/Health/Fees）已切 `/v1/bff/parent`。支付、医疗/健康诊断、设备管控、真实家庭邀请/绑定码、短信推送仍明确未接入，不伪造成功。学生端仍有作业/练习/社区/消息/直播/AI工具/作品集等待补。
+家长端全部页面（Home/Report/Schedule/Profile/Portfolio/Child/Message/Education/Safety/Health/Fees）已切 `/v1/bff/parent`。支付、医疗/健康诊断、设备管控、真实家庭邀请/绑定码、短信推送仍明确未接入，不伪造成功。学生端练习、社区写操作、消息、直播、作品集等待补；学生作业逐题提交/撤回已接入（§3F）。
 
 HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示，页面常驻“未接入不代表健康正常、不提供医疗或心理诊断建议”警告。
 
@@ -232,21 +232,23 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 
 学生仍余 Homework/HomeworkSubmit、Practice、AiTutor 四页待后续；这些外部/模型能力不伪造。
 
-## 3F. 学生作业、作业提交、练习边界（无新迁移）
+## 3F. 学生作业、逐题提交与撤回（无新迁移）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/v1/bff/student/homework` | studentScope；`unavailable:true,message`；todo/submitted/graded/exam/stats/sorts为空、subjects仅 `all`、`submitFlow:null`、receipts/results {}；不展示假作业或假历史。HomeworkView/HomeworkSubmitView 在正常模板前显示“作业服务尚未接入”，不进入上传/提交流程 |
-| POST | `/v1/bff/student/homework/submit`、`/homework/withdraw` | 明确 501，不保存文件/附件/回执、不撤回提交；不生成假回执 |
+| GET | `/v1/bff/student/homework` | studentScope 后复用 `AssessmentQueryService.studentHomeworks`，读取本人当前班级真实 PUBLISHED 作业；`todo[].questions` 逐题返回题面/题型/分值（**不返回参考答案**）；`submitted/graded/receipts/results` 来自真实 submission/answer；`submitFlow.supported:true`、`scope:{maxAnswers:200,maxTextLength:10000,modes:['逐题在线作答']}`；回执含 `answers`、`studentNote`、`graded`、`withdrawable`（仅未批改且截止前为 true）；仍不返回未接入的在线考试/练习结果 |
+| POST | `/v1/bff/student/homework/submit` | 必带 `Idem-Key`（兼容 `Idempotency-Key`）。`{homeworkId, contentText?, answers:[{questionId,answerText}]}`；调用真实 `AssessmentCommandService.submitHomework`，要求本班 PUBLISHED、未截止、逐题覆盖且无重复、至少一项非空内容。成功返回 `{ok,homeworkId,submissionId,status:'SUBMITTED',reviewStatus:'PENDING',submittedAt,receipt}`；同 key 同请求重放首次回执，同 key 不同请求 409 `MPE-03-410`，不同 key 重复提交 409 `MPE-03-409`。**文件/图片上传未接入**：携带非空 `files`/`attachmentKey` 明确 422 `MPE-03-001`，不保存文件或不真实回执 |
+| POST | `/v1/bff/student/homework/withdraw` | 必带 `Idem-Key`。`{homeworkId}`；仅本人本班、作业 PUBLISHED 且未截止、提交状态 `SUBMITTED` 且 `review_status=PENDING` 时可撤回。事务内锁提交行并删除答案/提交行，写审计 `SUBMISSION_WITHDRAWN` 与 `SUBMISSION_WITHDRAWN` Outbox；返回 `{ok,homeworkId,submissionId,status:'WITHDRAWN',withdrawnAt}`，撤回后可重新提交。教师已批改/状态变化 409 `MPE-03-409`；截止/未发布 422 `MPE-03-001`；无提交 404 `MPE-03-404`；同 key 重放首次结果，不重复删除/审计 |
 | GET | `/v1/bff/student/practice` | studentScope；`unavailable:true,message`；entries/weak/weekBars/bank空、accuracy `{value:0,streak:0}`；PracticeView 在正常UI前显示“练习题库尚未接入”，不会开始/提交假练习 |
 
-学生四页中的 AiTutorView 未改：仍使用已有真实 `/v1/student/ai-tutor`（bootstrap）与 `/v1/ai/chat`（真实/已配置模型或明确不可用状态），此批没有新增假模型接口或模型凭据。当前 BFF 已覆盖管理/教师/家长全部页面，以及学生除 AiTutor 复用旧真实接口之外的所有页面；未接入能力保持诚实边界。
+学生端 AiTutorView 仍使用已有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`（真实/已配置模型或明确不可用状态）。当前 BFF 已覆盖管理/教师/家长全部页面与学生除 AiTutor 外页面；文件上传、练习题库等未接入能力保持诚实边界。
 
-### 3F.1 学生真实作业读取（`c403a67`）
+### 3F.1 学生真实作业读取与批改回执（自 `c403a67` 起）
 
-- `GET /v1/bff/student/homework`：注入 `AssessmentQueryService`，通过真实 `studentHomeworks(principal)` 读本人班级 PUBLISHED 作业；映射 todo（id string/title/subject/subjectKey/publish/deadline/countdown/urgent）、submitted（有提交且未批改，sub 提交时间/待批改 tag）、graded（finalScore 非空或 reviewStatus=REVIEWED；score/full/rank/gradedAt/wrong 来自真实 submission answers + teacherComment）；`stats/subjects/sorts` 来自真实作业；`submitFlow{scope:{maxPages:6,modes:['整页提交（推荐）']},result:null}`；`receipts` 映射真实提交回执（统一编号 SUB-id、真实提交时间、已答题/题数+pageUnit题、模式、等待批改状态、整体评语），`results` 映射真实批改结果。
-- 仍为边界：`submissionUnavailable:true` 与 message 明确 **文件上传/网页提交尚未接入**；`POST /homework/submit`、`/homework/withdraw` 仍501（不保存文件/不生成回执/不撤回）。HomeworkSubmitView 在提交流程顶部显示警告，说明只可查看真实作业/已有回执与结果，按钮不会成功，不会生成假回执。练习 `/practice` 仍 unavailable。
-- 测试：StudentBffIntegrationTest 插入真实 PUBLISHED MATH 作业并断言 GET 返回 todo 真实映射（标题/数学/math/deadline）、submissionUnavailable、stats4、subjects2、submitFlow scope；submit/withdraw 501仍覆盖。
+- `GET /v1/bff/student/homework` 读本人班级 PUBLISHED 作业；todo 映射 id/标题/学科/发布与截止时间/countdown/urgent/questions；submitted（有提交未批改，`sub` 提交时间与待批改 tag）；graded（`final_score` 非空或 REVIEWED，`results` 给出 score/full/answers/wrong+teacherComment/yourAnswer）；`stats/subjects/sorts` 来自真实数据；`receipts` 含 SUB-id、提交时间、已答题/题数（pageUnit=题）、提交方式、studentNote、逐题答案、graded/withdrawable。
+- 教师 `POST /v1/homework/review` 与撤回共用提交行 `SELECT ... FOR UPDATE` 锁；逐题评分 `updateAnswerGrade` 必须影响 1 行，否则事务回滚。复核先完成时撤回 409，撤回先完成时复核 404，不会出现部分答案/部分成绩。
+- Outbox：`SUBMISSION_CREATED`、`SUBMISSION_REVIEWED`、`SUBMISSION_WITHDRAWN` 均由 `ReportProjectionService.rebuildForStudent` 按当前提交/答案/复核事实幂等重建（撤回待批改提交会减少 `submittedCount`，已复核成绩不变）；审计动作 `SUBMISSION_CREATED`/`SUBMISSION_REVIEWED`/`SUBMISSION_WITHDRAWN`。
+- 边界：BFF 仅支持逐题文字作答，`files`/`attachmentKey` 非空明确拒绝，不声称完成文件上传；练习 `/practice` 仍 unavailable；教师端 BFF 当前无题目创建表单（保持 422）。
 
 ### 3E.1 学生真实社区读取与真实点赞（`0829638`）
 
@@ -310,6 +312,10 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 
 必须属于作业所在班级、作业已发布且未过截止时间；必须逐题提供且不能重复；至少有一项文字/附件/答案内容。每个学生对同一作业只允许一份提交，重复提交（不同幂等 key）返回 409 `MPE-03-409`。成功返回 `submissionId/homeworkId/status=SUBMITTED/reviewStatus=PENDING/submittedAt`。
 
+### 学生：POST `/v1/homework/withdraw`
+
+必带 `Idem-Key`，请求体 `{"homeworkId":1}`。仅提交本人、本班、PUBLISHED 且未过截止时间的 `status=SUBMITTED`、`review_status=PENDING` 提交可撤回；撤回在提交行排他锁保护下删除答案与提交行，写审计 `SUBMISSION_WITHDRAWN` 及同名 Outbox 事件，返回 `submissionId/homeworkId/status=WITHDRAWN/withdrawnAt`；随后可再次提交。已批改/状态变化返回 409 `MPE-03-409`，已截止或作业非 PUBLISHED 返回 422 `MPE-03-001`，无本人待批改提交返回 404 `MPE-03-404`。同幂等 key 重放首次结果；教师复核使用同一提交行锁，撤回与复核并发时只能一个先完成。
+
 ### 教师：POST `/v1/homework/review`
 
 必带 `Idem-Key`。教师必须是在该作业所在班级有效任教该学科的教师。请求体：
@@ -333,7 +339,7 @@ HealthView 对“未接入”用中性 tag、不显示 check/happy 正向暗示�
 
 ### 学生：GET `/v1/student/report`
 
-读取自己的学情报告。报告由 Outbox Worker 异步投影：提交事件会更新 `submittedCount`（即使尚未复核），复核事件再更新 `reviewedCount` 与成绩/掌握度指标；尚未生成返回 404 `MPE-03-404`。字段：`studentId/studentName/studentNo/submittedCount/reviewedCount/earnedTotal/possibleTotal/masteryRate/generatedAt/version`。其中 `earnedTotal/possibleTotal/masteryRate` 只基于已复核提交。
+读取自己的学情报告。报告由 Outbox Worker 异步投影：`SUBMISSION_CREATED` 更新 `submittedCount`（即使尚未复核）；`SUBMISSION_REVIEWED` 更新 `reviewedCount`、成绩与掌握度指标；`SUBMISSION_WITHDRAWN` 会重建并减少未批改的 `submittedCount`，已复核成绩不变；尚未生成返回 404 `MPE-03-404`。字段：`studentId/studentName/studentNo/submittedCount/reviewedCount/earnedTotal/possibleTotal/masteryRate/generatedAt/version`。其中 `earnedTotal/possibleTotal/masteryRate` 只基于已复核提交。
 
 ### 家长：GET `/v1/parent/report?childId=<studentId>`
 

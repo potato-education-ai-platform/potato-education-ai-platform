@@ -11,6 +11,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 /**
@@ -20,6 +23,8 @@ import java.util.Optional;
 @ConditionalOnProperty(prefix = "mpe.seed", name = "enabled", havingValue = "true")
 public class DemoDataSeeder implements ApplicationRunner {
     static final String DEMO_COURSE_TITLE = "七年级数学：一次函数入门";
+    public static final String DEMO_HOMEWORK_TITLE = "一次函数巩固练习（演示）";
+    static final String DEMO_HOMEWORK_DESCRIPTION = "用 10 分钟完成两道一次函数基础题；提交后可在老师批改前撤回重交。";
     private static final List<DemoCredential> DEMO_CREDENTIALS = List.of(
             new DemoCredential("STU12345", "123456", "STUDENT"),
             new DemoCredential("TEA12345", "12345678", "TEACHER"),
@@ -220,6 +225,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             }
         }
         ensureDemoCourse(schoolId);
+        ensureDemoHomework(schoolId);
     }
 
     private void ensureDemoCourse(long schoolId) {
@@ -248,6 +254,73 @@ public class DemoDataSeeder implements ApplicationRunner {
                     """, new MapSqlParameterSource().addValue("login", loginName).addValue("schoolId", schoolId),
                     (rs, rowNum) -> rs.getLong(1));
             if (!studentIds.isEmpty()) insertEnrollment(course, studentIds.get(0));
+        }
+    }
+
+    private void ensureDemoHomework(long schoolId) {
+        if (!seedProperties.demoHomework()) return;
+        Optional<Account> teacherOptional = accountRepository.findByLoginName("TEA12345");
+        if (teacherOptional.isEmpty()) return;
+        Account teacherAccount = teacherOptional.get();
+        if (!Long.valueOf(schoolId).equals(teacherAccount.schoolId())
+                || !accountRepository.findRoleCodes(teacherAccount.id()).contains("TEACHER")) return;
+        List<Long> teacherIds = db.query("""
+                SELECT id FROM mpe_teacher WHERE account_id = :accountId AND school_id = :schoolId
+                """, new MapSqlParameterSource().addValue("accountId", teacherAccount.id())
+                .addValue("schoolId", schoolId), (rs, rowNum) -> rs.getLong(1));
+        if (teacherIds.isEmpty()) return;
+        long teacherId = teacherIds.get(0);
+        List<Long> classIds = db.query("""
+                SELECT id FROM mpe_class WHERE school_id = :schoolId AND class_code = 'G7C2'
+                """, new MapSqlParameterSource("schoolId", schoolId), (rs, rowNum) -> rs.getLong(1));
+        if (classIds.isEmpty()) return;
+        long classId = classIds.get(0);
+        Instant now = Instant.now();
+        Instant dueAt = now.plus(Duration.ofDays(7));
+        List<Long> existing = db.query("""
+                SELECT id FROM mpe_homework
+                WHERE school_id = :schoolId AND class_id = :classId AND title = :title
+                  AND description = :description
+                  AND created_by_teacher_id = :teacherId
+                LIMIT 1
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("classId", classId)
+                .addValue("title", DEMO_HOMEWORK_TITLE).addValue("description", DEMO_HOMEWORK_DESCRIPTION)
+                .addValue("teacherId", teacherId),
+                (rs, rowNum) -> rs.getLong(1));
+        if (!existing.isEmpty()) {
+            // 演示库可能跨周使用：已截止的演示作业在启动时顺延到未来 7 天，已批改记录保持不变。
+            db.update("""
+                    UPDATE mpe_homework SET due_at = :dueAt
+                    WHERE id = :homeworkId AND status = 'PUBLISHED' AND due_at <= :now
+                    """, new MapSqlParameterSource().addValue("dueAt", Timestamp.from(dueAt))
+                    .addValue("homeworkId", existing.get(0)).addValue("now", Timestamp.from(now)));
+            return;
+        }
+        List<Long> questionIds = db.query("""
+                SELECT id FROM mpe_question
+                WHERE school_id = :schoolId AND subject_code = 'MATH'
+                  AND question_type = 'SHORT_ANSWER' AND created_by_account_id = :creator
+                ORDER BY id LIMIT 2
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId)
+                .addValue("creator", teacherAccount.id()), (rs, rowNum) -> rs.getLong(1));
+        if (questionIds.size() < 2) return;
+        long homeworkId = db.insert("""
+                INSERT INTO mpe_homework
+                    (school_id, class_id, subject_code, title, description, due_at, status, total_score,
+                     created_by_teacher_id, created_at, updated_at, published_at)
+                VALUES (:schoolId, :classId, 'MATH', :title, :description, :dueAt, 'PUBLISHED', 20.00,
+                        :teacherId, :now, :now, :now)
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("classId", classId)
+                .addValue("title", DEMO_HOMEWORK_TITLE)
+                .addValue("description", DEMO_HOMEWORK_DESCRIPTION)
+                .addValue("dueAt", Timestamp.from(dueAt)).addValue("teacherId", teacherId)
+                .addValue("now", Timestamp.from(now)));
+        for (int i = 0; i < 2; i++) {
+            db.update("""
+                    INSERT INTO mpe_homework_question (homework_id, question_id, question_order, score)
+                    VALUES (:homeworkId, :questionId, :questionOrder, 10.00)
+                    """, new MapSqlParameterSource().addValue("homeworkId", homeworkId)
+                    .addValue("questionId", questionIds.get(i)).addValue("questionOrder", i + 1));
         }
     }
 

@@ -9,6 +9,8 @@ import com.mpe.platform.assessment.api.dto.AssessmentDtos.ReviewResult;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.ReviewSubmissionRequest;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitHomeworkRequest;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitResult;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawHomeworkRequest;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawResult;
 import com.mpe.platform.assessment.domain.AssessmentModels.Homework;
 import com.mpe.platform.assessment.domain.AssessmentModels.HomeworkQuestion;
 import com.mpe.platform.assessment.domain.AssessmentModels.Question;
@@ -161,8 +163,49 @@ public class AssessmentCommandService {
     }
 
     @Transactional
+    public WithdrawResult withdrawHomework(AuthPrincipal principal, WithdrawHomeworkRequest request) {
+        Student student = access.requireStudent(principal);
+        Instant now = Instant.now(clock);
+        Homework homework = homeworkRepository.findById(request.homeworkId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "作业不存在"));
+        if (!"PUBLISHED".equals(homework.status())) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "该作业当前不可撤回提交");
+        }
+        if (!homework.dueAt().isAfter(now)) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "作业已截止，不能撤回提交");
+        }
+        if (!organizationRepository.isStudentInClass(student.id(), homework.classId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能撤回本人所在班级的作业提交");
+        }
+        // 与教师复核共用提交行的排他锁：复核与撤回只能有一个先完成。
+        Submission submission = submissionRepository.findByHomeworkAndStudentForUpdate(homework.id(), student.id())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "没有可撤回的提交"));
+        if (!"SUBMITTED".equals(submission.status()) || !"PENDING".equals(submission.reviewStatus())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该提交已批改或状态已变化，不能撤回");
+        }
+        // 等锁期间可能已越过截止时间；锁内重新取时钟，避免在截止后删除已提交作业。
+        Instant withdrawAt = Instant.now(clock);
+        if (!homework.dueAt().isAfter(withdrawAt)) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "作业已截止，不能撤回提交");
+        }
+        submissionRepository.deleteAnswers(submission.id());
+        if (submissionRepository.deletePendingSubmission(submission.id(), student.id()) != 1) {
+            throw new BusinessException(ErrorCode.CONFLICT, "提交状态已变化，请刷新后重试");
+        }
+        Map<String, Object> eventPayload = new LinkedHashMap<>();
+        eventPayload.put("submissionId", submission.id());
+        eventPayload.put("homeworkId", homework.id());
+        eventPayload.put("studentId", student.id());
+        eventPayload.put("schoolId", homework.schoolId());
+        outboxService.append("SUBMISSION", String.valueOf(submission.id()), "SUBMISSION_WITHDRAWN", eventPayload);
+        auditService.record(student.schoolId(), principal.accountId(), "SUBMISSION_WITHDRAWN", "SUBMISSION",
+                String.valueOf(submission.id()), Map.of("homeworkId", homework.id()));
+        return new WithdrawResult(submission.id(), homework.id(), "WITHDRAWN", withdrawAt);
+    }
+
+    @Transactional
     public ReviewResult reviewSubmission(AuthPrincipal principal, ReviewSubmissionRequest request) {
-        Submission submission = submissionRepository.findById(request.submissionId())
+        Submission submission = submissionRepository.findByIdForUpdate(request.submissionId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "提交记录不存在"));
         Homework homework = homeworkRepository.findById(submission.homeworkId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "作业不存在"));
@@ -200,7 +243,10 @@ public class AssessmentCommandService {
             // 正确性是派生事实，不接受客户端独立指定，避免分数、错题与报告口径互相矛盾。
             boolean correct = review.score().compareTo(maxScore) == 0;
             SubmissionAnswerDetail detail = answerByQuestion.get(question.questionId());
-            submissionRepository.updateAnswerGrade(detail.id(), review.score(), correct, trimToNull(review.comment()));
+            if (submissionRepository.updateAnswerGrade(detail.id(), review.score(), correct,
+                    trimToNull(review.comment())) != 1) {
+                throw new BusinessException(ErrorCode.CONFLICT, "提交作答状态已变化，请刷新后重试");
+            }
             if (!correct) {
                 submissionRepository.insertMistake(submission.studentId(), question.questionId(), detail.id());
             }

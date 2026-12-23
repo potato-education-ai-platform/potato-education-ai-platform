@@ -3,7 +3,13 @@ package com.mpe.platform.bff.application;
 import com.mpe.platform.common.error.BusinessException;
 import com.mpe.platform.common.error.ErrorCode;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.StudentHomeworkView;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmissionAnswerRequest;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmissionView;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitHomeworkRequest;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitResult;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawHomeworkRequest;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawResult;
+import com.mpe.platform.assessment.application.AssessmentCommandService;
 import com.mpe.platform.assessment.application.AssessmentQueryService;
 import com.mpe.platform.compliance.application.AuditService;
 import com.mpe.platform.curriculum.api.dto.CurriculumDtos.CourseDetailView;
@@ -16,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +30,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,16 +48,20 @@ public class StudentBffService {
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditService auditService;
     private final CurriculumQueryService curriculumQuery;
+    private final AssessmentCommandService assessmentCommandService;
     private final AssessmentQueryService assessmentQueryService;
     private final GovernanceRepository governanceRepository;
     private final Clock clock;
 
     public StudentBffService(NamedParameterJdbcTemplate jdbc, AuditService auditService,
-                             CurriculumQueryService curriculumQuery, AssessmentQueryService assessmentQueryService,
+                             CurriculumQueryService curriculumQuery,
+                             AssessmentCommandService assessmentCommandService,
+                             AssessmentQueryService assessmentQueryService,
                              GovernanceRepository governanceRepository, Clock clock) {
         this.jdbc = jdbc;
         this.auditService = auditService;
         this.curriculumQuery = curriculumQuery;
+        this.assessmentCommandService = assessmentCommandService;
         this.assessmentQueryService = assessmentQueryService;
         this.governanceRepository = governanceRepository;
         this.clock = clock;
@@ -711,6 +723,21 @@ public class StudentBffService {
                     ? java.time.Duration.between(now, hw.dueAt()).getSeconds() : 0L;
             item.put("countdown", countdown);
             item.put("urgent", countdown > 0 && countdown <= 24 * 3600L);
+            List<Map<String, Object>> questionItems = new ArrayList<>();
+            if (hw.questions() != null) {
+                for (var question : hw.questions()) {
+                    Map<String, Object> q = new LinkedHashMap<>();
+                    q.put("id", String.valueOf(question.questionId()));
+                    q.put("questionId", String.valueOf(question.questionId()));
+                    q.put("no", question.order());
+                    q.put("order", question.order());
+                    q.put("type", question.questionType());
+                    q.put("stem", question.stem());
+                    q.put("score", question.score());
+                    questionItems.add(q);
+                }
+            }
+            item.put("questions", questionItems);
             if (hw.submissionId() == null) {
                 todo.add(item);
                 continue;
@@ -719,6 +746,22 @@ public class StudentBffService {
             boolean isGraded = submission.finalScore() != null || "REVIEWED".equals(submission.reviewStatus());
             int answered = submission.answers() == null ? 0 : submission.answers().size();
             int totalQuestions = hw.questions() == null ? 0 : hw.questions().size();
+            List<Map<String, Object>> answerItems = new ArrayList<>();
+            if (submission.answers() != null) {
+                for (var answer : submission.answers()) {
+                    Map<String, Object> a = new LinkedHashMap<>();
+                    a.put("questionId", String.valueOf(answer.questionId()));
+                    a.put("order", answer.order());
+                    a.put("type", answer.questionType());
+                    a.put("stem", answer.stem());
+                    a.put("maxScore", answer.maxScore());
+                    a.put("answerText", answer.answerText() == null ? "" : answer.answerText());
+                    a.put("score", answer.score());
+                    a.put("correct", answer.correct());
+                    a.put("teacherComment", answer.teacherComment() == null ? "" : answer.teacherComment());
+                    answerItems.add(a);
+                }
+            }
             Map<String, Object> receipt = new LinkedHashMap<>();
             receipt.put("no", "SUB-" + submission.id());
             receipt.put("at", submission.submittedAt() == null ? "" : dateFormat.format(submission.submittedAt()));
@@ -738,6 +781,9 @@ public class StudentBffService {
             }
             receipt.put("files", receiptFiles);
             receipt.put("studentNote", submission.contentText() == null ? "" : submission.contentText());
+            receipt.put("answers", answerItems);
+            receipt.put("graded", isGraded);
+            receipt.put("withdrawable", !isGraded && hw.dueAt() != null && hw.dueAt().isAfter(now));
             receipts.put(id, receipt);
             if (!isGraded) {
                 item.put("sub", "提交于 " + receipt.get("at") + " · 等待批改");
@@ -752,8 +798,11 @@ public class StudentBffService {
                     full = full.add(answer.maxScore() == null ? java.math.BigDecimal.ZERO : answer.maxScore());
                     if (!Boolean.TRUE.equals(answer.correct())) {
                         Map<String, Object> w = new LinkedHashMap<>();
+                        w.put("questionId", String.valueOf(answer.questionId()));
                         w.put("no", "第 " + answer.order() + " 题");
                         w.put("point", answer.questionType() == null ? "错题" : answer.questionType());
+                        w.put("question", answer.stem() == null ? "" : answer.stem());
+                        w.put("yourAnswer", answer.answerText() == null ? "" : answer.answerText());
                         w.put("advice", answer.teacherComment() == null || answer.teacherComment().isBlank()
                                 ? "请重新订正并复习该知识点" : answer.teacherComment());
                         wrong.add(w);
@@ -765,6 +814,7 @@ public class StudentBffService {
             result.put("full", full);
             result.put("rank", "—");
             result.put("gradedAt", "—");
+            result.put("answers", answerItems);
             result.put("wrong", wrong);
             results.put(id, result);
             item.put("sub", "得分 " + submission.finalScore() + " / " + full);
@@ -780,10 +830,12 @@ public class StudentBffService {
                 metric("已批改", String.valueOf(graded.size()), "份", "check-circle"),
                 metric("即将截止", String.valueOf(urgentCount), "份", "clock"));
         Map<String, Object> flowScope = new LinkedHashMap<>();
-        flowScope.put("maxPages", 6);
-        flowScope.put("modes", List.of("整页提交（推荐）"));
+        flowScope.put("maxAnswers", 200);
+        flowScope.put("maxTextLength", 10000);
+        flowScope.put("modes", List.of("逐题在线作答"));
         Map<String, Object> submitFlow = new LinkedHashMap<>();
         submitFlow.put("scope", flowScope);
+        submitFlow.put("supported", true);
         submitFlow.put("result", null);
         Map<String, Object> exam = new LinkedHashMap<>();
         exam.put("tags", List.of());
@@ -802,9 +854,67 @@ public class StudentBffService {
         result.put("submitFlow", submitFlow);
         result.put("receipts", receipts);
         result.put("results", results);
-        result.put("submissionUnavailable", true);
-        result.put("message", "作业列表、回执与批改结果读取自已发布作业；文件上传与网页提交尚未接入，提交将明确失败。");
+        result.put("submissionAvailable", true);
+        result.put("message", "作业列表、回执与批改结果读取自已发布作业；请逐题填写答案，提交后在教师批改前可撤回重交。");
         return result;
+    }
+
+    /**
+     * BFF 不接收仅文件名/页数元数据；只有真实逐题答案才进入 assessment 提交事务与回执。
+     */
+    @Transactional
+    public Map<String, Object> submitHomework(AuthPrincipal principal, Map<String, Object> body) {
+        studentScope(principal);
+        Map<String, Object> input = body == null ? Map.of() : body;
+        if (hasFileUploadPayload(input)) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE,
+                    "当前仅支持逐题文字作答，文件/图片上传尚未接入，未保存任何文件或提交记录");
+        }
+        long homeworkId = requiredPositiveLong(input.get("homeworkId"), "homeworkId");
+        String contentText = optionalText(input.get("contentText"), "contentText", 10000);
+        Object rawAnswers = input.get("answers");
+        if (!(rawAnswers instanceof List<?> answerList) || answerList.isEmpty() || answerList.size() > 200) {
+            throw new BusinessException(ErrorCode.VALIDATION, "请逐题填写答案，answers 需包含 1 到 200 道题的作答");
+        }
+        List<SubmissionAnswerRequest> answers = new ArrayList<>();
+        for (Object raw : answerList) {
+            if (!(raw instanceof Map<?, ?> answer)) {
+                throw new BusinessException(ErrorCode.VALIDATION, "answers 每一题必须是包含 questionId 与 answerText 的对象");
+            }
+            long questionId = requiredPositiveLong(answer.get("questionId"), "questionId");
+            String answerText = optionalText(answer.get("answerText"), "answerText", 10000);
+            answers.add(new SubmissionAnswerRequest(questionId, answerText == null ? "" : answerText));
+        }
+        SubmitResult result = assessmentCommandService.submitHomework(principal,
+                new SubmitHomeworkRequest(homeworkId, contentText, null, answers));
+        Map<String, Object> refreshed = homework(principal);
+        Map<?, ?> receipts = (Map<?, ?>) refreshed.get("receipts");
+        Object receipt = receipts == null ? null : receipts.get(String.valueOf(result.homeworkId()));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("ok", true);
+        response.put("homeworkId", String.valueOf(result.homeworkId()));
+        response.put("submissionId", String.valueOf(result.submissionId()));
+        response.put("status", result.status());
+        response.put("reviewStatus", result.reviewStatus());
+        response.put("submittedAt", result.submittedAt().toString());
+        response.put("receipt", receipt);
+        return response;
+    }
+
+    @Transactional
+    public Map<String, Object> withdrawHomework(AuthPrincipal principal, Map<String, Object> body) {
+        studentScope(principal);
+        Map<String, Object> input = body == null ? Map.of() : body;
+        long homeworkId = requiredPositiveLong(input.get("homeworkId"), "homeworkId");
+        WithdrawResult result = assessmentCommandService.withdrawHomework(principal,
+                new WithdrawHomeworkRequest(homeworkId));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("ok", true);
+        response.put("homeworkId", String.valueOf(result.homeworkId()));
+        response.put("submissionId", String.valueOf(result.submissionId()));
+        response.put("status", result.status());
+        response.put("withdrawnAt", result.withdrawnAt().toString());
+        return response;
     }
 
     public Map<String, Object> practice(AuthPrincipal principal) {
@@ -829,6 +939,50 @@ public class StudentBffService {
             case "REJECTED" -> "已驳回";
             default -> "待审批";
         };
+    }
+
+    private boolean hasFileUploadPayload(Map<String, Object> input) {
+        Object files = input.get("files");
+        boolean filesPresent = files instanceof Collection<?> collection ? !collection.isEmpty() : files != null;
+        Object attachment = input.get("attachmentKey");
+        boolean attachmentPresent = attachment != null
+                && !(attachment instanceof String text && text.isBlank());
+        return filesPresent || attachmentPresent;
+    }
+
+    private long requiredPositiveLong(Object value, String field) {
+        if (value == null || value instanceof Boolean) {
+            throw new BusinessException(ErrorCode.VALIDATION, field + " 必须是正整数");
+        }
+        try {
+            BigDecimal number;
+            if (value instanceof Number) {
+                number = new BigDecimal(value.toString());
+            } else if (value instanceof String text && !text.isBlank()) {
+                number = new BigDecimal(text.trim());
+            } else {
+                throw new BusinessException(ErrorCode.VALIDATION, field + " 必须是正整数");
+            }
+            long parsed = number.longValueExact();
+            if (parsed <= 0) {
+                throw new BusinessException(ErrorCode.VALIDATION, field + " 必须是正整数");
+            }
+            return parsed;
+        } catch (ArithmeticException | NumberFormatException exception) {
+            throw new BusinessException(ErrorCode.VALIDATION, field + " 必须是正整数");
+        }
+    }
+
+    private String optionalText(Object value, String field, int maxLength) {
+        if (value == null) return null;
+        if (!(value instanceof String text)) {
+            throw new BusinessException(ErrorCode.VALIDATION, field + " 必须是文本");
+        }
+        if (text.length() > maxLength) {
+            throw new BusinessException(ErrorCode.VALIDATION, field + " 长度不能超过 " + maxLength);
+        }
+        String trimmed = text.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private long insertReturning(String sql, MapSqlParameterSource params) {

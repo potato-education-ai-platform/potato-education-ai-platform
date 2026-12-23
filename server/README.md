@@ -10,10 +10,10 @@
 | API 基础 | 统一 `code / message / traceId / data` 返回；统一异常处理；`X-Trace-Id`；`MPE-*` 错误码；`/v1` 路径；正确使用 HTTP 状态码 |
 | 真实认证 | BCrypt 密码哈希；不透明随机访问令牌（数据库只存 SHA-256 摘要，30 分钟）；HttpOnly 刷新 Cookie（7 天）；刷新令牌轮换，检测到旧令牌重放时撤销后续整条会话链；退出撤销；5 次失败锁定 10 分钟；并发请求下用行锁保证计数不丢失 |
 | 权限隔离 | 登录时必须选择账号具备的角色，**仅当前 `activeRole` 生效**；教师只能访问自己在该班任教学科的作业及提交，班主任身份的数据范围也按其学科任教学关系；学生只能读写本人数据；家长只能查看有效绑定的孩子；管理员只列本校用户 |
-| 组织种子数据 | 演示学校、两个班级、三名学生、两名教师、两名家长、管理员、任教学关系、家长绑定、两个知识点、两道数学题 |
-| 作业主链路 | 教师查看题库 → 发布班级作业 → 学生查看作业并逐题提交 → 教师查看待复核列表并逐题评分 → 正式成绩回写、错题记录、审计记录、Outbox 事件 |
+| 组织种子数据 | 演示学校、两个班级、三名学生、两名教师、两名家长、管理员、任教学关系、家长绑定、两个知识点、两道数学题；`MPE_SEED_ENABLED=true` 且 `MPE_SEED_DEMO_HOMEWORK=true`（默认）时为七年级2班附带一份 PUBLISHED 演示作业（2题/20分，截止时间至少顺延到未来7天），旧演示库启动时幂等补齐 |
+| 作业主链路 | 教师查看题库 → 发布班级作业 → 学生查看作业并逐题提交 → 教师批改前学生可撤回重交 → 教师查看待复核列表并逐题评分 → 正式成绩回写、错题记录、审计记录、Outbox 事件；复核与撤回用提交行排他锁互斥 |
 | 持久化幂等 | `Idem-Key` 必填；按“账号 + 用例 + key”持久化；请求哈希不一致返回 409 `MPE-03-410`；失败事务回滚后同 key 可重试；重放返回首次业务结果 |
-| 异步与报告 | 事务性 Outbox；后台 Worker 轮询；默认首次失败后额外重试 3 次，分别使用 1/5/15 分钟三档退避，第 4 次失败进入 `DEAD`；失败记账用行锁重读当前重试次数；`SUBMISSION_CREATED` 与 `SUBMISSION_REVIEWED` 事件都幂等 upsert 学生报告，提交后 `submittedCount` 即更新，复核后更新 reviewed/成绩指标；学生、已绑定家长可读报告 |
+| 异步与报告 | 事务性 Outbox；后台 Worker 轮询；默认首次失败后额外重试 3 次，分别使用 1/5/15 分钟三档退避，第 4 次失败进入 `DEAD`；失败记账用行锁重读当前重试次数；`SUBMISSION_CREATED`、`SUBMISSION_REVIEWED`、`SUBMISSION_WITHDRAWN` 事件都按当前事实幂等重建学生报告，提交后 `submittedCount` 即更新，撤回待批改提交后 `submittedCount` 减少，已复核成绩指标不变；学生、已绑定家长可读报告 |
 | 课程与学习 | V4 课程表/课时/选课/课时进度/课程审核；教师创建自己课程与课时、提交审核；管理员仅审核本校课程（通过发布/拒绝，教师可修改重提）；学生仅浏览本校 PUBLISHED 课程、选课、更新逐课时不回退进度（播放位置不超时长）、查看逐课时/整体进度并在全部完成时完课 |
 | 内容治理与管理读模型 | V5 通用内容先审后发：学校成员提交 POST/COMMENT 进入 `PENDING_REVIEW`；仅本校管理员可查询审核任务并 APPROVE→PUBLISHED 或 REJECT→REJECTED（条件更新防重复裁决）；作者/本校管理员看详情，学校成员读已发布流；管理员可读本校概览统计与按动作筛选的审计日志 |
 | 通知与社区 | V7—V9 站内通知及未读/已读接口；课程/内容审核结果同事务通知作者。本校已发布帖子流、已发布评论列表、评论（两入口统一）必须关联本校已发布 POST 并限2000字，先审后发且由 V8 CHECK 兜底；点赞按用户唯一、重复赞/取消自然幂等，查看者得到 `likedByMe`、帖子含点赞数/已发布评论数；通知收件箱/未读专用索引 |
@@ -27,6 +27,7 @@
 | 学生端 BFF（社区/消息/直播/作品集边界） | `/v1/bff/student/community` 仅静态分类+空帖子/小组/榜单，`community/{save,groups/join,posts}` 全部501不保存/不发帖；`/messages` 空联系人/通知/会话+明确未接入提示，`messages/send` 501；`/live` 返回 `{empty:true,reason:'live-not-connected'}`，LiveView 显示未接入提示、不显示正在直播/不启用连麦；`/portfolio` 静态分类、空metrics/records，不复制演示奖项。四页已切 BFF。尚余学生 Homework/HomeworkSubmit/Practice/AiTutor 四页 |
 | 学生端 BFF（作业/练习边界） | `/v1/bff/student/homework` 明确 `unavailable:true`，todo/submitted/graded/exam/stats空、submitFlow null、receipts/results {}；`POST /homework/{submit,withdraw}` 501不保存文件/回执/不撤回；`/practice` unavailable:true，entries/weak/weekBars/bank空、accuracy 0。HomeworkView/HomeworkSubmitView/PracticeView 在正常UI前展示未接入提示并切BFF；不伪造作业/提交/回执/练习成绩。AiTutorView 保留既有真实 `/v1/student/ai-tutor` bootstrap 与 `/v1/ai/chat`，不伪造模型凭据 |
 | 学生端 BFF（真实作业读取） | `GET /v1/bff/student/homework` 改为复用 `AssessmentQueryService.studentHomeworks/studentSubmission`，映射真实 PUBLISHED 作业到 todo、真实待批改提交到 submitted、真实已批改结果/评语到 graded/results/receipts；显示真实统计/科目/截止时间。`submissionUnavailable:true` 明确文件上传与网页提交仍未接入，`POST submit/withdraw` 仍501；HomeworkSubmitView 常驻未接入警告，回执按 pageUnit 显示题数。练习题库/作答仍 unavailable。AiTutor 沿用已有真实接口 |
+| 学生端 BFF（真实作业提交/撤回） | `POST /v1/bff/student/homework/submit` 接收 `{homeworkId, contentText?, answers:[{questionId,answerText}]}`，复用真实 assessment 提交；`POST /v1/bff/student/homework/withdraw` 在教师批改前撤回本人待批改提交并允许重交。`GET /v1/bff/student/homework` 新增 `questions`、真实回执 `answers/graded/withdrawable` 与批改结果明细，`submitFlow.supported:true`；`files/attachmentKey` 等文件上传仍明确 422 拒绝，BFF 不保存假文件/假回执。旧 raw `POST /v1/homework/{submit,withdraw}` 保持兼容；练习仍 unavailable。`web/` 文件上传式提交页仍需前端按逐题文字作答契约切换（见根目录 `前端问题清单.md`） |
 | 家长端 BFF（核心） | V18：`/v1/bff/parent/children`（仅本人当前有效绑定的 ACTIVE 孩子、真实班级/学校/学号）、`home`、`report`（仅累计口径：累计已完成课时/累计课程/请假；考试未接入，不造柱状/雷达/考试结论，建议明确非个性化AI）、`schedule`（课表/考勤无真实数据时为空，真实请假记录），`POST /leave`（仅本人绑定孩子、日期今天起365天内、事由1–200、同学生同日PENDING唯一约束+冲突409、真实写 `mpe_student_leave` PENDING+审计）。首页/报告/课表三页已切 BFF；孩子中心、成长档案、作品集、消息、费用、健康、安全、教育、个人资料及设置/绑定码等仍未切/未实现，外部支付/短信/设备管控/健康安全遥测不伪造 |
 | 家长端 BFF（资料/通知/作品集） | V19：`GET /v1/bff/parent/profile`（本人真实显示名/加入月份/绑定孩子数；手机号未建模，明确未绑定；沟通/缴费标未接入）；`POST /notify` 四项提醒偏好白名单持久化到 `mpe_parent_pref` 并审计，但短信/实时推送渠道未接入，只保存开关；`GET /portfolio?childId=` 受绑定 child 限制，无成长档案数据时 chips 分类、overall 0 星并注明、evaluation/records 空，不伪造。Profile/Portfolio 两页切 BFF；ProfileView 本地昵称/手机号编辑仍是本机存储，未接服务端；ChildView/消息/费用/健康/安全/教育等仍未切 |
 | 家长端 BFF（孩子设置） | V20：`GET /children` 现在读取家长+孩子维度持久化的 `mpe_parent_child_setting`（无记录默认2.5h/nightOff/community/gameLimit=true，22:00–07:00），`POST /settings/save` 仅本人绑定孩子、maxHours 1–4 且0.5步长、布尔字段严格校验，upsert并审计；仅权限偏好，设备/应用实际管控未接入不限制孩子设备；`POST /children/{code,bind}` 明确501不生成码、不写待确认关系。ChildView 切 BFF；孩子姓名/共同监护人/邀请家人等仍本机 localStorage，未接服务端。消息/费用/健康/安全/教育等仍未切 |
@@ -34,7 +35,7 @@
 | 家长端 BFF（安全/教育边界） | `GET /v1/bff/parent/safety?childId=` 仅绑定 ACTIVE 孩子：真实读取V20权限偏好，使用记录/异常/管控状态标“未接入”，不伪造设备遥测；SafetyView 切BFF并复用 settings/save，页面常驻警告“仅偏好不控制设备”，时长/夜间/社区/游戏控件均改标未接入偏好，关闭假生效文案，alertsTag按text/tone渲染。`GET /v1/bff/parent/education` 无运营数据源时明确空负载；EducationView 对 education-content-not-connected 显示“家庭教育内容尚未接入”空态，不再用内置演示文章/虚构专家与阅读量填充；Fees/Health 仍未切，不接假支付/健康咨询 |
 | 家长端 BFF（健康/费用边界） | `GET /health?childId=` 仅绑定 ACTIVE 孩子；全部健康指标/评估明确“未接入”，空图表/预约，不提供医疗或心理诊断；`POST /health/counsel` 501不保存预约。`GET /fees?childId=&paid=` 仅绑定孩子；空账单/订单/发票/服务/支付方式、无待缴；`POST /fees/pay` 501不发起支付/不改订单；FeesView 顶部常驻未接入/不会支付警告，HealthView 预约按钮标未接入；两页切BFF。所有家长页面均已切BFF；不伪造支付、医疗、设备管控、短信等外部能力 |
 
-> 上表为各批次交付历史；个别行中“尚未完成”为当时状态。截至 **2026-12-22 最终验收**，管理后台、教师端、家长端和学生端全部可见页面已切 `/v1/bff/*`（学生 AiTutor 继续使用既有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`，不是缺失接口）。尚未接入的内外能力以 unavailable/501/空态明确标注，真实缺口清单见 DEVELOPMENT_LOG 第26节。
+> 上表为各批次交付历史；个别行中“尚未完成/501/submissionUnavailable”为当时状态。截至 **2026-12-23 后端批次**，学生作业已支持真实逐题文字提交与批改前撤回；文件/图片上传和练习仍为明确边界。管理后台、教师端、家长端和学生端其余可见页面均已切 `/v1/bff/*`（学生 AiTutor 继续使用既有真实 `/v1/student/ai-tutor` 与 `/v1/ai/chat`）。尚未接入的内外能力以 unavailable/422/501/空态明确标注。
 | 安全与审计 | 审计日志覆盖作业创建/提交/复核、课程创建/课时创建/提交审核/审核通过/拒绝、选课、进度更新、内容提交/审核通过/拒绝；管理员可查询本校审计日志；通知只能收件人本人读/已读，社区内容仅同校已发布可见；密码/令牌不写日志；刷新令牌只在 HttpOnly Cookie；演示种子默认关闭；空密码/空答案校验；不暴露学生参考答题内容 |
 | 数据库 | Flyway V1—V20：身份、组织、课程与学习进度、作业、提交、复核、错题、报告、通用内容审核、通知/点赞/评论父关系与完整性约束、AI 调用/评测/配额锚点、AI 学校配置/每日用量/视频任务、幂等、Outbox、审计（含本校查询复合索引）、文件元数据、管理员设置 JSON/班级扩展资料/账号首次改密标记、教师偏好/待办状态/班级公告、课时章节/作业类型/教师试题篮、学生偏好/课堂笔记/请假申请、同学生同日单条PENDING生成列唯一约束、家长提醒偏好、家长孩子权限偏好；MySQL 8.0+、InnoDB、utf8mb4 |
 
@@ -130,6 +131,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `MPE_DB_URL` | 基础配置无默认值，必须通过环境注入；`scripts/dev-env.ps1` 会设为本机专用 MySQL 3308 的 `mpe_platform` |
 | `MPE_DB_USERNAME` / `MPE_DB_PASSWORD` | 基础配置无默认值；`scripts/dev-env.ps1` 提供本地 `mpe_app` / `mpe_dev_password`，生产必须用强口令 |
 | `MPE_SEED_ENABLED` | **默认 `false`**；仅开发/测试/演示显式设 `true`；开启后会写入已知弱口令演示账号 |
+| `MPE_SEED_DEMO_HOMEWORK` | 默认 `true`，仅在 `MPE_SEED_ENABLED=true` 时生效；为演示班附带可提交/撤回的已发布数学作业（2题/20分），旧演示库缺失时幂等补齐、已截止时启动顺延到未来7天；测试 profile 显式关闭以隔离旧测试夹具 |
 | `MPE_OUTBOX_ENABLED` | 默认 `true`，定时 Worker 开关；测试 profile 关闭定时器、由测试直接调用处理器 |
 | `MPE_OUTBOX_POLL_MS` | 默认 `2000` |
 | `MPE_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `MPE_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | 登录入口按连接来源固定窗口限速，默认每窗口 `20` 次 / `60` 秒；按解码后路径匹配，超限返回 `429 MPE-02-003`、`Retry-After`、`Cache-Control: no-store` 并保留安全响应头/CORS。不信任 `X-Forwarded-For`，不替代账号 5 次失败锁定策略；计数存于单实例内存（重启清零、多实例不共享），经反向代理部署需由代理限速 |
@@ -158,6 +160,8 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 
 **这些是公开的演示凭据，不是生产账号。** 生产环境保持 `MPE_SEED_ENABLED=false` 并通过正式用户导入/初始化流程创建账号。
 
+种子开启且 `MPE_SEED_DEMO_HOMEWORK=true` 时，`STU12345`/`STU67890` 所在的七年级2班自带已发布作业《一次函数巩固练习（演示）》：2 道数学题、共 20 分，学生登录并完成首次改密后可逐题填写答案提交，教师批改前可撤回重交。图片/PDF 附件上传、独立练习题库与在线考试仍明确未接入。
+
 ## 6. 接口
 
 完整请求/响应、错误码及调用示例见 [`docs/API.md`](docs/API.md)。
@@ -167,9 +171,9 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 1. `POST /v1/auth/login`：可提交前端字段 `{role:"admin", account, password}`（兼容 `loginName`）；响应体含 `accessToken/role/name/mustChangePassword`，并设置 HttpOnly `mpe_access`（Path=/）与 `mpe_refresh`（Path=/v1/auth）Cookie。浏览器前端只需 `credentials:include`，旧 API 客户端仍可用 `Authorization: Bearer`。
 2. 写操作携带唯一的幂等键；现有客户端可用 `Idem-Key`，2026-12-22 前端使用 `Idempotency-Key`，后端两者等价。Cookie 认证的非安全方法在浏览器提供 `Origin` 时会校验来源（`MPE_CORS_ORIGINS` 或同源）；生产必须显式配置实际前端来源，不要设 `SameSite=None` 而不做来源限制。
 3. 教师 `GET /v1/teacher/questions?subjectCode=MATH` 取题，`POST /v1/teacher/homework/create` 发布。
-4. 学生 `GET /v1/student/homework` 查看，`POST /v1/homework/submit` 提交。
+4. 学生 `GET /v1/student/homework` 查看，`POST /v1/homework/submit` 逐题提交；批改前 `POST /v1/homework/withdraw` 撤回。BFF 前端使用 `GET /v1/bff/student/homework`、`POST /v1/bff/student/homework/{submit,withdraw}`。
 5. 教师 `GET /v1/teacher/homework/{homeworkId}/submissions` 查看，`POST /v1/homework/review` 复核。
-6. 提交/复核事务分别提交 `SUBMISSION_CREATED` / `SUBMISSION_REVIEWED` Outbox 事件；Worker 异步写 `mpe_report`。学生 `GET /v1/student/report`；家长 `GET /v1/parent/report?childId=<studentId>`。
+6. 提交/撤回/复核事务分别提交 `SUBMISSION_CREATED` / `SUBMISSION_WITHDRAWN` / `SUBMISSION_REVIEWED` Outbox 事件；Worker 按当前事实异步重建 `mpe_report`。学生 `GET /v1/student/report`；家长 `GET /v1/parent/report?childId=<studentId>`。
 
 ## 7. 数据一致性与安全要点
 
@@ -178,7 +182,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 - **数据范围**：教师发布、查看、复核作业必须存在该班该学科的有效任教学关系；学生提交必须属于当前班级；家长报告必须存在有效绑定；管理员只列本校用户；家长账号没有学校归属，不混入本校用户列表。
 - **幂等**：`Idem-Key` 必填、区分大小写并绑定账号/用例/请求；在业务同一事务中插入记录与保存响应；相同 key 不同请求体返回 409。失败事务整体回滚。记录保留 24 小时，过期后同一 key 可开始新的业务动作；`IdempotencyCleanupJob` 定期分批清理从未复用的过期记录。
 - **Outbox**：复核记录、成绩、错题、审计、Outbox 同事务（Outbox/Audit 写入强制要求已存在事务）；Worker 先 claim 再执行；处理失败事务回滚 claim，再由独立失败记账事务通过行锁重读后递增重试次数；默认首次失败后额外重试 3 次（1/5/15 分钟），第 4 次失败进入 `DEAD`。
-- **报告**：`submittedCount` 统计全部提交，`reviewedCount/earned_total/possible_total/mastery_rate` 只基于已复核提交，`mastery_rate = earned_total / possible_total * 100`（保留 2 位）；提交事件和复核事件均触发投影，投影可重复执行（upsert + version），因此新提交即使尚未复核也会更新提交数。
+- **报告**：`submittedCount` 统计当前全部提交，`reviewedCount/earned_total/possible_total/mastery_rate` 只基于已复核提交，`mastery_rate = earned_total / possible_total * 100`（保留 2 位）；提交、撤回、复核事件均触发投影，投影可重复执行（upsert + version），因此新提交即使尚未复核也会更新提交数，待批改提交撤回后会减少提交数。
 - **密码**：BCrypt；连续失败计数在 `SELECT ... FOR UPDATE` 行锁保护下递增，5 次锁定 10 分钟。
 
 ## 8. Git 与审查
@@ -248,7 +252,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 
 ## 9. 下一步建议
 
-1. 先按前端 2026-12-22 发布逐屏验证真实接口；AI 主线已兼容，其余页面仍按缺失 BFF 继续补齐。
-2. 增加文件上传（预签名）、真实 OCR 队列和 AI 适配器；当前 `attachment_key`/`content_text` 已预留提交扩展点，但未提供上传端点。
+1. 先按前端 2026-12-22 发布逐屏验证真实接口；学生作业后端已支持逐题文字提交/撤回，前端提交页仍需按逐题文字契约切换（见根目录 `前端问题清单.md`），其余未接入页面继续按缺失 BFF 补齐。
+2. 真实文件/图片上传（预签名）、OCR 队列仍待接入；当前 `attachment_key` 已预留但在 BFF 文字提交流程中会明确拒绝非空文件/附件字段，不提供假上传端点。
 3. 在管理员后台 `/admin/ai` 配置真实 API Key（Key 只密文保存）；上线前用沙箱/免费小额度实测 Agnes 模型名与视频参数；其他供应商请实现新 Provider 或加入允许列表并保留限流/隐私/审计/强制人工复核，不得自动发布模型输出。
 4. 真实上线前补：密钥管理、HTTPS、CORS 限域、Cookie 安全、数据加密/脱敏、备份恢复、监控告警、等保和未成年人信息合规评审。

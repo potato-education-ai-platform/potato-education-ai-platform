@@ -52,6 +52,8 @@ mpe:
   seed:
     # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
     enabled: ${MPE_SEED_ENABLED:false}
+    # 仅在学校实验/单机演示的种子模式下附带一份可真实提交、撤回的演示作业。
+    demo-homework: ${MPE_SEED_DEMO_HOMEWORK:true}
   idempotency:
     cleanup-interval-ms: ${MPE_IDEMPOTENCY_CLEANUP_MS:3600000}
   outbox:

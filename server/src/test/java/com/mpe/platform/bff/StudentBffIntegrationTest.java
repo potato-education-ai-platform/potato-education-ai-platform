@@ -240,27 +240,38 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 VALUES (1, ?, 'MATH', 'BFF真实作业', '来自真实assessment作业表', DATE_ADD(NOW(6), INTERVAL 2 DAY),
                     'PUBLISHED', 10.00, ?, NOW(6))
                 """, homeworkClass, homeworkTeacher);
+        long bffHomeworkId = jdbc.queryForObject(
+                "SELECT id FROM mpe_homework WHERE title = 'BFF真实作业'", Long.class);
         mockMvc.perform(get("/v1/bff/student/homework").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unavailable").doesNotExist())
-                .andExpect(jsonPath("$.data.submissionUnavailable").value(true))
+                .andExpect(jsonPath("$.data.submissionUnavailable").doesNotExist())
+                .andExpect(jsonPath("$.data.submissionAvailable").value(true))
                 .andExpect(jsonPath("$.data.todo.length()").value(1))
                 .andExpect(jsonPath("$.data.todo[0].title").value("BFF真实作业"))
                 .andExpect(jsonPath("$.data.todo[0].subject").value("数学"))
                 .andExpect(jsonPath("$.data.todo[0].subjectKey").value("math"))
                 .andExpect(jsonPath("$.data.todo[0].deadline").isNotEmpty())
+                .andExpect(jsonPath("$.data.todo[0].questions").isArray())
                 .andExpect(jsonPath("$.data.submitted").isEmpty())
                 .andExpect(jsonPath("$.data.graded").isEmpty())
                 .andExpect(jsonPath("$.data.exam.title").value("在线考试尚未接入"))
                 .andExpect(jsonPath("$.data.stats.length()").value(4))
                 .andExpect(jsonPath("$.data.subjects.length()").value(2))
-                .andExpect(jsonPath("$.data.submitFlow.scope.modes[0]").value("整页提交（推荐）"));
+                .andExpect(jsonPath("$.data.submitFlow.supported").value(true))
+                .andExpect(jsonPath("$.data.submitFlow.scope.maxAnswers").value(200))
+                .andExpect(jsonPath("$.data.submitFlow.scope.modes[0]").value("逐题在线作答"));
         mockMvc.perform(jsonPost("/v1/bff/student/homework/submit", bearer, "student-homework-submit-1",
-                        Map.of("homeworkId", "1", "mode", "整页提交", "pages", java.util.List.of())))
-                .andExpect(status().isNotImplemented());
+                        Map.of("homeworkId", String.valueOf(bffHomeworkId), "files", java.util.List.of(
+                                Map.of("name", "paper.pdf", "size", 100, "type", "application/pdf")))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("MPE-03-001"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("文件/图片上传尚未接入")));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mpe_submission", Integer.class)).isZero();
         mockMvc.perform(jsonPost("/v1/bff/student/homework/withdraw", bearer, "student-homework-withdraw-1",
-                        Map.of("homeworkId", "1")))
-                .andExpect(status().isNotImplemented());
+                        Map.of("homeworkId", String.valueOf(bffHomeworkId))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MPE-03-404"));
         mockMvc.perform(get("/v1/bff/student/practice").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unavailable").value(true))

@@ -28,8 +28,19 @@ public class SubmissionRepository {
                 SubmissionRepository::map);
     }
 
+    public Optional<Submission> findByIdForUpdate(long id) {
+        return db.queryOne(baseSelect() + " WHERE id = :id FOR UPDATE", new MapSqlParameterSource("id", id),
+                SubmissionRepository::map);
+    }
+
     public Optional<Submission> findByHomeworkAndStudent(long homeworkId, long studentId) {
         return db.queryOne(baseSelect() + " WHERE homework_id = :homeworkId AND student_id = :studentId",
+                new MapSqlParameterSource().addValue("homeworkId", homeworkId).addValue("studentId", studentId),
+                SubmissionRepository::map);
+    }
+
+    public Optional<Submission> findByHomeworkAndStudentForUpdate(long homeworkId, long studentId) {
+        return db.queryOne(baseSelect() + " WHERE homework_id = :homeworkId AND student_id = :studentId FOR UPDATE",
                 new MapSqlParameterSource().addValue("homeworkId", homeworkId).addValue("studentId", studentId),
                 SubmissionRepository::map);
     }
@@ -105,6 +116,20 @@ public class SubmissionRepository {
                 WHERE id = :submissionId AND review_status = 'PENDING'
                 """, new MapSqlParameterSource().addValue("finalScore", finalScore)
                 .addValue("reviewedAt", Timestamp.from(reviewedAt)).addValue("submissionId", submissionId));
+    }
+
+    public int deleteAnswers(long submissionId) {
+        return db.update("DELETE FROM mpe_submission_answer WHERE submission_id = :submissionId",
+                new MapSqlParameterSource("submissionId", submissionId));
+    }
+
+    public int deletePendingSubmission(long submissionId, long studentId) {
+        return db.update("""
+                DELETE FROM mpe_submission
+                WHERE id = :submissionId AND student_id = :studentId
+                  AND status = 'SUBMITTED' AND review_status = 'PENDING'
+                """, new MapSqlParameterSource().addValue("submissionId", submissionId)
+                .addValue("studentId", studentId));
     }
 
     public long insertReview(long submissionId, long reviewerAccountId, BigDecimal totalScore,

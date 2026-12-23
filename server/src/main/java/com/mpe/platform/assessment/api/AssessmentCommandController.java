@@ -6,6 +6,8 @@ import com.mpe.platform.assessment.api.dto.AssessmentDtos.ReviewResult;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.ReviewSubmissionRequest;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitHomeworkRequest;
 import com.mpe.platform.assessment.api.dto.AssessmentDtos.SubmitResult;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawHomeworkRequest;
+import com.mpe.platform.assessment.api.dto.AssessmentDtos.WithdrawResult;
 import com.mpe.platform.assessment.application.AssessmentCommandService;
 import com.mpe.platform.common.api.ApiResponse;
 import com.mpe.platform.common.idempotency.IdempotencyService;
@@ -61,6 +63,17 @@ public class AssessmentCommandController {
             @Valid @RequestBody ReviewSubmissionRequest request) {
         ReviewResult result = idempotencyService.execute(principal.accountId(), "homework:review",
                 idemKey, request, ReviewResult.class, () -> commandService.reviewSubmission(principal, request));
+        return ApiResponse.ok(result);
+    }
+
+    @PostMapping("/homework/withdraw")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<WithdrawResult> withdrawHomework(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestHeader(name = "Idem-Key", required = false) String idemKey,
+            @Valid @RequestBody WithdrawHomeworkRequest request) {
+        WithdrawResult result = idempotencyService.execute(principal.accountId(), "homework:withdraw",
+                idemKey, request, WithdrawResult.class, () -> commandService.withdrawHomework(principal, request));
         return ApiResponse.ok(result);
     }
 }

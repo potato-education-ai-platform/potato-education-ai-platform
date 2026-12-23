@@ -200,7 +200,9 @@ public class StudentBffController {
                                                            @RequestHeader(name = "Idem-Key", required = false) String idemKey,
                                                            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
                                                            @RequestBody(required = false) Map<String, Object> body) {
-        return homeworkAction(principal, "submit", idemKey, idempotencyKey, body);
+        Map<String, Object> request = body == null ? Map.of() : body;
+        return ApiResponse.ok(run(principal, "bff:student:homework:submit", firstKey(idemKey, idempotencyKey),
+                request, () -> service.submitHomework(principal, request)));
     }
 
     @PostMapping("/homework/withdraw")
@@ -208,15 +210,9 @@ public class StudentBffController {
                                                              @RequestHeader(name = "Idem-Key", required = false) String idemKey,
                                                              @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
                                                              @RequestBody(required = false) Map<String, Object> body) {
-        return homeworkAction(principal, "withdraw", idemKey, idempotencyKey, body);
-    }
-
-    private ApiResponse<Map<String, Object>> homeworkAction(AuthPrincipal principal, String action, String idemKey,
-                                                            String idempotencyKey, Map<String, Object> body) {
         Map<String, Object> request = body == null ? Map.of() : body;
-        return ApiResponse.ok(run(principal, "bff:student:homework:" + action, firstKey(idemKey, idempotencyKey), request,
-                () -> service.unsupportedStudentAction(principal, request,
-                        "学生作业提交与撤回尚未接入，未保存文件或提交回执")));
+        return ApiResponse.ok(run(principal, "bff:student:homework:withdraw", firstKey(idemKey, idempotencyKey),
+                request, () -> service.withdrawHomework(principal, request)));
     }
 
     @GetMapping("/practice")

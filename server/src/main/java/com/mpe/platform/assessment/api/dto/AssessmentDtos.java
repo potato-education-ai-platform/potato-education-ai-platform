@@ -110,6 +110,19 @@ public final class AssessmentDtos {
     ) {
     }
 
+    public record WithdrawHomeworkRequest(
+            @NotNull Long homeworkId
+    ) {
+    }
+
+    public record WithdrawResult(
+            long submissionId,
+            long homeworkId,
+            String status,
+            Instant withdrawnAt
+    ) {
+    }
+
     public record ReviewAnswerRequest(
             @NotNull Long questionId,
             @NotNull @DecimalMin("0.00") @Digits(integer = 4, fraction = 2) BigDecimal score,
