@@ -128,6 +128,8 @@ git push origin v0.1.1
 
 ## 文档与许可
 
+- 测试报告后端问题与修复记录：[后端问题清单.md](后端问题清单.md)
+- 测试报告前端遗留问题：[前端问题清单.md](前端问题清单.md)
 - 后端说明：[server/README.md](https://github.com/potato-education-ai-platform/potato-education-ai-platform/blob/feat/backend-mvp/server/README.md)
 - API 文档：[server/docs/API.md](https://github.com/potato-education-ai-platform/potato-education-ai-platform/blob/feat/backend-mvp/server/docs/API.md)
 - 开发日志：[server/docs/DEVELOPMENT_LOG.md](https://github.com/potato-education-ai-platform/potato-education-ai-platform/blob/feat/backend-mvp/server/docs/DEVELOPMENT_LOG.md)
