@@ -107,6 +107,11 @@ public class AccountRepository {
                 .addValue("displayName", displayName));
     }
 
+    public void requirePasswordChange(long accountId) {
+        db.update("UPDATE mpe_account SET must_change_password = 1 WHERE id = :id",
+                new MapSqlParameterSource("id", accountId));
+    }
+
     public long roleId(String code) {
         return db.queryLong("SELECT id FROM mpe_role WHERE code = :code", new MapSqlParameterSource("code", code));
     }

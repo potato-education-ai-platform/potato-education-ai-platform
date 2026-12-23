@@ -2,6 +2,7 @@ package com.mpe.platform.identity.infrastructure;
 
 import com.mpe.platform.common.config.SeedProperties;
 import com.mpe.platform.common.persistence.Db;
+import com.mpe.platform.identity.domain.IdentityModels.Account;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -10,12 +11,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Optional;
 /**
  * 仅用于本地演示/自动化测试的虚构数据；生产环境设置 MPE_SEED_ENABLED=false。
  */
 @Component
 @ConditionalOnProperty(prefix = "mpe.seed", name = "enabled", havingValue = "true")
 public class DemoDataSeeder implements ApplicationRunner {
+    static final String DEMO_COURSE_TITLE = "七年级数学：一次函数入门";
+    private static final List<DemoCredential> DEMO_CREDENTIALS = List.of(
+            new DemoCredential("STU12345", "123456", "STUDENT"),
+            new DemoCredential("TEA12345", "12345678", "TEACHER"),
+            new DemoCredential("PAR12345", "1234567", "PARENT"),
+            new DemoCredential("admin", "12345", "ADMIN"));
+
     private final Db db;
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
@@ -35,6 +45,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         if (seedProperties.enabled() && accountRepository.findByLoginName("STU12345").isEmpty()) {
             seed();
         }
+        upgradeExistingDemoSeed();
     }
 
     /**
@@ -45,6 +56,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         if (accountRepository.findByLoginName("STU12345").isEmpty()) {
             seed();
         }
+        upgradeExistingDemoSeed();
     }
 
     private void seed() {
@@ -87,14 +99,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         insertBinding(guardian1, student1);
         insertBinding(guardian2, student2);
 
-        long course = insertCourse(schoolId, "七年级数学：一次函数入门",
-                "从变量关系出发认识一次函数，学习它的图象与性质。", "MATH", "G7", teacher1Account);
-        insertLesson(course, 1, "认识一次函数",
-                "理解一次函数 y=kx+b（k≠0）的形式，能判断变量之间的一次关系。", 900);
-        insertLesson(course, 2, "一次函数的图象与性质",
-                "通过描点画出一次函数图象，理解 k 与 b 对直线的影响。", 1200);
-        insertEnrollment(course, student1);
-        insertEnrollment(course, student2);
+        ensureDemoCourse(schoolId);
 
         long kp1 = insertKnowledge(schoolId, "MATH-G7-FUNC-01", "MATH", "G7", "一次函数的概念");
         long kp2 = insertKnowledge(schoolId, "MATH-G7-FUNC-02", "MATH", "G7", "一次函数的图象与性质");
@@ -190,6 +195,63 @@ public class DemoDataSeeder implements ApplicationRunner {
                 INSERT INTO mpe_course_enrollment (course_id, student_id, status)
                 VALUES (:courseId, :studentId, 'ACTIVE')
                 """, new MapSqlParameterSource().addValue("courseId", courseId).addValue("studentId", studentId));
+    }
+
+    /**
+     * v0.1.0 的已有演示库不会重新 seed；升级时只补齐仍使用初始密码的演示账号和缺失的演示课程，保持幂等。
+     */
+    private void upgradeExistingDemoSeed() {
+        List<Long> demoSchoolIds = db.query("""
+                SELECT id FROM mpe_school WHERE school_code = 'MPE-DEMO' ORDER BY id LIMIT 1
+                """, new MapSqlParameterSource(), (rs, rowNum) -> rs.getLong(1));
+        if (demoSchoolIds.isEmpty()) return;
+        long schoolId = demoSchoolIds.get(0);
+        for (DemoCredential credential : DEMO_CREDENTIALS) {
+            Optional<Account> optional = accountRepository.findByLoginName(credential.loginName());
+            if (optional.isEmpty()) continue;
+            Account account = optional.get();
+            if (!accountRepository.findRoleCodes(account.id()).contains(credential.role())) continue;
+            boolean sameSchool = "PARENT".equals(credential.role())
+                    ? account.schoolId() == null : Long.valueOf(schoolId).equals(account.schoolId());
+            if (!sameSchool) continue;
+            if (!account.mustChangePassword() && passwordEncoder.matches(credential.initialPassword(),
+                    account.passwordHash())) {
+                accountRepository.requirePasswordChange(account.id());
+            }
+        }
+        ensureDemoCourse(schoolId);
+    }
+
+    private void ensureDemoCourse(long schoolId) {
+        Optional<Account> teacherOptional = accountRepository.findByLoginName("TEA12345");
+        if (teacherOptional.isEmpty()) return;
+        Account teacher = teacherOptional.get();
+        if (!Long.valueOf(schoolId).equals(teacher.schoolId())
+                || !accountRepository.findRoleCodes(teacher.id()).contains("TEACHER")) return;
+        long existing = db.queryLong("""
+                SELECT COUNT(*) FROM mpe_course
+                WHERE school_id = :schoolId AND title = :title AND created_by_account_id = :creator
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId)
+                .addValue("title", DEMO_COURSE_TITLE).addValue("creator", teacher.id()));
+        if (existing > 0) return;
+
+        long course = insertCourse(schoolId, DEMO_COURSE_TITLE,
+                "从变量关系出发认识一次函数，学习它的图象与性质。", "MATH", "G7", teacher.id());
+        insertLesson(course, 1, "认识一次函数",
+                "理解一次函数 y=kx+b（k≠0）的形式，能判断变量之间的一次关系。", 900);
+        insertLesson(course, 2, "一次函数的图象与性质",
+                "通过描点画出一次函数图象，理解 k 与 b 对直线的影响。", 1200);
+        for (String loginName : List.of("STU12345", "STU67890")) {
+            List<Long> studentIds = db.query("""
+                    SELECT s.id FROM mpe_student s JOIN mpe_account a ON a.id = s.account_id
+                    WHERE a.login_name = :login AND s.school_id = :schoolId LIMIT 1
+                    """, new MapSqlParameterSource().addValue("login", loginName).addValue("schoolId", schoolId),
+                    (rs, rowNum) -> rs.getLong(1));
+            if (!studentIds.isEmpty()) insertEnrollment(course, studentIds.get(0));
+        }
+    }
+
+    private record DemoCredential(String loginName, String initialPassword, String role) {
     }
 
     private long insertKnowledge(long schoolId, String code, String subject, String grade, String name) {

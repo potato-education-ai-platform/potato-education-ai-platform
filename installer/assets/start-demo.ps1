@@ -38,7 +38,9 @@ function Get-PortOwner([int]$port) {
     return $null
 }
 function Test-OwnedProcess($process, [string]$expectedPath) {
-    return $process -and $process.Path -and $process.Path.StartsWith($expectedPath, [StringComparison]::OrdinalIgnoreCase)
+    if (-not $process -or -not $process.Path) { return $false }
+    $prefix = $expectedPath.TrimEnd('\') + '\'
+    return $process.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
 }
 function Get-OccupiedMessage([int]$port, $owner) {
     if ($owner) { return "本机端口 $port 已被其他程序占用：$($owner.ProcessName) $($owner.Path)" }
@@ -90,8 +92,9 @@ try {
     } elseif (Test-Port 18080) {
         throw (Get-OccupiedMessage 18080 $null)
     } else {
+        $configArgument = "--spring.config.additional-location=file:$(($configFile -replace '\\','/'))"
         $backendArgs = @('-Xms128m', '-Xmx512m', '-Dfile.encoding=UTF-8', '-jar', "`"$jar`"",
-            "--spring.config.additional-location=file:$(($configFile -replace '\\','/'))")
+            "`"$configArgument`"")
         $p = Start-Process -FilePath $java -ArgumentList $backendArgs -WorkingDirectory $installDir -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $logDir 'backend.out.log') -RedirectStandardError (Join-Path $logDir 'backend.err.log')
         Set-Content -LiteralPath (Join-Path $runDir 'backend.pid') -Value $p.Id

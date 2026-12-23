@@ -43,11 +43,21 @@ function Get-LogTail([string]$name) {
 function Save-RootCredentials([string]$password) {
     $text = "[client]`nprotocol=TCP`nhost=127.0.0.1`nport=$Port`nuser=root`npassword=$password`n"
     [IO.File]::WriteAllText($rootCredentialsFile, $text, [Text.Encoding]::ASCII)
+    Protect-ConfigFile $rootCredentialsFile
 }
 
 function Save-AppCredentials([string]$password) {
     $text = "[client]`nprotocol=TCP`nhost=127.0.0.1`nport=$Port`nuser=edu_demo`npassword=$password`n"
     [IO.File]::WriteAllText($appCredentialsFile, $text, [Text.Encoding]::ASCII)
+    Protect-ConfigFile $appCredentialsFile
+}
+
+function Protect-ConfigFile([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return }
+    try {
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        & icacls.exe $path /inheritance:r /grant:r "*${sid}:F" '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+    } catch {}
 }
 
 function Invoke-RootSql([string]$sql, [bool]$useSavedRoot) {
@@ -91,6 +101,7 @@ if (Test-Path -LiteralPath $configFile) {
     if (-not (Test-Path -LiteralPath (Join-Path $dataDirResolved 'mysql'))) {
         throw "数据库数据目录缺失：$dataDirResolved。请备份配置后修复或重建数据目录。"
     }
+    Protect-ConfigFile $configFile
     if (Test-LocalPort $Port) {
         $configText = [IO.File]::ReadAllText($configFile, [Text.Encoding]::UTF8)
         $match = [regex]::Match($configText, '(?m)^\s*password:\s*"([^"]+)"')
@@ -204,6 +215,7 @@ logging:
     name: "$((Join-Path $logDir 'backend.log') -replace '\\', '/')"
 "@
     [IO.File]::WriteAllText($configFile, $yml, [Text.UTF8Encoding]::new($false))
+    Protect-ConfigFile $configFile
 } finally {
     Stop-TemporaryMySql $temporary
 }

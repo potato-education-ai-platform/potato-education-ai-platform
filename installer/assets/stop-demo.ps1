@@ -9,7 +9,8 @@ function Stop-Owned([string]$pidFile, [string]$expectedPath) {
     $raw = (Get-Content -LiteralPath $pidFile -Raw).Trim()
     if ($raw -match '^\d+$') {
         $p = Get-Process -Id ([int]$raw) -ErrorAction SilentlyContinue
-        if ($p -and $p.Path -and $p.Path.StartsWith($expectedPath, [StringComparison]::OrdinalIgnoreCase)) {
+        $prefix = $expectedPath.TrimEnd('\') + '\'
+        if ($p -and $p.Path -and $p.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         }
     }
