@@ -30,7 +30,8 @@ export interface AuthChangePasswordPayload {
 }
 
 export interface AuthUpdateAccountPayload {
-  account: string
+  // D-19：账号设置页账号可留空（表示保持当前账号）；首次设置仍使用 AuthChangePasswordPayload 的必填 account。
+  account?: string
   name: string
   password?: string
   confirmPassword?: string
@@ -205,8 +206,8 @@ export const authProvider: AuthProvider = {
           const pwErr = localAuth.passwordRuleError(newPassword, confirm)
           if (pwErr) return { ok: false, field: pwErr.field, message: pwErr.message }
         }
-        if (changing) await localAuth.updateLocalAccount(role, payload.account, payload.name, newPassword)
-        else await localAuth.updateLocalAccount(role, payload.account, payload.name)
+        if (changing) await localAuth.updateLocalAccount(role, payload.account || '', payload.name, newPassword)
+        else await localAuth.updateLocalAccount(role, payload.account || '', payload.name)
         return { ok: true }
       } catch (e) {
         return opResultFromError(e)
@@ -220,7 +221,9 @@ export const authProvider: AuthProvider = {
       const pwErr = await validateNewPassword(rawPassword, confirm)
       if (pwErr) return { ok: false, field: pwErr.field, message: pwErr.message }
     }
-    const body: Record<string, unknown> = { role: role, account: payload.account, name: payload.name }
+    // D-19：账号留空/仅空白时发送空字符串 account:''，后端将其视为保持当前登录账号；非空账号仍按输入发送。
+    const account = typeof payload.account === 'string' ? payload.account.trim() : ''
+    const body: Record<string, unknown> = { role: role, account: account, name: payload.name }
     if (rawPassword.length > 0) body.password = rawPassword
     try {
       await httpPost('/v1/auth/account', body, { idempotencyKey: newIdempotencyKey('account') })

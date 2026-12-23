@@ -165,9 +165,12 @@ export async function saveLocalAccount(role: AuthRole, account: string, name: st
 // 修改账号或显示名称时保留原密码摘要；只有显式传入非空 newPassword 时才重算摘要。
 // 必须已有格式有效的本机账号记录，否则抛出校验错误（不会用内置默认密码摘要悄悄建号）。
 export async function updateLocalAccount(role: AuthRole, account: string, name: string, newPassword?: string): Promise<void> {
-  const fieldError = accountFieldError(account, name)
-  if (fieldError) throw new LocalAuthValidationError(fieldError.message, fieldError.field)
   const existing = readStoredAccount(role)
+  // D-19：账号设置页账号留空（trim 后为空）表示保持当前账号；非空但非法仍按字段报错，显示名称照常校验。
+  const acc = normalizeAccount(account || '')
+  const nextAccount = acc || (existing ? existing.account : '')
+  const fieldError = accountFieldError(nextAccount, name)
+  if (fieldError) throw new LocalAuthValidationError(fieldError.message, fieldError.field)
   if (!existing) throw new LocalAuthValidationError('尚未设置本机账号，请先完成首次账号设置。', 'account')
   let passwordHash = existing.passwordHash
   if (typeof newPassword === 'string' && newPassword.length > 0) {
@@ -181,7 +184,7 @@ export async function updateLocalAccount(role: AuthRole, account: string, name: 
     passwordHash = nextHash
   }
   writeStoredAccount(role, {
-    account: normalizeAccount(account),
+    account: nextAccount,
     name: normalizeDisplayName(name),
     passwordHash: passwordHash,
     updatedAt: new Date().toISOString()

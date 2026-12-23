@@ -23,7 +23,7 @@ export const SCREENS: ScreenDef[] = [
   { id: 'student-classroom', path: '/student/classroom', role: 'student', title: '在线课堂', layout: 'D' },
   { id: 'student-live', path: '/student/live', role: 'student', title: '直播课堂', layout: 'D' },
   { id: 'student-homework', path: '/student/homework', role: 'student', title: '作业与考试', subtitle: '按时完成作业，巩固每日所学知识', hero: true, heroTheme: 'campus', states: ['default', 'empty', 'error'], layout: 'B' },
-  { id: 'student-homework-submit', path: '/student/homework/submit', role: 'student', title: '作业提交', subtitle: '拍照 / 上传 → 确认范围 → 提交，3 步完成', hero: true, heroTheme: 'campus', states: ['upload', 'scope', 'receipt', 'result'], layout: 'B', ready: true },
+  { id: 'student-homework-submit', path: '/student/homework/submit', role: 'student', title: '作业提交', subtitle: '逐题填写文字答案，提交后查看回执与批改结果', hero: true, heroTheme: 'campus', states: ['answer', 'receipt', 'result'], layout: 'B', ready: true },
   { id: 'student-practice', path: '/student/practice', role: 'student', title: '练习中心', subtitle: '精准刷题巩固，攻克每一个薄弱知识点', hero: true, heroTheme: 'campus', layout: 'E' },
   { id: 'student-ai-tutor', path: '/student/ai-tutor', role: 'student', title: 'AI 学伴', subtitle: '不会就问，随时都在', states: ['default', 'loading', 'degraded'], layout: 'C' },
   { id: 'student-growth', path: '/student/growth', role: 'student', title: '成长报告', subtitle: '记录每一次进步，见证更好的自己', hero: true, heroTheme: 'data', layout: 'A' },

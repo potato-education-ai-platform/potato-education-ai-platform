@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { normalizeHomeworkQuestions } from '@/utils/homework'
 import type { StatItem } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
@@ -13,9 +14,11 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import FilterEmpty from '@/components/common/FilterEmpty.vue'
 import Icon from '@/components/common/Icon.vue'
 
+// 学生作业列表：待完成 / 已提交 / 已批改 / 在线考试（诚实边界）。
+// 数据读取自 GET /v1/bff/student/homework；提交、回执、结果统一落在 /student/homework/submit。
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/homework')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/homework')
 
 const subject = ref('all')
 const sort = ref('default')
@@ -24,6 +27,18 @@ const page = ref(1)
 const pageSize = 4
 const jump = ref<number | string>(1)
 
+function isObj(v: unknown): v is Record<string, any> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+function textOf(v: unknown, fallback = ''): string {
+  if (typeof v === 'string') return v.trim() ? v.trim() : fallback
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v)
+  return fallback
+}
+function objList(v: unknown): any[] {
+  return Array.isArray(v) ? v.filter(isObj) : []
+}
+
 /* ---------- 加载失败：接口错误与演示控制台「错误」共用同一套提示 ---------- */
 const showError = computed(function () { return !!error.value || ui.state === 'error' })
 function retryLoad() {
@@ -31,20 +46,72 @@ function retryLoad() {
   reload()
 }
 
-/* ---------- 待完成数据：统计卡 / Tab 计数 / 列表 / 总数 / 分页同源 ---------- */
+/* ---------- 数据源与筛选选项（字段缺失安全兜底） ---------- */
 // 演示控制台「空」按数据场景模拟接口返回待完成为空（todo: []），而不是用空态卡盖住列表；
 // 空态的唯一判据仍是 todoCount === 0，统计卡、Tab、筛选与分页随之同源变化。
 const todoSource = computed<any[]>(function () {
   if (!data.value) return []
   if (ui.state === 'empty') return []
-  return Array.isArray(data.value.todo) ? data.value.todo : []
+  return objList(data.value.todo)
+})
+const submittedList = computed<any[]>(function () {
+  return data.value ? objList(data.value.submitted) : []
+})
+const gradedList = computed<any[]>(function () {
+  return data.value ? objList(data.value.graded) : []
 })
 const todoCount = computed(function () { return todoSource.value.length })
 const urgentCount = computed(function () {
   return todoSource.value.filter(function (h: any) { return h.urgent === true }).length
 })
+
+const subjectOptions = computed(function () {
+  const raw = data.value && Array.isArray(data.value.subjects) ? data.value.subjects.filter(isObj) : []
+  const list = raw.map(function (s: any) {
+    return { key: textOf(s.key, 'all'), label: textOf(s.label, '全部科目') }
+  })
+  if (!list.some(function (s: any) { return s.key === 'all' })) list.unshift({ key: 'all', label: '全部科目' })
+  return list
+})
+const sortOptions = computed(function () {
+  const raw = data.value && Array.isArray(data.value.sorts) ? data.value.sorts.filter(isObj) : []
+  const list = raw.map(function (s: any) {
+    return { key: textOf(s.key, 'default'), label: textOf(s.label, '综合排序') }
+  })
+  // sorts 缺 default 时本地补「综合排序」，保持默认排序选项可见且选中
+  if (!list.some(function (s: any) { return s.key === 'default' })) list.unshift({ key: 'default', label: '综合排序' })
+  return list
+})
+watch(subjectOptions, function (opts) {
+  if (!opts.some(function (o: any) { return o.key === subject.value })) subject.value = 'all'
+})
+watch(sortOptions, function (opts) {
+  if (!opts.some(function (o: any) { return o.key === sort.value })) sort.value = 'default'
+})
+
 const stats = computed<StatItem[]>(function () {
-  const list: StatItem[] = (data.value && data.value.stats) || []
+  const raw = data.value && Array.isArray(data.value.stats) ? data.value.stats.filter(isObj) : []
+  const list: StatItem[] = raw.length
+    ? raw.map(function (s: any) {
+      const item: StatItem = {
+        label: textOf(s.label, '统计'),
+        value: textOf(s.value, '0'),
+        icon: textOf(s.icon, 'clipboard')
+      }
+      const unit = textOf(s.unit)
+      if (unit) item.unit = unit
+      if (s.trend === 'up' || s.trend === 'down' || s.trend === 'flat') item.trend = s.trend
+      const trendText = textOf(s.trendText)
+      if (trendText) item.trendText = trendText
+      if (s.dark === true) item.dark = true
+      return item
+    })
+    : [
+      { label: '待完成', value: String(todoCount.value), unit: '份', icon: 'clipboard' },
+      { label: '已提交', value: String(submittedList.value.length), unit: '份', icon: 'send' },
+      { label: '已批改', value: String(gradedList.value.length), unit: '份', icon: 'check-circle' },
+      { label: '即将截止', value: String(urgentCount.value), unit: '份', icon: 'clock' }
+    ]
   return list.map(function (s: StatItem) {
     if (s.label === '待完成') return { ...s, value: String(todoCount.value) }
     if (s.label === '即将截止') return { ...s, value: String(urgentCount.value) }
@@ -232,18 +299,49 @@ function isExpired(h: any): boolean {
 }
 function leftText(h: any): string { return fmtLeft(remainingSeconds(h)) }
 
-/* ---------- 学科色标 / 跳转目标 ---------- */
-function subjectTone(key: string): string {
+/* ---------- 学科色标 / 卡片摘要 / 跳转目标 ---------- */
+function subjectTone(key: unknown): string {
   return key === 'math' ? 'tag-warn' : key === 'chinese' ? 'tag-bad' : 'tag-info'
 }
-// 跳转目标（规格书 Q-13）：待完成 → 提交向导第 1 步；已提交 → 回执；已批改 → 批改结果
+function questionCount(h: any): number {
+  if (!isObj(h)) return 0
+  if (Array.isArray(h.questions)) return normalizeHomeworkQuestions(h.questions).length
+  const n = Number(h.questionCount)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+function subSummary(r: any): string {
+  const parts: string[] = []
+  const n = questionCount(r)
+  if (n > 0) parts.push('共 ' + n + ' 题')
+  const sub = textOf(r && r.sub)
+  if (sub) parts.push(sub)
+  return parts.join(' · ')
+}
+function tagData(r: any, fallbackText: string, fallbackTone: string): { text: string; tone: string } {
+  const t = isObj(r && r.tag) ? r.tag : null
+  const tone = textOf(t && t.tone)
+  return {
+    text: textOf(t && t.text, fallbackText),
+    tone: tone === 'ok' || tone === 'warn' || tone === 'bad' || tone === 'info' ? tone : fallbackTone
+  }
+}
+function tagClass(r: any, fallbackText: string, fallbackTone: string): string {
+  return 'tag-' + tagData(r, fallbackText, fallbackTone).tone
+}
+function tagText(r: any, fallbackText: string, fallbackTone: string): string {
+  return tagData(r, fallbackText, fallbackTone).text
+}
+// 跳转目标（契约）：待完成 → step=answer；已提交 → step=receipt；已批改 → step=result
 function go(id: string) {
-  router.push({ path: '/student/homework/submit', query: { id: id, step: 'upload' } })
+  if (!id) return
+  router.push({ path: '/student/homework/submit', query: { id: id, step: 'answer' } })
 }
 function openReceipt(id: string) {
+  if (!id) return
   router.push({ path: '/student/homework/submit', query: { id: id, step: 'receipt' } })
 }
 function openResult(id: string) {
+  if (!id) return
   router.push({ path: '/student/homework/submit', query: { id: id, step: 'result' } })
 }
 
@@ -255,6 +353,10 @@ defineOptions({ name: 'student-homework-HomeworkView' })
 .hw-toolbar { margin-top: 16px; gap: 12px; align-items: center; min-height: 38px; }
 .hw-tabs { margin-top: 16px; }
 .hw-grid { margin-top: 16px; }
+.hw-card-title { font-size: 14px; font-weight: 600; margin-top: 8px; overflow-wrap: anywhere; }
+.hw-list-title { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.hw-list-sub { display: block; overflow-wrap: anywhere; white-space: normal; }
+.hw-empty { margin-top: 16px; }
 /* 让骨架卡片网格占满真实 4 卡网格的高度，加载完成时不推动分页 */
 .hw-skeleton .hw-grid { min-height: 225px; grid-auto-rows: 1fr; }
 .hw-pager { min-height: 56px; }
@@ -286,6 +388,7 @@ defineOptions({ name: 'student-homework-HomeworkView' })
   outline-offset: -2px;
   background: var(--color-surface-2);
 }
+.list-item-btn .li-main { min-width: 0; flex: 1; }
 
 /* 加载骨架：复用真实组件的网格与尺寸类，加载完不跳动 */
 .sk-ico { width: 22px; height: 22px; border-radius: 6px; }
@@ -370,19 +473,19 @@ defineOptions({ name: 'student-homework-HomeworkView' })
     </div>
 
     <!-- 加载失败（接口错误 / 故障注入 / 演示控制台「错误」） -->
-    <AlertBar v-else-if="showError" tone="bad" title="作业列表加载失败">
+    <AlertBar v-else-if="showError" tone="bad" role="alert" title="作业列表加载失败">
       {{ error || '列表暂时没能加载出来，请稍后重新加载。' }}
       <template #ops><button class="btn btn-sm" type="button" @click="retryLoad">重新加载</button></template>
     </AlertBar>
 
     <template v-else-if="data">
-      <section class="stats">
+      <section v-if="stats.length" class="stats">
         <StatCard v-for="s in stats" :key="s.label" :item="s" />
       </section>
 
       <!-- 工具条：仅待完成 Tab 且存在待办时出现；空态隐藏筛选与分页 -->
       <section v-if="tab === 'todo' && todoCount > 0" class="row row-between row-wrap hw-toolbar">
-        <Chips v-model="subject" :options="data.subjects" />
+        <Chips v-model="subject" :options="subjectOptions" />
         <div class="row row-wrap" style="gap: 8px; align-items: center">
           <button
             v-if="hasTimed"
@@ -393,7 +496,7 @@ defineOptions({ name: 'student-homework-HomeworkView' })
             @click="toggleDemoExpired"
           >{{ demoExpired ? '恢复计时' : '立即到期' }}</button>
           <select v-model="sort" class="select" style="width: auto" aria-label="排序方式">
-            <option v-for="s in data.sorts" :key="s.key" :value="s.key">{{ s.label }}</option>
+            <option v-for="s in sortOptions" :key="s.key" :value="s.key">{{ s.label }}</option>
           </select>
         </div>
       </section>
@@ -405,7 +508,7 @@ defineOptions({ name: 'student-homework-HomeworkView' })
       <!-- 待完成 -->
       <template v-if="tab === 'todo'">
         <!-- 空态：唯一判据 todoCount === 0（全量待办为空），筛选、分页、空态卡出现条件互斥 -->
-        <div v-if="todoCount === 0" class="card" style="margin-top: 16px">
+        <div v-if="todoCount === 0" class="card hw-empty" data-testid="hw-todo-empty">
           <EmptyState scene="celebrate" title="太棒了，作业都完成啦！" desc="继续保持，去做组练习巩固一下吧～">
             <template #action>
               <button class="btn btn-primary btn-sm" type="button" @click="router.push('/student/practice')">去练习中心</button>
@@ -414,18 +517,19 @@ defineOptions({ name: 'student-homework-HomeworkView' })
         </div>
 
         <!-- 筛选无结果：有待办但没有命中当前学科 -->
-        <div v-else-if="total === 0" class="card" style="margin-top: 16px">
+        <div v-else-if="total === 0" class="card hw-empty">
           <FilterEmpty :text="subject === 'all' ? '暂无待完成作业' : '该学科下暂无待完成作业'" />
         </div>
 
         <template v-else>
           <div class="grid grid-4 hw-grid">
-            <article v-for="h in pagedTodo" :key="h.id" class="card">
+            <article v-for="(h, i) in pagedTodo" :key="h.id || i" class="card" data-testid="hw-todo-card">
               <div class="card-body">
-                <span class="tag" :class="subjectTone(h.subjectKey)">{{ h.subject }}</span>
-                <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ h.title }}</div>
-                <div class="hint num" style="margin-top: 8px">发布：{{ h.publish }}</div>
-                <div class="hint num" style="margin-top: 2px">截止：{{ h.deadline }}</div>
+                <span class="tag" :class="subjectTone(h.subjectKey)">{{ textOf(h.subject, '作业') }}</span>
+                <div class="hw-card-title">{{ textOf(h.title, '作业') }}</div>
+                <div v-if="questionCount(h) > 0" class="hint num" style="margin-top: 6px">共 {{ questionCount(h) }} 题</div>
+                <div class="hint num" style="margin-top: 8px">发布：{{ textOf(h.publish, '—') }}</div>
+                <div class="hint num" style="margin-top: 2px">截止：{{ textOf(h.deadline, '—') }}</div>
                 <div v-if="isTimed(h)" style="margin-top: 8px">
                   <span class="tag num" :class="isExpired(h) ? 'tag-bad' : 'tag-warn'">
                     <Icon name="clock" :size="12" />
@@ -473,52 +577,67 @@ defineOptions({ name: 'student-homework-HomeworkView' })
       </template>
 
       <!-- 已提交 -->
-      <div v-else-if="tab === 'submitted'" class="card" style="margin-top: 16px">
-        <div class="card-body card-body-flush">
-          <button v-for="r in data.submitted" :key="r.id" class="list-item list-item-btn" type="button" @click="openReceipt(r.id)">
-            <span class="li-main">
-              <span class="li-title" style="display: block; font-size: 14px">{{ r.title }}</span>
-              <span class="li-sub num" style="display: block">{{ r.sub }}</span>
-            </span>
-            <span class="tag" :class="'tag-' + r.tag.tone">{{ r.tag.text }}</span>
-            <Icon name="chev-r" :size="14" class="li-chev" />
-          </button>
+      <template v-else-if="tab === 'submitted'">
+        <div v-if="submittedList.length === 0" class="card hw-empty" data-testid="hw-submitted-empty">
+          <EmptyState title="还没有已提交的作业" desc="完成待完成的作业并提交后，可以在这里查看提交回执。">
+            <template #action>
+              <button class="btn btn-primary btn-sm" type="button" @click="tab = 'todo'">去待完成</button>
+            </template>
+          </EmptyState>
         </div>
-      </div>
-
-      <!-- 已批改 -->
-      <div v-else-if="tab === 'graded'" class="card" style="margin-top: 16px">
-        <div class="card-body card-body-flush">
-          <button v-for="r in data.graded" :key="r.id" class="list-item list-item-btn" type="button" @click="openResult(r.id)">
-            <span class="li-main">
-              <span class="li-title" style="display: block; font-size: 14px">{{ r.title }}</span>
-              <span class="li-sub num" style="display: block">{{ r.sub }}</span>
-            </span>
-            <span class="tag tag-ok num">{{ r.tag.text }}</span>
-            <Icon name="chev-r" :size="14" class="li-chev" />
-          </button>
-        </div>
-      </div>
-
-      <!-- 在线考试 -->
-      <div v-else class="card" style="margin-top: 16px">
-        <div class="card-body">
-          <div class="row row-between row-start" style="gap: 16px">
-            <div class="grow">
-              <div class="row row-wrap" style="gap: 8px">
-                <span v-for="t in data.exam.tags" :key="t" class="tag tag-info">{{ t }}</span>
-              </div>
-              <div style="font-size: 14px; font-weight: 600; margin-top: 8px">{{ data.exam.title }}</div>
-              <div class="hint num" style="margin-top: 4px">
-                开始时间：{{ data.exam.start }} · 时长 {{ data.exam.duration }} 分钟 · 满分 {{ data.exam.total }} 分
-              </div>
-            </div>
-            <button class="btn btn-primary btn-sm" type="button" @click="router.push('/student/practice')">
-              进入考试<Icon name="chev-r" :size="14" />
+        <div v-else class="card hw-empty">
+          <div class="card-body card-body-flush">
+            <button v-for="(r, i) in submittedList" :key="r.id || i" class="list-item list-item-btn" type="button" data-testid="hw-submitted-row" @click="openReceipt(r.id)">
+              <span class="li-main">
+                <span class="li-title hw-list-title">{{ textOf(r.title, '作业') }}</span>
+                <span class="li-sub num hint hw-list-sub">{{ subSummary(r) }}</span>
+              </span>
+              <span class="tag" :class="tagClass(r, '待批改', 'info')">{{ tagText(r, '待批改', 'info') }}</span>
+              <Icon name="chev-r" :size="14" class="li-chev" />
             </button>
           </div>
         </div>
+      </template>
+
+      <!-- 已批改 -->
+      <template v-else-if="tab === 'graded'">
+        <div v-if="gradedList.length === 0" class="card hw-empty" data-testid="hw-graded-empty">
+          <EmptyState title="还没有已批改的作业" desc="老师完成批改后，得分和逐题结果会显示在这里。">
+            <template #action>
+              <button class="btn btn-primary btn-sm" type="button" @click="tab = 'todo'">去待完成</button>
+            </template>
+          </EmptyState>
+        </div>
+        <div v-else class="card hw-empty">
+          <div class="card-body card-body-flush">
+            <button v-for="(r, i) in gradedList" :key="r.id || i" class="list-item list-item-btn" type="button" data-testid="hw-graded-row" @click="openResult(r.id)">
+              <span class="li-main">
+                <span class="li-title hw-list-title">{{ textOf(r.title, '作业') }}</span>
+                <span class="li-sub num hint hw-list-sub">{{ subSummary(r) }}</span>
+              </span>
+              <span class="tag num" :class="tagClass(r, '已批改', 'ok')">{{ tagText(r, '已批改', 'ok') }}</span>
+              <Icon name="chev-r" :size="14" class="li-chev" />
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <!-- 在线考试：诚实边界，不展示假考试 / 假时间 / 假按钮 -->
+      <div v-else class="card hw-empty" data-testid="hw-exam-boundary">
+        <EmptyState scene="desk" title="在线考试尚未接入" desc="目前作业列表支持逐题文字作答、提交回执与批改结果查看；在线考试安排请以老师的课堂通知为准。">
+          <template #action>
+            <button class="btn btn-primary btn-sm" type="button" @click="router.push('/student/practice')">去练习中心</button>
+          </template>
+        </EmptyState>
       </div>
     </template>
+
+    <div v-else class="card hw-empty">
+      <EmptyState title="暂时没有拿到作业数据" desc="请重新加载作业列表。">
+        <template #action>
+          <button class="btn btn-primary btn-sm" type="button" @click="reload()">重新加载</button>
+        </template>
+      </EmptyState>
+    </div>
   </div>
 </template>

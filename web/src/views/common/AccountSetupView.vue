@@ -50,7 +50,7 @@ const backTo = computed(function () {
 const lead = computed(function () {
   if (!allowed.value) return '此页面仅对已通过登录验证的用户开放。'
   if (isFirst.value) return '已通过初始密码验证，请设置你以后使用的登录账号、显示名称和新的登录密码；保存后将自动进入对应工作台，原初始密码立即失效。'
-  if (fromAccount.value) return '在这里修改登录账号、显示名称或登录密码；保存后立即生效并返回工作台。密码留空表示保持原密码不变。'
+  if (fromAccount.value) return '在这里修改登录账号、显示名称或登录密码；保存后立即生效并返回工作台。账号留空表示保持当前账号，密码留空表示保持原密码不变。'
   return '此页面仅对已通过登录验证的用户开放。'
 })
 
@@ -78,6 +78,14 @@ const password = ref('')
 const confirmPassword = ref('')
 const fieldErrors = reactive<{ account: string; name: string; password: string; confirmPassword: string }>({
   account: '', name: '', password: '', confirmPassword: ''
+})
+// 账号留空说明仅在账号设置页（from=account 且非首次）出现；首次登录设置仍必须填写新账号。
+const accountDescribedBy = computed(function () {
+  const ids: string[] = []
+  if (!isFirst.value) ids.push('setup-account-hint')
+  if (fieldErrors.account) ids.push('setup-account-error')
+  ids.push('setup-status')
+  return ids.join(' ')
 })
 const formError = ref('')
 const saving = ref(false)
@@ -164,9 +172,12 @@ async function submit() {
     const needPassword = firstNow || changingPassword
     let firstBad: FieldKey | '' = ''
 
-    if (acc.length < 3) { fieldErrors.account = '账号至少需要 3 个字符。'; firstBad = firstBad || 'account' }
-    else if (acc.length > 40) { fieldErrors.account = '账号不能超过 40 个字符。'; firstBad = firstBad || 'account' }
-    else if (/\s/.test(acc)) { fieldErrors.account = '账号不能包含空格。'; firstBad = firstBad || 'account' }
+    // D-19：账号设置页（from=account 且非 first=1）账号留空表示保持当前账号；非空时仍校验 3-40 且不含空格。首次设置仍必填。
+    if (acc.length > 0 || firstNow) {
+      if (acc.length < 3) { fieldErrors.account = '账号至少需要 3 个字符。'; firstBad = firstBad || 'account' }
+      else if (acc.length > 40) { fieldErrors.account = '账号不能超过 40 个字符。'; firstBad = firstBad || 'account' }
+      else if (/\s/.test(acc)) { fieldErrors.account = '账号不能包含空格。'; firstBad = firstBad || 'account' }
+    }
     if (!display) { fieldErrors.name = '请填写姓名或显示名称。'; firstBad = firstBad || 'name' }
     else if (display.length > 30) { fieldErrors.name = '显示名称不能超过 30 个字符。'; firstBad = firstBad || 'name' }
     if (needPassword) {
@@ -205,7 +216,8 @@ async function submit() {
       ui.toast('新密码已保存，正在进入' + option.label + '工作台')
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
     } else {
-      session.setAccount(acc)
+      // 账号留空沿用当前登录账号：不用空值覆盖 session.account（setAccount('') 会清空预填账号）。
+      if (acc) session.setAccount(acc)
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
       ui.toast('账号与安全设置已保存')
     }
@@ -235,8 +247,8 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         <h1 id="setup-title">{{ pageTitle }}</h1>
         <p class="setup-lead">{{ lead }}</p>
         <ol v-if="allowed" class="setup-steps">
-          <li><span class="num">01</span><div><b>{{ current.label }}账号</b><small>仅修改本端账号资料</small></div></li>
-          <li><span class="num">02</span><div><b>{{ isFirst ? '设置登录密码' : '按需更新密码' }}</b><small>{{ isFirst ? '至少 6 位，不得与内置初始密码相同，保存后原初始密码失效' : '不修改密码时请将两项留空；新密码不得与内置初始密码相同' }}</small></div></li>
+          <li><span class="num">01</span><div><b>{{ current.label }}账号</b><small>{{ isFirst ? '首次设置必须填写新的登录账号' : '账号留空表示保持当前账号' }}</small></div></li>
+          <li><span class="num">02</span><div><b>{{ isFirst ? '设置登录密码' : '按需更新密码' }}</b><small>{{ isFirst ? '至少 6 位，不得与内置初始密码相同，保存后原初始密码失效' : '密码留空表示保持原密码不变；新密码不得与内置初始密码相同' }}</small></div></li>
           <li><span class="num">03</span><div><b>{{ isFirst ? '自动进入工作台' : '保存后返回工作台' }}</b><small>切换账号需先退出登录再重新验证</small></div></li>
         </ol>
       </section>
@@ -255,7 +267,8 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         <form class="setup-form" novalidate @submit.prevent="submit">
           <div class="setup-field">
             <label for="setup-account">{{ current.title }}</label>
-            <input id="setup-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountPlaceholder" maxlength="40" :disabled="saving" :aria-invalid="!!fieldErrors.account" :aria-describedby="fieldErrors.account ? 'setup-account-error setup-status' : 'setup-status'" />
+            <input id="setup-account" ref="accountInput" v-model="account" type="text" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" :placeholder="accountPlaceholder" maxlength="40" :disabled="saving" :aria-invalid="!!fieldErrors.account" :aria-describedby="accountDescribedBy" />
+            <p v-if="!isFirst" id="setup-account-hint" class="setup-field-hint">账号留空表示保持当前账号；如需更换，请填写 3-40 个字符且不含空格的登录账号。</p>
             <p v-if="fieldErrors.account" id="setup-account-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.account }}</p>
           </div>
           <div class="setup-field">
@@ -354,4 +367,5 @@ defineOptions({ name: 'common-view-AccountSetupView' })
 @media (prefers-reduced-motion: reduce) { .setup-role, .setup-back { transition: none; } }
 .setup-field-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--color-danger); font-size: 12px; line-height: 1.6; }
 .setup-field-error .ico { flex-shrink: 0; margin-top: 2px; }
+.setup-field-hint { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.6; }
 </style>

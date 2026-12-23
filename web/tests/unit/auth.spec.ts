@@ -172,8 +172,51 @@ describe('首次登录 / 改密 / 改密后原初始密码失效（M0-3）', () 
     // 不一致 / 长度错误字段 confirm / password
     expect(await authProvider.updateAccount('teacher', { account: 'TEA99999', name: '王老师', password: 'Abcdef1!', confirmPassword: 'Abcdef2!' })).toMatchObject({ ok: false, field: 'confirm' })
     expect(await authProvider.updateAccount('teacher', { account: 'TEA99999', name: '王老师', password: '123', confirmPassword: '123' })).toMatchObject({ ok: false, field: 'password' })
-    // 账号错误字段
-    expect(await authProvider.updateAccount('teacher', { account: ' ', name: '王老师' })).toMatchObject({ ok: false, field: 'account' })
+    // D-19：账号留空 / 仅空格表示保持当前账号，不再报错
+    expect(await authProvider.updateAccount('teacher', { account: '', name: '王老师' })).toMatchObject({ ok: true })
+    expect((await readLocalAccount('teacher'))?.account).toBe('TEA99999')
+    expect(await authProvider.updateAccount('teacher', { account: ' ', name: '王老师' })).toMatchObject({ ok: true })
+    expect((await readLocalAccount('teacher'))?.account).toBe('TEA99999')
+  })
+
+  it('D-19 updateAccount：账号留空/空格沿用当前账号；非空非法账号仍报错；留空可改显示名与密码且旧密码失效', async () => {
+    // 首次设置教师账号 TEA12345（首次设置仍必填账号）
+    expect((await authProvider.changePassword('teacher', { account: 'TEA12345', name: '王老师', password: NEW_PW, confirmPassword: NEW_PW })).ok).toBe(true)
+    // account 为 '' / 仅空格 / 缺省：均保持当前账号 TEA12345
+    expect(await authProvider.updateAccount('teacher', { account: '', name: '王老师甲' })).toMatchObject({ ok: true })
+    expect(await readLocalAccount('teacher')).toMatchObject({ account: 'TEA12345', name: '王老师甲' })
+    expect((await authProvider.login('teacher', 'TEA12345', NEW_PW)).status).toBe('ok')
+    expect(await authProvider.updateAccount('teacher', { account: '   ', name: '王老师乙' })).toMatchObject({ ok: true })
+    expect(await readLocalAccount('teacher')).toMatchObject({ account: 'TEA12345', name: '王老师乙' })
+    expect(await authProvider.updateAccount('teacher', { name: '王老师丙' })).toMatchObject({ ok: true })
+    expect(await readLocalAccount('teacher')).toMatchObject({ account: 'TEA12345', name: '王老师丙' })
+    // 非空非法账号（过短 / 含空格 / 超 40）仍字段级报错且不写盘
+    const beforeBad = localStorage.getItem('mpe-local-account-v1:teacher')
+    for (const bad of ['ab', 'has space', 'a'.repeat(41)]) {
+      expect(await authProvider.updateAccount('teacher', { account: bad, name: '王老师丙' })).toMatchObject({ ok: false, field: 'account' })
+    }
+    expect(localStorage.getItem('mpe-local-account-v1:teacher')).toBe(beforeBad)
+    // 留空账号改密码成功；旧密码失效、新密码可登录，账号仍为 TEA12345
+    const NEW_PW2 = 'Another#Pass2027'
+    expect(await authProvider.updateAccount('teacher', { account: '', name: '王老师丁', password: NEW_PW2, confirmPassword: NEW_PW2 })).toMatchObject({ ok: true })
+    expect((await readLocalAccount('teacher'))?.account).toBe('TEA12345')
+    expect((await authProvider.login('teacher', 'TEA12345', NEW_PW)).status).toBe('bad')
+    const relogin = await authProvider.login('teacher', 'TEA12345', NEW_PW2)
+    expect(relogin.status).toBe('ok')
+    expect(relogin.name).toBe('王老师丁')
+    // 底层 localAuth：空白沿用原账号；非空非法报 field account；显示名称仍校验；未建号时不得静默建号
+    await updateLocalAccount('teacher', '', '王老师戊')
+    expect(await readLocalAccount('teacher')).toMatchObject({ account: 'TEA12345', name: '王老师戊' })
+    await expect(updateLocalAccount('teacher', 'ab', '王老师戊')).rejects.toMatchObject({ field: 'account' })
+    await expect(updateLocalAccount('teacher', 'has space', '王老师戊')).rejects.toMatchObject({ field: 'account' })
+    await expect(updateLocalAccount('teacher', 'a'.repeat(41), '王老师戊')).rejects.toMatchObject({ field: 'account' })
+    await expect(updateLocalAccount('teacher', '', '   ')).rejects.toMatchObject({ field: 'name' })
+    await expect(updateLocalAccount('parent', '', '家长')).rejects.toBeInstanceOf(LocalAuthValidationError)
+    // 首次设置 saveLocalAccount 账号必填保持
+    await expect(saveLocalAccount('student', '', '名', NEW_PW)).rejects.toMatchObject({ field: 'account' })
+    await expect(saveLocalAccount('student', '  ', '名', NEW_PW)).rejects.toMatchObject({ field: 'account' })
+    // 首次改密 changePassword 账号必填与校验不变
+    expect(await authProvider.changePassword('student', { account: '', name: '马小薯', password: NEW_PW, confirmPassword: NEW_PW })).toMatchObject({ ok: false, field: 'account' })
   })
 
   it('底层 localAuth：saveLocalAccount/updateLocalAccount 抛 LocalAuthValidationError 并带字段', async () => {

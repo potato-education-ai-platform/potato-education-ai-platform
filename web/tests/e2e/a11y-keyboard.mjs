@@ -23,7 +23,18 @@ export default async function run({ browser, baseUrl, qaDir }) {
     { name: 'desktop-1440', width: 1440, height: 900, mobile: false, font: 'base' }
   ]
   const rolePages = {
-    student: [['student-home', '/student/home'], ['student-ai-tutor', '/student/ai-tutor'], ['student-homework', '/student/homework']],
+    student: [
+      ['student-home', '/student/home'],
+      ['student-ai-tutor', '/student/ai-tutor'],
+      ['student-homework', '/student/homework'],
+      ['student-homework-submit', '/student/homework', async (page) => {
+        // R2：作业提交页改为逐题文字作答；从列表点第一份待完成进入（默认无 id 时 UI 也可能直接展示第一份待完成）
+        const btn = page.locator('button, a').filter({ hasText: /去完成|开始作答/ }).first()
+        if (await btn.count() > 0) await btn.click().catch(() => {})
+        await page.waitForFunction(() => location.hash.includes('/student/homework/submit'), null, { timeout: 5000 }).catch(() => {})
+        await settle(page, 360)
+      }]
+    ],
     teacher: [['teacher-home', '/teacher/home'], ['teacher-ai', '/teacher/ai'], ['teacher-analytics', '/teacher/analytics']],
     parent: [['parent-home', '/parent/home'], ['parent-children', '/parent/children'], ['parent-fees', '/parent/fees'], ['parent-ai', '/parent/ai']],
     admin: [
@@ -284,7 +295,7 @@ export default async function run({ browser, baseUrl, qaDir }) {
   const lines = [
     '马铃薯教育前端 · axe-core 无障碍扫描摘要',
     '时间：' + axeSummary.time,
-    '扫描页次：' + axeResults.length + '（390×844 与 1440×900 各 17 个代表页）',
+    '扫描页次：' + axeResults.length + '（390×844 与 1440×900 各 ' + Math.round(axeResults.length / scanViewports.length) + ' 个代表页）',
     '违规节点总数：' + total + '；serious+critical 节点：' + scTotal,
     '按影响级别：' + JSON.stringify(byImpact),
     ''
