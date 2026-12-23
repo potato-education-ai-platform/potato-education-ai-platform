@@ -7,6 +7,7 @@
 - 默认分支 `main`：前端交付与下载说明
 - 完整后端、BFF、数据库迁移、MSI 打包源码与发布工作流：[`feat/backend-mvp`](https://github.com/potato-education-ai-platform/potato-education-ai-platform/tree/feat/backend-mvp)
 - 当前发布：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
+- 在线预览：[马铃薯教育 AI 学习平台预览站](https://8qoycna4v1hf3.space.mcode.cn/)
 
 ## Windows 单机演示版下载安装教程
 
