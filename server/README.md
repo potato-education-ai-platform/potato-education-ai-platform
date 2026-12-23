@@ -132,6 +132,7 @@ Compose 使用 MySQL 8.0、端口 `3308:3306` 与 `8080:8080`，与本地 MySQL 
 | `MPE_SEED_ENABLED` | **默认 `false`**；仅开发/测试/演示显式设 `true`；开启后会写入已知弱口令演示账号 |
 | `MPE_OUTBOX_ENABLED` | 默认 `true`，定时 Worker 开关；测试 profile 关闭定时器、由测试直接调用处理器 |
 | `MPE_OUTBOX_POLL_MS` | 默认 `2000` |
+| `MPE_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `MPE_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | 登录入口按连接来源固定窗口限速，默认每窗口 `20` 次 / `60` 秒；按解码后路径匹配，超限返回 `429 MPE-02-003`、`Retry-After`、`Cache-Control: no-store` 并保留安全响应头/CORS。不信任 `X-Forwarded-For`，不替代账号 5 次失败锁定策略；计数存于单实例内存（重启清零、多实例不共享），经反向代理部署需由代理限速 |
 | `MPE_IDEMPOTENCY_CLEANUP_MS` | 默认 `3600000`（1 小时），定时分批清理超过 24 小时的幂等记录 |
 | `MPE_BCRYPT_STRENGTH` | 默认 `12`；测试 profile 为 `4` 加速 |
 | `MPE_ACCESS_TOKEN_TTL_MINUTES` / `MPE_REFRESH_TOKEN_TTL_DAYS` | 默认 `30` / `7` |

@@ -10,6 +10,9 @@ mpe:
   security:
     bcrypt-strength: 4
     cookie-secure: false
+    login-rate-limit:
+      # 现有集成测试在同一 JVM/回环地址大量登录；限速由 LoginRateLimitIntegrationTest 单独验证。
+      max-attempts-per-window: 100000
   seed:
     enabled: true
   outbox:

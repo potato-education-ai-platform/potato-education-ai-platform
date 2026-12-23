@@ -36,6 +36,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, TokenAuthenticationFilter tokenFilter,
                                                    ObjectMapper objectMapper,
+                                                   LoginRateLimiter loginRateLimiter,
                                                    CorsConfigurationSource corsConfigurationSource) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
@@ -65,7 +66,9 @@ public class SecurityConfig {
                                 writeError(response, objectMapper, ErrorCode.UNAUTHENTICATED))
                         .accessDeniedHandler((request, response, ex) ->
                                 writeError(response, objectMapper, ErrorCode.FORBIDDEN)))
-                .addFilterBefore(tokenFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(tokenFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new LoginRateLimitFilter(loginRateLimiter, objectMapper),
+                        TokenAuthenticationFilter.class);
         return http.build();
     }
 

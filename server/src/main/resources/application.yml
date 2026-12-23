@@ -45,6 +45,10 @@ mpe:
     cookie-secure: ${MPE_COOKIE_SECURE:true}
     cookie-same-site: ${MPE_COOKIE_SAME_SITE:Lax}
     cors-allowed-origins: ${MPE_CORS_ORIGINS:}
+    login-rate-limit:
+      # 按连接来源的固定窗口登录尝试上限；账号 5 次失败锁定策略保持不变。
+      max-attempts-per-window: ${MPE_LOGIN_RATE_LIMIT_MAX_ATTEMPTS:20}
+      window-seconds: ${MPE_LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
   seed:
     # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
     enabled: ${MPE_SEED_ENABLED:false}
