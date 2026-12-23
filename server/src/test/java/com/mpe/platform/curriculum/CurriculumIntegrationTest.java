@@ -82,7 +82,8 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isConflict());
 
         // 审核前学生不可见，管理员可在本校本校待审列表看到并审批。
-        assertThat(getData("/v1/student/courses", student)).isEmpty();
+        assertThat(getData("/v1/student/courses", student).findValuesAsText("id"))
+                .doesNotContain(String.valueOf(courseId));
         mockMvc.perform(get("/v1/student/courses/" + courseId).header(HttpHeaders.AUTHORIZATION, student.bearer()))
                 .andExpect(status().isNotFound());
         JsonNode pending = getData("/v1/admin/courses?status=PENDING_REVIEW", admin);
@@ -114,10 +115,11 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
 
         // 学生列表仅见已发布课程，可选课并记进度。
         JsonNode list = getData("/v1/student/courses?subjectCode=MATH", student);
-        assertThat(list).hasSize(1);
-        assertThat(list.get(0).path("lessonCount").asInt()).isEqualTo(2);
-        assertThat(list.get(0).path("totalDurationSeconds").asInt()).isEqualTo(1800);
-        assertThat(list.get(0).path("enrolled").asBoolean()).isFalse();
+        assertThat(list).hasSize(2);
+        JsonNode createdCourse = courseById(list, courseId);
+        assertThat(createdCourse.path("lessonCount").asInt()).isEqualTo(2);
+        assertThat(createdCourse.path("totalDurationSeconds").asInt()).isEqualTo(1800);
+        assertThat(createdCourse.path("enrolled").asBoolean()).isFalse();
         JsonNode detailBefore = getData("/v1/student/courses/" + courseId, student);
         assertThat(detailBefore.path("lessons")).hasSize(2);
         assertThat(detailBefore.path("enrolled").asBoolean()).isFalse();
@@ -165,14 +167,15 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
         assertThat(midDetail.path("enrolled").asBoolean()).isTrue();
         assertThat(midDetail.path("progressPercent").asInt()).isEqualTo(50);
         assertThat(midDetail.path("lessonProgress")).hasSize(1);
-        assertThat(getData("/v1/student/courses", student).get(0).path("progressPercent").asInt()).isEqualTo(50);
+        assertThat(courseById(getData("/v1/student/courses", student), courseId)
+                .path("progressPercent").asInt()).isEqualTo(50);
 
         perform(student, "/v1/student/lessons/" + lesson2Id + "/progress",
                 "progress-lesson2-001", progressBody(100, 1200))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("COMPLETED"));
         JsonNode finalList = getData("/v1/student/courses", student);
-        assertThat(finalList.get(0).path("progressPercent").asInt()).isEqualTo(100);
+        assertThat(courseById(finalList, courseId).path("progressPercent").asInt()).isEqualTo(100);
         Map<String, Object> enrollmentRow = jdbc.queryForMap(
                 "SELECT status, completed_at FROM mpe_course_enrollment WHERE id = ?", enrollmentId);
         assertThat(enrollmentRow.get("status")).isEqualTo("COMPLETED");
@@ -239,7 +242,8 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
         perform(admin, "/v1/admin/courses/" + courseId + "/review", "scope-approve-002",
                 Map.of("decision", "APPROVE")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-        assertThat(getData("/v1/student/courses", student)).hasSize(1);
+        assertThat(getData("/v1/student/courses", student).findValuesAsText("id"))
+                .contains(String.valueOf(courseId));
         perform(student, "/v1/student/lessons/" + lessonId + "/progress", "progress-not-enrolled",
                 progressBody(10, 10)).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("MPE-03-001"));
@@ -254,6 +258,13 @@ class CurriculumIntegrationTest extends IntegrationTestSupport {
                 .header("Idem-Key", key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)));
+    }
+
+    private JsonNode courseById(JsonNode courses, long courseId) {
+        for (JsonNode course : courses) {
+            if (course.path("id").asLong() == courseId) return course;
+        }
+        throw new AssertionError("course not found: " + courseId);
     }
 
     private JsonNode getData(String path, LoginSession session) throws Exception {

@@ -27,6 +27,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
                 ? incoming : UUID.randomUUID().toString().replace("-", "");
         MDC.put("traceId", traceId);
         response.setHeader("X-Trace-Id", traceId);
+        response.setHeader("Content-Language", "zh-CN");
         try {
             chain.doFilter(request, response);
         } finally {
@@ -34,4 +35,3 @@ public class TraceIdFilter extends OncePerRequestFilter {
         }
     }
 }
-

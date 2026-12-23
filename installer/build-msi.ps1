@@ -47,6 +47,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $WixBin 'candle.exe'))) {
         Write-Host 'Downloading WiX Toolset 3.14.1...'
         Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip -UseBasicParsing
     }
+    $expectedWixSha256 = '6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31'
+    $actualWixSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualWixSha256 -ne $expectedWixSha256) { throw "WiX 下载包 SHA256 校验失败：$actualWixSha256" }
     Expand-Archive -LiteralPath $zip -DestinationPath $WixBin -Force
 }
 $candle = Join-Path $WixBin 'candle.exe'
@@ -78,13 +81,13 @@ try {
 Push-Location $serverDir
 try {
     if (-not $SkipTests) {
-        & $mvn -B -ntp test
+        & $mvn -B -ntp "-Drevision=$Version" test
         if ($LASTEXITCODE -ne 0) { throw '后端全量测试失败。' }
     }
-    & $mvn -B -ntp -Pwith-web -DskipTests package
+    & $mvn -B -ntp "-Drevision=$Version" -Pwith-web -DskipTests package
     if ($LASTEXITCODE -ne 0) { throw '后端 with-web 打包失败。' }
 } finally { Pop-Location }
-$jar = Join-Path $serverDir 'target\mpe-backend-0.1.0-SNAPSHOT.jar'
+$jar = Join-Path $serverDir "target\mpe-backend-$Version.jar"
 if (-not (Test-Path -LiteralPath $jar)) { throw '打包后的后端 JAR 不存在。' }
 
 # 3) Staging payload.

@@ -447,18 +447,8 @@ class AiRuntimeIntegrationTest extends IntegrationTestSupport {
     }
 
     private Cookie authenticatedCookie(String account, String password, String role) throws Exception {
-        MvcResult result = mockMvc.perform(withJson(post("/v1/auth/login"),
-                Map.of("account", account, "password", password, "role", role)))
-                .andExpect(status().isOk())
-                .andReturn();
-        JsonNode data = mapper.readTree(result.getResponse().getContentAsString()).path("data");
-        assertThat(data.path("role").asText()).isEqualTo(role);
-        assertThat(data.path("name").asText()).isNotBlank();
-        assertThat(data.path("mustChangePassword").asBoolean()).isFalse();
-        Cookie cookie = result.getResponse().getCookie("mpe_access");
-        assertThat(cookie).isNotNull();
-        assertThat(cookie.isHttpOnly()).isTrue();
-        return cookie;
+        LoginSession session = login(account, password, role);
+        return new Cookie("mpe_access", session.accessToken());
     }
 
     private MockHttpServletRequestBuilder withJson(MockHttpServletRequestBuilder builder, Object body)

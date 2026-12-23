@@ -214,4 +214,119 @@ class AuthIntegrationTest extends IntegrationTestSupport {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void seededAccountsMustChangePasswordBeforeUsingBff() throws Exception {
+        assertThat(jdbc.queryForList("""
+                SELECT must_change_password FROM mpe_account
+                WHERE login_name IN ('STU12345', 'TEA12345', 'PAR12345', 'admin')
+                """, Boolean.class)).containsOnly(true);
+
+        MvcResult firstLogin = mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "account", "STU12345", "password", "123456", "role", "student"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mustChangePassword").value(true))
+                .andReturn();
+        Cookie access = firstLogin.getResponse().getCookie("mpe_access");
+        assertThat(access).isNotNull();
+        mockMvc.perform(get("/v1/bff/student/home").cookie(access))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("首次登录必须先修改初始密码"));
+
+        mockMvc.perform(post("/v1/auth/first-password").cookie(access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU12345", "name", "马小薯",
+                                "password", "SecurePass#2026"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/bff/student/home").cookie(access))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "account", "STU12345", "password", "123456", "role", "student"))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void passwordChangeRejectsBuiltInInitialPasswordAndCurrentPassword() throws Exception {
+        LoginSession session = login("STU12345", "123456", "STUDENT");
+        String current = changedPassword("STU12345");
+        mockMvc.perform(post("/v1/auth/account").header(HttpHeaders.AUTHORIZATION, session.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU12345", "name", "马小薯",
+                                "password", "12345678", "currentPassword", current))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("新密码不能与内置初始密码相同"));
+        mockMvc.perform(post("/v1/auth/account").header(HttpHeaders.AUTHORIZATION, session.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU12345", "name", "马小薯",
+                                "password", current, "currentPassword", current))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("新密码不能与当前密码相同"));
+
+        MvcResult firstLogin = mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "account", "STU67890", "password", "123456", "role", "student"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mustChangePassword").value(true))
+                .andReturn();
+        Cookie access = firstLogin.getResponse().getCookie("mpe_access");
+        mockMvc.perform(post("/v1/auth/first-password").cookie(access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU67890", "name", "李同学",
+                                "password", "12345678"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("新密码不能与内置初始密码相同"));
+        mockMvc.perform(post("/v1/auth/first-password").cookie(access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU67890", "name", "李同学",
+                                "password", "123456"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("新密码不能与内置初始密码相同"));
+        mockMvc.perform(post("/v1/auth/first-password").cookie(access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "STU67890", "name", "李同学",
+                                "password", "NewPassword#2026"))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void accountSettingsAllowUpdatingWithoutReenteringLoginName() throws Exception {
+        LoginSession session = login("STU12345", "123456", "STUDENT");
+        mockMvc.perform(post("/v1/auth/account").header(HttpHeaders.AUTHORIZATION, session.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "role", "student", "account", "", "name", "马小薯新名",
+                                "password", "SecondPassword#2026",
+                                "currentPassword", changedPassword("STU12345")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("马小薯新名"))
+                .andExpect(jsonPath("$.data.passwordChanged").value(true));
+        Map<String, Object> row = jdbc.queryForMap("""
+                SELECT login_name, display_name, must_change_password FROM mpe_account WHERE id = ?
+                """, session.accountId());
+        assertThat(row.get("login_name")).isEqualTo("STU12345");
+        assertThat(row.get("display_name")).isEqualTo("马小薯新名");
+    }
+
+    @Test
+    void browserSecurityHeadersAndChineseContentLanguageArePresent() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy",
+                        org.hamcrest.Matchers.containsString("default-src 'self'")))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Permissions-Policy",
+                        org.hamcrest.Matchers.containsString("camera=(self)")))
+                .andExpect(header().string("Content-Language", "zh-CN"));
+    }
 }

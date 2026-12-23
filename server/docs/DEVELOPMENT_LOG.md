@@ -546,3 +546,12 @@
 - GitHub：新增 `.github/workflows/release-msi.yml`，标签 `v*` 触发 Windows runner 测试+固定 MySQL 运行时+启动本地测试库+构建 MSI+上传 artifact+创建 GitHub Release；`workflow_dispatch` 仅构建 artifact；README 与 `installer/README.md` 说明下载/账号/升级/数据保留。
 - Oracle 下载端点在 GitHub runner 返回 Technical Difficulties（首次标签运行 51103045917 失败）；将本地已验收的裁剪 MySQL 9.7.0 运行时（56.3MB，zip SHA256 4b7e504a069b1760a96b332e84afab386f1c90c7e56840aef74d8cf82295a080）发布到独立预发布 `runtime-mysql-9.7.0`，工作流改为从 GitHub 下载并强制校验 SHA256。修复 commit 04c0586，分支手动触发 51104373225 success；重新打 v0.1.0 标签触发 51105593651 success，已发布 `EduPotato Demo v0.1.0` Release，资产 MSI(104,717,293 bytes)/.sha256，下载后 SHA256 与 release 文件一致（2e35a5d500d8a22d23f80aeab2e247c6b24fd5587c12193d25ed3ffe8f485928）。
 - 本地最终验证：0.1.0→0.1.1 覆盖升级 exit0 且 config 哈希不变，升级后 health UP/首页200，再卸载 exit0、数据保留；另从 GitHub Release 实际下载 MSI 做全新安装，首次初始化 MySQL 与随机凭据成功，快捷方式启动后四端登录及核心 BFF 通过（健康刚 UP 后第一次 admin/teacher 登录遇到 seed 尚未完成的短暂 401，2 秒后重试均通过）；卸载 exit0、目录/快捷方式/进程清理、端口释放、数据保留。未做代码签名（公开展示下载时 SmartScreen 可能提示未知发布者）。
+
+## 30. 2026-12-23：测试报告后端问题修复
+
+- 依据《软件测试报告》V2.0：只修后端及后端运行支撑，不改 `web/`；前端遗留问题记录在根目录 [前端问题清单.md](../../前端问题清单.md)，后端修复与保留项记录在 [后端问题清单.md](../../后端问题清单.md)。
+- 认证/账号：`DemoDataSeeder.createAccount` 改用 `insertRequiringPasswordChange`；`AccountSettingsService` 拒绝 5 个已知内置初始密码、拒绝等于当前密码的新密码，非首次账号设置允许账号为空沿用当前登录名（首次改密仍必填账号）。测试辅助 `IntegrationTestSupport.login` 通过真实 `/v1/auth/first-password` 完成种子账号首次改密并兼容首次失败后使用测试新密码重试。
+- 种子/安全头：种子增加 1 门已发布数学课程、2 课时及学生选课；`SecurityConfig` 增加 CSP/Referrer-Policy/Permissions-Policy，`TraceIdFilter` 增加 `Content-Language: zh-CN`。相关课程数旧断言更新为 1，并补 4 个认证/安全回归测试。
+- 版本：`server/pom.xml` 使用 `${revision}`（默认 0.1.0-SNAPSHOT），`installer/build-msi.ps1` 的测试/打包传 `-Drevision=<Version>` 并按该版本找 JAR；Dockerfile 用通配符；未签名构建产物/版本测试 MSI 0.1.1 的 Manifest `Implementation-Version: 0.1.1`。
+- 安装脚本：新装 bootstrap 生成随机 root 密码，保存 `%LOCALAPPDATA%\EduPotatoData\config\mysql-root.cnf` 与 `mysql-app.cnf`（当前用户目录）；`stop-demo.ps1` 用 root 凭据关闭 MySQL并保留旧版兼容；旧版空密码 root 数据在 bootstrap 检测后自动改为随机密码。bootstrap 对已有配置校验数据目录，并在 MySQL 运行时用应用账号实际连接；错误信息带日志摘要。`start-demo.ps1` 每次启动校验配置，命名 mutex 防重复启动，并按进程路径判断 33306/18080 端口占用者。build-msi 固定 WiX 下载 SHA256；安装 README 快捷方式名/账号口径同步。
+- 验证：`mvn -B -ntp test` **38/38**；临时数据目录测 bootstrap 新装、坏配置报错、旧版空 root 迁移、root 无密码连接失败、root/app 凭据连接成功；隔离安装目录测试并发启动只启动一次后端、健康/首页200、admin/student mustChangePassword=true 且 BFF 403、学生首次改密后首页有种子课程、stop-demo 后端口释放；本地 MSI 0.1.1 构建成功但未发布 GitHub Release。保留：D-13 登录风控、D-14 本机 HTTP Secure Cookie 边界、D-11 裁剪/GPLv2合规、D-07 Authenticode 签名。

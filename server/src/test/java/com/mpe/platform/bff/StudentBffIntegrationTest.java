@@ -53,16 +53,21 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                         Map.of("phone", "13800138000")))
                 .andExpect(status().isUnprocessableEntity());
 
-        // 初始没有已选课程：首页为空态但不是假数据。
+        // 演示种子自带最小课程/课时/选课，首页今日课程和课程列表不再为空。
         mockMvc.perform(get("/v1/bff/student/home").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.todayCourse").doesNotExist())
+                .andExpect(jsonPath("$.data.todayCourse.title").value("七年级数学：一次函数入门"))
+                .andExpect(jsonPath("$.data.todayCourse.progress").value(0))
+                .andExpect(jsonPath("$.data.todayCourse.total").value(2))
                 .andExpect(jsonPath("$.data.metrics.length()").value(4))
+                .andExpect(jsonPath("$.data.metrics[0].value").value("1"))
                 .andExpect(jsonPath("$.data.tasks").isEmpty())
                 .andExpect(jsonPath("$.data.aiAssistant.actionRoute").value("/student/ai"));
         mockMvc.perform(get("/v1/bff/student/courses").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.list").isEmpty());
+                .andExpect(jsonPath("$.data.list.length()").value(1))
+                .andExpect(jsonPath("$.data.list[0].title").value("七年级数学：一次函数入门"))
+                .andExpect(jsonPath("$.data.list[0].enrolled").value(true));
 
         // 插入一个真实发布课程（两个课时）并给当前学生选课。
         long teacherAccount = jdbc.queryForObject("SELECT id FROM mpe_account WHERE login_name = 'TEA12345'", Long.class);
@@ -82,13 +87,14 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO mpe_course_enrollment (course_id, student_id) VALUES (?, ?)", courseId, studentId);
         mockMvc.perform(get("/v1/bff/student/courses").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.list[0].title").value("学生补测课程"))
-                .andExpect(jsonPath("$.data.list[0].lessons").value(2))
-                .andExpect(jsonPath("$.data.list[0].enrolled").value(true))
-                .andExpect(jsonPath("$.data.list[0].action").value("继续学习"));
+                .andExpect(jsonPath("$.data.list.length()").value(2))
+                .andExpect(jsonPath("$.data.list[1].title").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.list[1].lessons").value(2))
+                .andExpect(jsonPath("$.data.list[1].enrolled").value(true))
+                .andExpect(jsonPath("$.data.list[1].action").value("继续学习"));
         mockMvc.perform(get("/v1/bff/student/home").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.todayCourse.title").value("学生补测课程"))
+                .andExpect(jsonPath("$.data.todayCourse.title").value("七年级数学：一次函数入门"))
                 .andExpect(jsonPath("$.data.todayCourse.progress").value(0));
         mockMvc.perform(get("/v1/bff/student/course-detail").param("id", String.valueOf(courseId))
                         .header("Authorization", bearer))

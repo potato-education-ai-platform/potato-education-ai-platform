@@ -1,6 +1,8 @@
 param([string]$InstallDir = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'SilentlyContinue'
-$runDir = Join-Path (Join-Path $env:LOCALAPPDATA 'EduPotatoData') 'run'
+$dataDir = Join-Path $env:LOCALAPPDATA 'EduPotatoData'
+$runDir = Join-Path $dataDir 'run'
+$rootCredentialsFile = Join-Path $dataDir 'config\mysql-root.cnf'
 
 function Stop-Owned([string]$pidFile, [string]$expectedPath) {
     if (-not (Test-Path -LiteralPath $pidFile)) { return }
@@ -19,7 +21,12 @@ $mysqlPid = Join-Path $runDir 'mysql.pid'
 if (Test-Path -LiteralPath $mysqlPid) {
     $admin = Join-Path $InstallDir 'mysql\bin\mysqladmin.exe'
     if (Test-Path -LiteralPath $admin) {
-        & $admin --protocol=TCP --host=127.0.0.1 --port=33306 --user=root shutdown 2>$null | Out-Null
+        if (Test-Path -LiteralPath $rootCredentialsFile) {
+            & $admin "--defaults-extra-file=$rootCredentialsFile" shutdown 2>$null | Out-Null
+        } else {
+            # 兼容从 0.1.0 升级、尚未生成 root 凭据文件的旧演示数据。
+            & $admin --protocol=TCP --host=127.0.0.1 --port=33306 --user=root shutdown 2>$null | Out-Null
+        }
         Start-Sleep -Seconds 2
     }
 }

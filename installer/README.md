@@ -27,6 +27,8 @@
 - 学生 `STU12345` / `123456`
 - 家长 `PAR12345` / `1234567`
 
+根目录离线 `index.html` 演示的管理员初始密码是 `admin12345`，仅用于离线 Mock；本 MSI 使用后端 seed 的 `admin / 12345`，首次登录会强制修改初始密码。
+
 数据保存在 `%LOCALAPPDATA%\EduPotatoData`，默认卸载保留。
 安装目录为 `%LOCALAPPDATA%\Programs\EduPotato`。
 

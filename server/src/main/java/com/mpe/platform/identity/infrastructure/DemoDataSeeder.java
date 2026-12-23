@@ -87,6 +87,15 @@ public class DemoDataSeeder implements ApplicationRunner {
         insertBinding(guardian1, student1);
         insertBinding(guardian2, student2);
 
+        long course = insertCourse(schoolId, "七年级数学：一次函数入门",
+                "从变量关系出发认识一次函数，学习它的图象与性质。", "MATH", "G7", teacher1Account);
+        insertLesson(course, 1, "认识一次函数",
+                "理解一次函数 y=kx+b（k≠0）的形式，能判断变量之间的一次关系。", 900);
+        insertLesson(course, 2, "一次函数的图象与性质",
+                "通过描点画出一次函数图象，理解 k 与 b 对直线的影响。", 1200);
+        insertEnrollment(course, student1);
+        insertEnrollment(course, student2);
+
         long kp1 = insertKnowledge(schoolId, "MATH-G7-FUNC-01", "MATH", "G7", "一次函数的概念");
         long kp2 = insertKnowledge(schoolId, "MATH-G7-FUNC-02", "MATH", "G7", "一次函数的图象与性质");
         long question1 = insertQuestion(schoolId, "MATH", "SHORT_ANSWER", 2,
@@ -100,7 +109,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private long createAccount(String loginName, String rawPassword, String displayName, Long schoolId, long roleId) {
-        long id = accountRepository.insert(loginName, passwordEncoder.encode(rawPassword), displayName, schoolId);
+        long id = accountRepository.insertRequiringPasswordChange(loginName, passwordEncoder.encode(rawPassword),
+                displayName, schoolId);
         accountRepository.assignRole(id, roleId);
         return id;
     }
@@ -153,6 +163,33 @@ public class DemoDataSeeder implements ApplicationRunner {
                 INSERT INTO mpe_guardian_student_binding (guardian_id, student_id, status, scope_code)
                 VALUES (:guardianId, :studentId, 'ACTIVE', 'READ')
                 """, new MapSqlParameterSource().addValue("guardianId", guardianId).addValue("studentId", studentId));
+    }
+
+    private long insertCourse(long schoolId, String title, String description, String subject, String grade,
+                              long creatorAccountId) {
+        return db.insert("""
+                INSERT INTO mpe_course (school_id, title, description, subject_code, grade_code, cover_key,
+                    status, created_by_account_id, submitted_at, published_at)
+                VALUES (:schoolId, :title, :description, :subject, :grade, 'math',
+                    'PUBLISHED', :creator, NOW(6), NOW(6))
+                """, new MapSqlParameterSource().addValue("schoolId", schoolId).addValue("title", title)
+                .addValue("description", description).addValue("subject", subject).addValue("grade", grade)
+                .addValue("creator", creatorAccountId));
+    }
+
+    private void insertLesson(long courseId, int lessonNo, String title, String content, int durationSeconds) {
+        db.update("""
+                INSERT INTO mpe_lesson (course_id, lesson_no, title, content_text, duration_seconds)
+                VALUES (:courseId, :lessonNo, :title, :content, :duration)
+                """, new MapSqlParameterSource().addValue("courseId", courseId).addValue("lessonNo", lessonNo)
+                .addValue("title", title).addValue("content", content).addValue("duration", durationSeconds));
+    }
+
+    private void insertEnrollment(long courseId, long studentId) {
+        db.update("""
+                INSERT INTO mpe_course_enrollment (course_id, student_id, status)
+                VALUES (:courseId, :studentId, 'ACTIVE')
+                """, new MapSqlParameterSource().addValue("courseId", courseId).addValue("studentId", studentId));
     }
 
     private long insertKnowledge(long schoolId, String code, String subject, String grade, String name) {

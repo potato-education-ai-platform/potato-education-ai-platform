@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 前端账号与安全设置页的真实写接口。
@@ -23,6 +24,10 @@ import java.util.Map;
  */
 @Service
 public class AccountSettingsService {
+    /** 发布包和离线入门文档中出现过的内置初始密码，不能再次作为新密码使用。 */
+    private static final Set<String> BUILT_IN_INITIAL_PASSWORDS = Set.of(
+            "123456", "12345678", "1234567", "12345", "admin12345");
+
     private final Db db;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
@@ -42,6 +47,10 @@ public class AccountSettingsService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能修改当前登录身份对应的账号");
         }
         String loginName = request.account() == null ? "" : request.account().trim();
+        if (!firstPassword && loginName.isEmpty()) {
+            // “账号与安全设置”只改密码或显示名时，允许不重填当前登录账号。
+            loginName = principal.loginName() == null ? "" : principal.loginName().trim();
+        }
         String displayName = request.name() == null ? "" : request.name().trim();
         if (loginName.length() < 3 || loginName.length() > 40 || loginName.chars().anyMatch(Character::isWhitespace)) {
             throw new BusinessException(ErrorCode.VALIDATION, "账号需为3到40个字符且不能包含空格");
@@ -72,6 +81,14 @@ public class AccountSettingsService {
             if (currentPassword.isEmpty() || !passwordEncoder.matches(currentPassword,
                     String.valueOf(security.get("passwordHash")))) {
                 throw new BusinessException(ErrorCode.VALIDATION, "当前登录密码不正确");
+            }
+        }
+        if (password != null) {
+            if (BUILT_IN_INITIAL_PASSWORDS.contains(password)) {
+                throw new BusinessException(ErrorCode.VALIDATION, "新密码不能与内置初始密码相同");
+            }
+            if (passwordEncoder.matches(password, String.valueOf(security.get("passwordHash")))) {
+                throw new BusinessException(ErrorCode.VALIDATION, "新密码不能与当前密码相同");
             }
         }
         MapSqlParameterSource countParams = new MapSqlParameterSource()

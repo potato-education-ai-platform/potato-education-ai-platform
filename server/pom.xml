@@ -13,11 +13,12 @@
 
     <groupId>com.mpe</groupId>
     <artifactId>mpe-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>${revision}</version>
     <name>mpe-backend</name>
     <description>马铃薯教育 AI 学习平台后端（模块化单体 MVP）</description>
 
     <properties>
+        <revision>0.1.0-SNAPSHOT</revision>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>

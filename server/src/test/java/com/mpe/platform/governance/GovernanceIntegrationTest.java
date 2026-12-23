@@ -174,7 +174,8 @@ class GovernanceIntegrationTest extends IntegrationTestSupport {
         assertThat(overview.path("teacherCount").asInt()).isEqualTo(2);
         assertThat(overview.path("studentCount").asInt()).isEqualTo(3);
         assertThat(overview.path("classCount").asInt()).isEqualTo(2);
-        assertThat(overview.path("courseCount").asInt()).isZero();
+        // 演示种子现在包含一门已发布课程，管理概览应统计真实课程数。
+        assertThat(overview.path("courseCount").asInt()).isEqualTo(1);
         assertThat(overview.path("pendingContentReviewCount").asInt()).isEqualTo(2);
         assertThat(overview.path("publishedContentCount").asInt()).isEqualTo(1);
 
