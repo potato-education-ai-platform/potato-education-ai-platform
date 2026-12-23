@@ -3,6 +3,7 @@ import { isAuthRole } from '@/data/accounts'
 import { useSession } from '@/stores/session'
 import { ApiException, newIdempotencyKey } from '@/api/client'
 import { httpGet, httpPost } from '@/api/http'
+import { validateNewPassword } from '@/utils/passwordRules'
 
 export { onUnauthorized } from '@/api/client'
 
@@ -11,6 +12,7 @@ export type AuthField = 'account' | 'name' | 'password' | 'confirm'
 export interface AuthLoginResult {
   status: 'ok' | 'first-login' | 'bad' | 'missing'
   name?: string
+  account?: string
   message?: string
 }
 
@@ -49,7 +51,7 @@ export interface AuthProvider {
   login(role: AuthRole, account: string, password: string): Promise<AuthLoginResult>
   changePassword(role: AuthRole, payload: AuthChangePasswordPayload): Promise<AuthOpResult>
   updateAccount(role: AuthRole, payload: AuthUpdateAccountPayload): Promise<AuthOpResult>
-  fetchProfile(role: AuthRole): Promise<{ name: string } | null>
+  fetchProfile(role: AuthRole): Promise<{ name: string; account?: string } | null>
   logout(): Promise<void>
 }
 
@@ -70,6 +72,15 @@ function isAuthField(value: unknown): value is AuthField {
   return value === 'account' || value === 'name' || value === 'password' || value === 'confirm'
 }
 
+// 服务端只返回中文 message 或本地校验缺 field 时，按文案推断应聚焦的字段。
+function inferAuthField(message: string): AuthField | undefined {
+  if (message.indexOf('两次') !== -1 || message.indexOf('确认') !== -1) return 'confirm'
+  if (message.indexOf('密码') !== -1) return 'password'
+  if (message.indexOf('账号') !== -1) return 'account'
+  if (message.indexOf('名称') !== -1 || message.indexOf('姓名') !== -1) return 'name'
+  return undefined
+}
+
 function opResultFromError(e: unknown): AuthOpResult {
   if (e && typeof e === 'object') {
     const err = e as { name?: unknown; message?: unknown; field?: unknown }
@@ -77,9 +88,10 @@ function opResultFromError(e: unknown): AuthOpResult {
     if (err.name === 'LocalAuthValidationError') {
       const out: AuthOpResult = { ok: false, message: msg }
       if (isAuthField(err.field)) out.field = err.field
-      else if (msg.indexOf('密码') !== -1) out.field = msg.indexOf('两次') !== -1 ? 'confirm' : 'password'
-      else if (msg.indexOf('账号') !== -1) out.field = 'account'
-      else if (msg.indexOf('名称') !== -1 || msg.indexOf('姓名') !== -1) out.field = 'name'
+      else {
+        const inferred = inferAuthField(msg)
+        if (inferred) out.field = inferred
+      }
       return out
     }
     if (err.name === 'LocalAuthStorageError') return { ok: false, message: msg }
@@ -92,6 +104,10 @@ function apiOpError(e: unknown): AuthOpResult {
     const msg = /[\u4e00-\u9fff]/.test(e.message || '') ? e.message : (e.userMessage || '保存失败，请稍后重试。')
     const out: AuthOpResult = { ok: false, message: msg }
     if (isAuthField(e.field)) out.field = e.field
+    else {
+      const inferred = inferAuthField(msg)
+      if (inferred) out.field = inferred
+    }
     return out
   }
   return { ok: false, message: '保存失败，请稍后重试。' }
@@ -99,14 +115,16 @@ function apiOpError(e: unknown): AuthOpResult {
 
 async function realLogin(role: AuthRole, account: string, password: string): Promise<AuthLoginResult> {
   try {
-    const res = await httpPost<{ role?: string; name?: string; mustChangePassword?: boolean }>(
+    const res = await httpPost<{ role?: string; name?: string; account?: string; mustChangePassword?: boolean }>(
       '/v1/auth/login',
       { role: role, account: account, password: password },
       { idempotencyKey: newIdempotencyKey('login'), suppressUnauthorized: true }
     )
     const data = res && res.data ? res.data : {}
-    if (data.mustChangePassword) return { status: 'first-login', name: typeof data.name === 'string' ? data.name : undefined }
-    return { status: 'ok', name: typeof data.name === 'string' ? data.name : undefined }
+    const loggedInAccount = typeof data.account === 'string' && data.account.trim() ? data.account.trim() : account.trim()
+    const name = typeof data.name === 'string' ? data.name : undefined
+    if (data.mustChangePassword) return { status: 'first-login', name: name, account: loggedInAccount }
+    return { status: 'ok', name: name, account: loggedInAccount }
   } catch (e) {
     if (e instanceof ApiException) {
       if (e.code === 'MPE-05-404') return { status: 'missing', message: '未找到该端的登录账号，请确认所属端或联系学校管理员。' }
@@ -135,7 +153,7 @@ export const authProvider: AuthProvider = {
         if (result !== 'ok') return { status: 'bad', message: '账号或密码不正确，请重试。' }
         const saved = await localAuth.readLocalAccount(role)
         const first = !localAuth.hasCustomLocalAccount(role)
-        const out: AuthLoginResult = { status: first ? 'first-login' : 'ok' }
+        const out: AuthLoginResult = { status: first ? 'first-login' : 'ok', account: (saved && saved.account) || acc }
         if (saved && saved.name) out.name = saved.name
         return out
       } catch (e) {
@@ -159,10 +177,14 @@ export const authProvider: AuthProvider = {
         return opResultFromError(e)
       }
     }
+    const nextPassword = typeof payload.password === 'string' ? payload.password : ''
+    const confirm = payload.confirmPassword === undefined ? nextPassword : (typeof payload.confirmPassword === 'string' ? payload.confirmPassword : '')
+    const pwErr = await validateNewPassword(nextPassword, confirm)
+    if (pwErr) return { ok: false, field: pwErr.field, message: pwErr.message }
     try {
       await httpPost(
         '/v1/auth/first-password',
-        { role: role, account: payload.account, name: payload.name, password: payload.password },
+        { role: role, account: payload.account, name: payload.name, password: nextPassword },
         { idempotencyKey: newIdempotencyKey('first-password') }
       )
       return { ok: true }
@@ -177,7 +199,7 @@ export const authProvider: AuthProvider = {
       try {
         const localAuth = await import('@/utils/localAuth')
         const newPassword = typeof payload.password === 'string' ? payload.password : ''
-        const confirm = typeof payload.confirmPassword === 'string' ? payload.confirmPassword : ''
+        const confirm = payload.confirmPassword === undefined ? newPassword : (typeof payload.confirmPassword === 'string' ? payload.confirmPassword : '')
         const changing = newPassword.length > 0 || confirm.length > 0
         if (changing) {
           const pwErr = localAuth.passwordRuleError(newPassword, confirm)
@@ -190,8 +212,16 @@ export const authProvider: AuthProvider = {
         return opResultFromError(e)
       }
     }
+    const rawPassword = typeof payload.password === 'string' ? payload.password : ''
+    const rawConfirm = typeof payload.confirmPassword === 'string' ? payload.confirmPassword : ''
+    const changing = rawPassword.length > 0 || rawConfirm.length > 0
+    if (changing) {
+      const confirm = payload.confirmPassword === undefined ? rawPassword : rawConfirm
+      const pwErr = await validateNewPassword(rawPassword, confirm)
+      if (pwErr) return { ok: false, field: pwErr.field, message: pwErr.message }
+    }
     const body: Record<string, unknown> = { role: role, account: payload.account, name: payload.name }
-    if (typeof payload.password === 'string' && payload.password.length > 0) body.password = payload.password
+    if (rawPassword.length > 0) body.password = rawPassword
     try {
       await httpPost('/v1/auth/account', body, { idempotencyKey: newIdempotencyKey('account') })
       return { ok: true }
@@ -200,23 +230,31 @@ export const authProvider: AuthProvider = {
     }
   },
 
-  async fetchProfile(role: AuthRole): Promise<{ name: string } | null> {
+  async fetchProfile(role: AuthRole): Promise<{ name: string; account?: string } | null> {
     if (!isAuthRole(role)) return null
     if (__DEMO_MODE__) {
       try {
         const localAuth = await import('@/utils/localAuth')
         const saved = await localAuth.readLocalAccount(role)
-        return saved ? { name: saved.name } : null
+        return saved ? { name: saved.name, account: saved.account } : null
       } catch (e) {
         return null
       }
     }
     try {
-      const res = await httpGet<{ role?: string; name?: string }>('/v1/auth/me', {}, { suppressUnauthorized: true })
+      const res = await httpGet<{ role?: string; name?: string; account?: string }>('/v1/auth/me', {}, { suppressUnauthorized: true })
       const data = res && res.data ? res.data : null
-      if (data && data.role === role && typeof data.name === 'string' && data.name) return { name: data.name }
+      if (data && data.role === role && typeof data.name === 'string' && data.name) {
+        const out: { name: string; account?: string } = { name: data.name }
+        if (typeof data.account === 'string' && data.account.trim()) out.account = data.account.trim()
+        return out
+      }
       return null
     } catch (e) {
+      // 会话过期/无权限：静默清理本地会话（不触发全局 401 跳转），让调用方回退到阻断页；其它错误不动会话。
+      if (e instanceof ApiException && (e.code === 'MPE-02-002' || e.code === 'MPE-02-001')) {
+        try { useSession().logout() } catch (err) { /* 忽略清理异常 */ }
+      }
       return null
     }
   },
@@ -231,15 +269,21 @@ export const authProvider: AuthProvider = {
 
 // 启动引导：
 // - 本地体验模式：session store 已从 sessionStorage 恢复并校验 mpe-child，无需请求；
-// - 正式模式：先 GET /v1/auth/me，成功才 hydrateAuth(role, name)，401 / 无会话 / 失败一律清空保持未登录。
+// - 正式模式：仅当本地有“已有会话”提示时才 GET /v1/auth/me；无提示不请求也不打扰。
+//   有提示时按 mustChangePassword 承接首次设密或正常登录态；401 / 无会话 / 失败一律清空保持未登录。
 export async function bootstrapAuth(): Promise<void> {
   const session = useSession()
   if (__DEMO_MODE__) return
+  if (!session.hasSessionHint) return
   try {
-    const res = await httpGet<{ role?: string; name?: string }>('/v1/auth/me', {}, { suppressUnauthorized: true })
+    const res = await httpGet<{ role?: string; name?: string; account?: string; mustChangePassword?: boolean }>('/v1/auth/me', {}, { suppressUnauthorized: true })
     const data = res && res.data ? res.data : null
     if (data && isAuthRole(data.role)) {
-      session.hydrateAuth(data.role, typeof data.name === 'string' ? data.name : undefined)
+      const responseAccount = typeof data.account === 'string' && data.account.trim() ? data.account.trim() : ''
+      const account = responseAccount || session.account
+      const name = typeof data.name === 'string' ? data.name : undefined
+      if (data.mustChangePassword === true) session.beginFirstPasswordSetup(data.role, account || undefined)
+      else session.hydrateAuth(data.role, name, account || undefined)
     } else {
       session.logout()
     }

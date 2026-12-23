@@ -34,50 +34,67 @@ defineOptions({ name: 'student-home-HomeCourseCarousel' })
 </script>
 
 <template>
-          <!-- 01 今日课程 -->
-          <article class="course-feature" aria-labelledby="home-course-title">
-            <svg class="course-doodle" viewBox="0 0 260 160" fill="none" aria-hidden="true" focusable="false">
-              <path d="M18 142c40-70 70-24 104-64 20-24 46-22 74-8 18 10 34 8 52-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 10" />
-              <circle cx="18" cy="142" r="5" fill="currentColor" />
-              <circle cx="122" cy="78" r="4" fill="currentColor" opacity=".7" />
-              <path d="M224 22l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="currentColor" />
-            </svg>
-            <div class="course-copy">
-              <span class="step-tag">
-                <b class="num">01</b>
-                <span>今日课程 · {{ currentCourse && currentCourse.subject }}</span>
-              </span>
-              <h3 id="home-course-title" class="course-title">{{ currentCourse && currentCourse.title }}</h3>
-              <p class="course-meta">
-                <span class="meta-line"><Icon name="clock" :size="16" /><span class="num">{{ currentCourse && currentCourse.estimate }}</span></span>
-                <span class="meta-dot" aria-hidden="true" />
-                <span class="meta-line"><Icon name="bookmark" :size="16" /><span class="num">{{ currentCourse && currentCourse.last }}</span></span>
-              </p>
-            </div>
-            <div class="course-art">
-              <CoverArt :subject="(currentCourse && currentCourse.cover) || 'default'" ratio="4x3" label="课程封面" />
-            </div>
-            <div class="course-actions">
-              <button class="btn btn-primary course-cta" type="button" @click="router.push(currentCourse ? currentCourse.actionRoute : '/student/courses')">
-                {{ currentCourse && currentCourse.actionLabel }}<Icon name="arrow-r" :size="16" />
-              </button>
-              <div class="course-dots" role="group" aria-label="切换今日课程">
-                <button
-                  v-for="(c, i) in courses"
-                  :key="i"
-                  class="course-dot"
-                  type="button"
-                  :class="{ 'is-active': i === courseIndex }"
-                  :aria-label="'第 ' + (i + 1) + ' 节：' + c.title"
-                  :aria-pressed="i === courseIndex"
-                  @click="pickCourse(i)"
-                >
-                  <span aria-hidden="true" />
-                </button>
-                <span class="course-count num">今日课程 {{ courseIndex + 1 }}/{{ courses.length }}</span>
-              </div>
-            </div>
-          </article>
+  <!-- 01 今日课程：有 todayCourse 时展示可切换轮播；无数据时展示明确的空态与入口 -->
+  <article class="course-feature" :class="{ 'is-empty': !currentCourse }" aria-labelledby="home-course-title">
+    <svg class="course-doodle" viewBox="0 0 260 160" fill="none" aria-hidden="true" focusable="false">
+      <path d="M18 142c40-70 70-24 104-64 20-24 46-22 74-8 18 10 34 8 52-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 10" />
+      <circle cx="18" cy="142" r="5" fill="currentColor" />
+      <circle cx="122" cy="78" r="4" fill="currentColor" opacity=".7" />
+      <path d="M224 22l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="currentColor" />
+    </svg>
+
+    <template v-if="currentCourse">
+      <div class="course-copy">
+        <span class="step-tag">
+          <b class="num">01</b>
+          <span>今日课程 · {{ currentCourse.subject || '学习' }}</span>
+        </span>
+        <h3 id="home-course-title" class="course-title">{{ currentCourse.title || '今日课程' }}</h3>
+        <p class="course-meta">
+          <span class="meta-line"><Icon name="clock" :size="16" /><span class="num">{{ currentCourse.estimate }}</span></span>
+          <span class="meta-dot" aria-hidden="true" />
+          <span class="meta-line"><Icon name="bookmark" :size="16" /><span class="num">{{ currentCourse.last }}</span></span>
+        </p>
+      </div>
+      <div class="course-art">
+        <CoverArt :subject="currentCourse.cover || 'default'" ratio="4x3" label="课程封面" />
+      </div>
+      <div class="course-actions">
+        <button class="btn btn-primary course-cta" type="button" @click="router.push(currentCourse.actionRoute || '/student/courses')">
+          {{ currentCourse.actionLabel || '开始学习' }}<Icon name="arrow-r" :size="16" />
+        </button>
+        <div class="course-dots" role="group" aria-label="切换今日课程">
+          <button
+            v-for="(c, i) in courses"
+            :key="i"
+            class="course-dot"
+            type="button"
+            :class="{ 'is-active': i === courseIndex }"
+            :aria-label="'第 ' + (i + 1) + ' 节：' + (c.title || '今日课程')"
+            :aria-pressed="i === courseIndex"
+            @click="pickCourse(i)"
+          >
+            <span aria-hidden="true" />
+          </button>
+          <span class="course-count num">今日课程 {{ courseIndex + 1 }}/{{ courses.length }}</span>
+        </div>
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="course-empty">
+        <span class="step-tag">
+          <b class="num">01</b>
+          <span>今日课程</span>
+        </span>
+        <h3 id="home-course-title" class="course-title">今天还没有课程安排</h3>
+        <p class="course-empty-note">去课程中心挑一节想学的课，或到课表看看之后的安排，为今天定个小目标。</p>
+        <router-link class="btn btn-primary course-cta" to="/student/courses">
+          查看全部课程<Icon name="arrow-r" :size="16" />
+        </router-link>
+      </div>
+    </template>
+  </article>
 
 
 </template>
@@ -248,6 +265,7 @@ defineOptions({ name: 'student-home-HomeCourseCarousel' })
   color: var(--color-primary-700);
   font-size: 14px;
   font-weight: 600;
+  text-decoration: none;
   box-shadow: 0 16px 32px -20px color-mix(in srgb, var(--color-primary-ink) 90%, transparent);
 }
 .course-feature .course-cta:hover {
@@ -289,6 +307,29 @@ defineOptions({ name: 'student-home-HomeCourseCarousel' })
   font-size: 12px;
   color: color-mix(in srgb, var(--color-surface) 78%, transparent);
   white-space: nowrap;
+}
+
+/* 无今日课程：明确空态 + 「查看全部课程」入口，不渲染空标题 / 空按钮 / 轮播点 */
+.course-feature.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "copy";
+}
+.course-empty {
+  grid-area: copy;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  max-width: 560px;
+}
+.course-empty-note {
+  font-size: 14px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--color-surface) 84%, transparent);
+  text-wrap: pretty;
 }
 
 

@@ -1,5 +1,6 @@
 import type { AuthRole } from '@/data/accounts'
 import { DEMO_ACCOUNTS, DEMO_INITIAL_PASSWORDS } from '@/utils/demoAccounts'
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/utils/passwordRules'
 
 // 仅用于演示 / 开发构建的本地登录体验：账号资料保存在当前浏览器 localStorage，
 // 密码只存 SHA-256 摘要。它不构成真实的服务端认证或权限隔离；正式上线必须接入后端认证。
@@ -17,8 +18,7 @@ const KEY_PREFIX = 'mpe-local-account-v1:'
 // 兼容旧导出：演示账号统一来自 demoAccounts.ts（admin 初始密码已提升为 admin12345）。
 export const DEFAULT_ACCOUNTS: Record<AuthRole, { account: string; password: string; name: string }> = DEMO_ACCOUNTS
 
-export const MIN_PASSWORD_LENGTH = 6
-export const MAX_PASSWORD_LENGTH = 64
+export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH }
 export const MAX_ACCOUNT_LENGTH = 40
 export const MAX_NAME_LENGTH = 30
 
@@ -173,7 +173,12 @@ export async function updateLocalAccount(role: AuthRole, account: string, name: 
   if (typeof newPassword === 'string' && newPassword.length > 0) {
     const passwordError = passwordRuleError(newPassword, newPassword)
     if (passwordError) throw new LocalAuthValidationError(passwordError.message, passwordError.field)
-    passwordHash = await hashPassword(newPassword)
+    const nextHash = await hashPassword(newPassword)
+    // 新密码必须与当前保存的密码不同（摘要格式兼容 fnv1a 回退）；拒绝时不写盘。
+    if (nextHash === existing.passwordHash) {
+      throw new LocalAuthValidationError('新密码不能与当前密码相同，请设置一个不同的新密码。', 'password')
+    }
+    passwordHash = nextHash
   }
   writeStoredAccount(role, {
     account: normalizeAccount(account),

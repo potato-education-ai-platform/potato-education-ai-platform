@@ -71,6 +71,7 @@ describe('首次登录 / 改密 / 改密后原初始密码失效（M0-3）', () 
       const res = await authProvider.login(role, info.account, info.password)
       expect(res.status).toBe('first-login')
       expect(res.name).toBe(info.name)
+      expect(res.account).toBe(info.account)
       expect(hasCustomLocalAccount(role)).toBe(false)
       expect(localStorage.getItem('mpe-local-account-v1:' + role)).toBeNull()
     }
@@ -212,9 +213,9 @@ describe('首次登录 / 改密 / 改密后原初始密码失效（M0-3）', () 
   })
 
   it('fetchProfile 本地读取已保存账号显示名称；appLogout 清理会话', async () => {
-    expect(await authProvider.fetchProfile('student')).toMatchObject({ name: '马小薯' })
+    expect(await authProvider.fetchProfile('student')).toMatchObject({ name: '马小薯', account: 'STU12345' })
     await authProvider.changePassword('student', { account: 'STU12345', name: '马小薯同学', password: NEW_PW, confirmPassword: NEW_PW })
-    expect(await authProvider.fetchProfile('student')).toEqual({ name: '马小薯同学' })
+    expect(await authProvider.fetchProfile('student')).toEqual({ name: '马小薯同学', account: 'STU12345' })
     const session = useSession()
     expect(session.signIn('student')).toBe(true)
     expect(session.authedRole).toBe('student')
@@ -225,5 +226,57 @@ describe('首次登录 / 改密 / 改密后原初始密码失效（M0-3）', () 
     session.signIn('teacher')
     await bootstrapAuth()
     expect(session.authedRole).toBe('teacher')
+  })
+
+  it('D-17 演示模式新密码不能与当前密码相同：拒绝且不写盘，换其它强密码成功，账号/名称仍可改', async () => {
+    expect((await authProvider.changePassword('student', { account: 'STU12345', name: '马小薯', password: NEW_PW, confirmPassword: NEW_PW })).ok).toBe(true)
+    const before = localStorage.getItem('mpe-local-account-v1:student')
+    expect(before).toBeTruthy()
+    // 通过 API 再次把密码设为当前密码：被拒 field password，保存内容不变
+    const same = await authProvider.updateAccount('student', { account: 'STU12345', name: '马小薯', password: NEW_PW, confirmPassword: NEW_PW })
+    expect(same.ok).toBe(false)
+    expect(same.field).toBe('password')
+    expect(same.message).toContain('当前密码')
+    expect(localStorage.getItem('mpe-local-account-v1:student')).toBe(before)
+    expect((await authProvider.login('student', 'STU12345', NEW_PW)).status).toBe('ok')
+    // 底层 localAuth 同样拒绝且不写盘
+    await expect(updateLocalAccount('student', 'STU12345', '马小薯', NEW_PW)).rejects.toMatchObject({ field: 'password' })
+    expect(localStorage.getItem('mpe-local-account-v1:student')).toBe(before)
+    // 改成另一个强密码成功；旧密码失效、新密码可登录并返回实际账号
+    const ANOTHER_PW = 'Another#Pass2027'
+    const changed = await authProvider.updateAccount('student', { account: 'STU12345', name: '马小薯', password: ANOTHER_PW, confirmPassword: ANOTHER_PW })
+    expect(changed.ok).toBe(true)
+    expect((await authProvider.login('student', 'STU12345', NEW_PW)).status).toBe('bad')
+    const relogin = await authProvider.login('student', 'STU12345', ANOTHER_PW)
+    expect(relogin.status).toBe('ok')
+    expect(relogin.account).toBe('STU12345')
+    // 账号 / 名称修改仍成功（密码留空保持当前密码）
+    const renamed = await authProvider.updateAccount('student', { account: 'STU99999', name: '马小薯同学' })
+    expect(renamed.ok).toBe(true)
+    const after = await authProvider.login('student', 'STU99999', ANOTHER_PW)
+    expect(after.status).toBe('ok')
+    expect(after.account).toBe('STU99999')
+    expect((await readLocalAccount('student'))?.name).toBe('马小薯同学')
+    expect(await authProvider.fetchProfile('student')).toMatchObject({ name: '马小薯同学', account: 'STU99999' })
+  })
+
+  it('demo updateAccount 的 confirmPassword 缺省语义与生产一致：仅 password 可改密，仅 confirm 报 field password', async () => {
+    expect((await authProvider.changePassword('student', { account: 'STU12345', name: '马小薯', password: NEW_PW, confirmPassword: NEW_PW })).ok).toBe(true)
+    const ONLY_PW = 'OnlyNew#Pass2027'
+    // 仅传 password（不传 confirmPassword）：视为两次一致，改密成功
+    const changed = await authProvider.updateAccount('student', { account: 'STU12345', name: '马小薯', password: ONLY_PW })
+    expect(changed.ok).toBe(true)
+    expect((await authProvider.login('student', 'STU12345', NEW_PW)).status).toBe('bad')
+    expect((await authProvider.login('student', 'STU12345', ONLY_PW)).status).toBe('ok')
+    // 仅传 confirmPassword（不传 password）：field password 请设置登录密码，密码保持不变
+    const onlyConfirm = await authProvider.updateAccount('student', { account: 'STU12345', name: '马小薯', confirmPassword: 'Another#Pass2028' })
+    expect(onlyConfirm.ok).toBe(false)
+    expect(onlyConfirm.field).toBe('password')
+    expect(onlyConfirm.message).toBe('请设置登录密码。')
+    expect((await authProvider.login('student', 'STU12345', ONLY_PW)).status).toBe('ok')
+    // 原显式传 confirm 的合法改密仍成功
+    const BOTH_PW = 'Both#Pass2029'
+    expect((await authProvider.updateAccount('student', { account: 'STU12345', name: '马小薯', password: BOTH_PW, confirmPassword: BOTH_PW })).ok).toBe(true)
+    expect((await authProvider.login('student', 'STU12345', BOTH_PW)).status).toBe('ok')
   })
 })

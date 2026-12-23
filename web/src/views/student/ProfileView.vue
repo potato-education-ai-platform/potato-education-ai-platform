@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { useSession } from '@/stores/session'
 import { apiPost, newIdempotencyKey, ApiException } from '@/api/client'
 import VerticalTabs from '@/components/common/VerticalTabs.vue'
 import AlertBar from '@/components/common/AlertBar.vue'
@@ -15,6 +16,7 @@ import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const router = useRouter()
 const ui = useUi()
+const session = useSession()
 const { data, loading, error, reload } = useAsync<any>('/v1/student/profile')
 
 const tab = ref('basic')
@@ -73,8 +75,8 @@ function validateSecurity(): boolean {
   errors.value = e
   return Object.keys(e).length === 0
 }
-async function sendProfile(payload: Record<string, unknown>, okText: string) {
-  if (saving.value) return
+async function sendProfile(payload: Record<string, unknown>, okText: string): Promise<any | null> {
+  if (saving.value) return null
   // 同步置 saving：保存按钮立即 disabled 并改文案「保存中…」
   saving.value = true
   formError.value = ''
@@ -83,16 +85,24 @@ async function sendProfile(payload: Record<string, unknown>, okText: string) {
     const res = await apiPost<any>('/v1/student/profile', payload, key)
     applyProfile(res)
     ui.toast(okText)
+    return res
   } catch (e) {
     formError.value = (e as ApiException).userMessage || '修改没能保存，请稍后重试。'
+    return null
   } finally {
     saving.value = false
   }
 }
-function saveBasic() {
+async function saveBasic() {
   if (saving.value) return
   if (!validateBasic()) return
-  sendProfile({ name: name.value.trim(), klass: klass.value }, '资料修改已保存')
+  const submitted = name.value.trim()
+  const res = await sendProfile({ name: submitted, klass: klass.value }, '资料修改已保存')
+  if (!res) return
+  // 仅在保存成功后，用实际落库的姓名同步右上角 UserMenu（失败 / 校验不通过时保持原显示名）
+  const saved = res && res.data && res.data.profile && res.data.profile.basic && res.data.profile.basic.name
+  const savedName = typeof saved === 'string' && saved.trim() ? saved.trim() : submitted
+  session.setDisplayName('student', savedName)
 }
 function savePref() {
   if (saving.value) return

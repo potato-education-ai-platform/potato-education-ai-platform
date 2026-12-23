@@ -179,13 +179,13 @@ async function enter() {
     if (result.name) session.setDisplayName(role, result.name)
     // 第一次用内置初始密码登录：先进入独立公共页设置新密码，保存后再进入工作台。
     if (result.status === 'first-login') {
-      session.beginFirstPasswordSetup(role)
+      session.beginFirstPasswordSetup(role, result.account || acc)
       const query: Record<string, string> = { role: role, first: '1' }
       if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
       await router.replace({ path: '/account-setup', query: query })
       return
     }
-    session.signIn(role)
+    session.signIn(role, result.account || acc)
     await router.replace(safeRedirectForRole(route.query.redirect, role))
   } catch (e) {
     formError.value = '登录校验没有完成，请稍后重试。'

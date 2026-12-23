@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="马铃薯教育">
+  <rect width="64" height="64" rx="14" fill="#3457E0"/>
+  <path d="M32 32V21" fill="none" stroke="#4FAF3E" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 21C27 19 20 15 18 8.5 25.5 8 30.5 13 32 19.5Z" fill="#7BD36B"/>
+  <path d="M32 20C37 15 44 13 48.5 13.5 47 20.5 40.5 23.5 32 23Z" fill="#5DBB4A"/>
+  <ellipse cx="32" cy="43" rx="21" ry="15" fill="#F5A524"/>
+  <ellipse cx="32" cy="48" rx="18" ry="9" fill="#F8B84A" opacity=".55"/>
+  <ellipse cx="25" cy="39" rx="5.2" ry="3.1" transform="rotate(-24 25 39)" fill="#B96A08"/>
+  <ellipse cx="36" cy="48" rx="4.4" ry="2.7" transform="rotate(-22 36 48)" fill="#C97A0A"/>
+</svg>

@@ -34,12 +34,22 @@ const last = ref<any>(null)
 watch(data, function (v) { if (v) last.value = v })
 const view = computed(function () { return data.value || last.value })
 const showSkeleton = computed(function () { return loading.value && !view.value })
+// 待办数量可能是数字，也可能是「3 门」这类字符串：解析失败 / 非正数一律按 0 处理，不展示也不计入
+function parseTodoCount(v: unknown): number {
+  const n = parseInt(String(v === null || v === undefined ? '' : v), 10)
+  return isNaN(n) || n <= 0 ? 0 : n
+}
+const todoList = computed(function () {
+  const list = view.value && view.value.todos
+  if (!Array.isArray(list)) return []
+  return list.filter(function (t: any) { return parseTodoCount(t && t.count) > 0 })
+})
 const pendingCount = computed(function () {
-  const list = (view.value && view.value.todos) || []
-  return list.reduce(function (sum: number, x: any) {
-    const n = parseInt(String(x.count == null ? '' : x.count), 10)
-    return sum + (isNaN(n) ? 0 : n)
-  }, 0)
+  return todoList.value.reduce(function (sum: number, t: any) { return sum + parseTodoCount(t && t.count) }, 0)
+})
+// 「立即处理」始终指向第一条正数待办；无 route 时由模板禁用
+const firstTodo = computed<any>(function () {
+  return todoList.value[0] || { title: '', route: '', action: '', tone: '', icon: '', count: 0 }
 })
 
 const exporting = ref(false)
@@ -126,7 +136,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
 
     <template v-else-if="view">
       <section class="stats">
-        <StatCard v-for="s in view.stats" :key="s.label" :item="s" />
+        <StatCard v-for="s in (view.stats || [])" :key="s.label" :item="s" />
       </section>
 
       <section class="grid grid-3 dashboard-grid" style="margin-top: 16px">
@@ -138,7 +148,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
             <span class="tag" style="margin-left: auto">单位：万人在线</span>
           </div>
           <div class="card-body">
-            <LineChart :points="view.trend" />
+            <LineChart :points="view.trend || []" />
           </div>
         </div>
 
@@ -149,7 +159,7 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
             <h3>各年级课程完课率</h3>
           </div>
           <div class="card-body">
-            <BarChart :items="view.completion" />
+            <BarChart :items="view.completion || []" />
           </div>
         </div>
 
@@ -160,42 +170,51 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
             <h3>待处理事项</h3>
           </div>
           <div class="card-body">
-            <div class="col" style="gap: 8px">
-              <AlertBar
-                v-for="t in view.todos"
-                :key="t.title"
-                :tone="t.tone"
-                :title="t.title"
-                :icon="t.icon"
-              >
-                <span class="tag num" :class="'tag-' + t.tone">{{ t.count }}</span>
-                <template #ops>
-                  <button
-                    class="btn btn-sm"
-                    type="button"
-                    :disabled="!t.route"
-                    @click="openTodo(t)"
-                  >
-                    {{ t.action }}
-                    <Icon name="chev-r" :size="14" />
-                  </button>
-                </template>
-              </AlertBar>
+            <div v-if="!todoList.length" class="todo-empty" role="status">
+              <MascotArt mood="happy" :size="36" />
+              <div>
+                <p class="todo-empty-title">暂无待处理事项</p>
+                <p class="hint">当前没有需要处理的审核或审批事项，稍后再来看看。</p>
+              </div>
             </div>
-            <div class="todo-foot">
-              <span class="row" style="gap: 8px">
-                <MascotArt mood="happy" :size="30" />
-                <span class="hint">共 {{ pendingCount }} 项待处理，建议优先完成课程审核</span>
-              </span>
-              <button
-                class="btn btn-sm"
-                type="button"
-                :disabled="!view.todos || !view.todos.length || !view.todos[0].route"
-                @click="openTodo(view.todos[0])"
-              >
-                立即处理<Icon name="chev-r" :size="14" />
-              </button>
-            </div>
+            <template v-else>
+              <div class="col" style="gap: 8px">
+                <AlertBar
+                  v-for="t in todoList"
+                  :key="t.title"
+                  :tone="t.tone"
+                  :title="t.title"
+                  :icon="t.icon"
+                >
+                  <span class="tag num" :class="'tag-' + t.tone">{{ t.count }}</span>
+                  <template #ops>
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      :disabled="!t.route"
+                      @click="openTodo(t)"
+                    >
+                      {{ t.action }}
+                      <Icon name="chev-r" :size="14" />
+                    </button>
+                  </template>
+                </AlertBar>
+              </div>
+              <div class="todo-foot">
+                <span class="row" style="gap: 8px">
+                  <MascotArt mood="happy" :size="30" />
+                  <span class="hint">共 {{ pendingCount }} 项待处理，建议优先处理{{ firstTodo.title }}</span>
+                </span>
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  :disabled="!firstTodo.route"
+                  @click="openTodo(firstTodo)"
+                >
+                  立即处理<Icon name="chev-r" :size="14" />
+                </button>
+              </div>
+            </template>
           </div>
         </div>
       </section>
@@ -219,4 +238,18 @@ defineOptions({ name: 'admin-dashboard-DashboardView' })
   padding-top: 14px;
   border-top: 1px solid var(--color-line);
 }
+.todo-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+.todo-empty-title {
+  margin: 0 0 2px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.todo-empty .hint { margin: 0; }
 </style>

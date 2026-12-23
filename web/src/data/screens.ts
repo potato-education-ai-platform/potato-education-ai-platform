@@ -35,7 +35,7 @@ export const SCREENS: ScreenDef[] = [
   { id: 'student-message', path: '/student/messages', role: 'student', title: '家校沟通', subtitle: '与老师随时保持联系，重要通知不漏读', hero: true, heroTheme: 'campus', layout: 'D' },
   { id: 'student-profile', path: '/student/profile', role: 'student', title: '个人中心', layout: 'C' },
 
-  { id: 'teacher-home', path: '/teacher/home', role: 'teacher', title: '教学工作台', subtitle: '今天有 3 节授课安排，18 份作业待批改', hero: true, heroTheme: 'campus', layout: 'A' },
+  { id: 'teacher-home', path: '/teacher/home', role: 'teacher', title: '教学工作台', subtitle: '查看今日课表、待办与教学简报', hero: true, heroTheme: 'campus', layout: 'A' },
   { id: 'teacher-class', path: '/teacher/classes', role: 'teacher', title: '班级管理', subtitle: '管理所带班级花名册、考勤纪律与班风建设', hero: true, heroTheme: 'campus', layout: 'B' },
   { id: 'teacher-lessons', path: '/teacher/lessons', role: 'teacher', title: '课程与备课', subtitle: '一站式管理课程大纲、PPT 课件与 AI 智能备课', hero: true, heroTheme: 'campus', layout: 'E' },
   { id: 'teacher-homework', path: '/teacher/homework', role: 'teacher', title: '作业与测评', subtitle: '布置分层作业、AI 智能批改与发布随堂测评', hero: true, heroTheme: 'campus', layout: 'B' },

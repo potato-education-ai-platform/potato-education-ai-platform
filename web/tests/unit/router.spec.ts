@@ -89,46 +89,64 @@ describe('路由守卫：/login 已登录回首页', () => {
   })
 })
 
-describe('路由守卫：/account-setup 仅合法标记可进入', () => {
-  it('无角色 query：未登录回 /login；已登录回自己工作台', () => {
-    expect(authGuard(setupRoute({ first: '1' }))).toEqual({ path: '/login' })
-    session.signIn('parent')
-    expect(authGuard(setupRoute({ first: '1' }))).toBe('/parent/home')
-    expect(authGuard(setupRoute({ from: 'account' }))).toBe('/parent/home')
+describe('路由守卫：/account-setup 守卫始终放行（由页面按状态渲染表单或阻断卡）', () => {
+  const queries: Record<string, any>[] = [
+    {},
+    { role: 'student' },
+    { first: '1' },
+    { role: 'teacher', first: '1' },
+    { from: 'account' },
+    { role: 'student', from: 'account' },
+    { role: 'student', first: '1', from: 'account' },
+    { role: 'bogus', from: 'account', first: '1' },
+    { role: 'admin', expired: '1' }
+  ]
+
+  it('未登录（任意 query，含非法/缺失 role）一律放行且不重定向', () => {
+    for (const query of queries) {
+      expect(authGuard(setupRoute(query))).toBe(true)
+    }
   })
 
-  it('first=1 合法：未登录 + pendingSetupRole 匹配才可进', () => {
+  it('未登录 + pendingSetupRole（任意 query）一律放行', () => {
     session.beginFirstPasswordSetup('student')
-    expect(authGuard(setupRoute({ role: 'student', first: '1' }))).toBe(true)
-    // 角色不匹配（跨角色改写 query）被阻断
-    expect(authGuard(setupRoute({ role: 'teacher', first: '1' }))).toEqual({ path: '/login', query: { role: 'teacher' } })
+    for (const query of queries) {
+      expect(authGuard(setupRoute(query))).toBe(true)
+    }
   })
 
-  it('first=1 非法：无 pending 标记 / 已登录 / 同时带 from=account 均阻断', () => {
-    expect(authGuard(setupRoute({ role: 'student', first: '1' }))).toEqual({ path: '/login', query: { role: 'student' } })
-    session.beginFirstPasswordSetup('student')
-    expect(authGuard(setupRoute({ role: 'student', first: '1', from: 'account' }))).toEqual({ path: '/login', query: { role: 'student' } })
-    session.signIn('student')
-    expect(authGuard(setupRoute({ role: 'student', first: '1' }))).toBe('/student/home')
-    expect(authGuard(setupRoute({ role: 'student', first: '1' }))).toBe('/student/home')
+  it('已登录（任意角色 + 任意 query）一律放行，不清空会话', () => {
+    for (const role of ['student', 'teacher', 'parent', 'admin'] as const) {
+      session.logout()
+      session.signIn(role, 'ACC-' + role)
+      for (const query of queries) {
+        expect(authGuard(setupRoute(query))).toBe(true)
+      }
+      expect(session.authedRole).toBe(role)
+      expect(session.account).toBe('ACC-' + role)
+    }
+  })
+})
+
+describe('路由守卫：404 not-found 公开且保留登录态', () => {
+  const notFoundRoute = () => route({
+    name: 'not-found',
+    path: '/no-such-page',
+    fullPath: '/no-such-page',
+    meta: { role: 'public', title: '没有找到这个页面' }
   })
 
-  it('from=account 合法：必须已登录且角色一致；否则回登录或自己首页', () => {
-    session.signIn('student')
-    expect(authGuard(setupRoute({ role: 'student', from: 'account' }))).toBe(true)
-    // 角色不一致：回当前登录者首页
-    expect(authGuard(setupRoute({ role: 'teacher', from: 'account' }))).toBe('/student/home')
-    // 同时带 first=1 非法
-    expect(authGuard(setupRoute({ role: 'student', from: 'account', first: '1' }))).toBe('/student/home')
-    // 未登录：回登录页并带角色
-    session.logout()
-    expect(authGuard(setupRoute({ role: 'student', from: 'account' }))).toEqual({ path: '/login', query: { role: 'student' } })
+  it('未登录访问 not-found 放行', () => {
+    expect(authGuard(notFoundRoute())).toBe(true)
   })
 
-  it('无任何标记（裸访问 /account-setup）被阻断', () => {
-    expect(authGuard(setupRoute({ role: 'student' }))).toEqual({ path: '/login', query: { role: 'student' } })
-    session.signIn('admin')
-    expect(authGuard(setupRoute({ role: 'student' }))).toBe('/admin/dashboard')
+  it('已登录访问 not-found 放行且不重定向', () => {
+    for (const role of ['student', 'teacher', 'parent', 'admin'] as const) {
+      session.logout()
+      session.signIn(role, 'ACC-' + role)
+      expect(authGuard(notFoundRoute())).toBe(true)
+      expect(session.authedRole).toBe(role)
+    }
   })
 })
 

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
 import { authProvider, type AuthField, type AuthOpResult } from '@/api/auth'
 import { safeRedirectForRole } from '@/utils/authRedirect'
+import { validateNewPassword } from '@/utils/passwordRules'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
 import BrandMark from '@/components/art/BrandMark.vue'
@@ -35,13 +36,29 @@ const current = computed(function () { return roleOptions.find(function (r) { re
 const canFirstSetup = computed(function () { return isFirst.value && !session.authedRole && session.pendingSetupRole === role.value })
 const canManageAccount = computed(function () { return fromAccount.value && session.authedRole === role.value })
 const allowed = computed(function () { return canFirstSetup.value || canManageAccount.value })
-const pageTitle = computed(function () { return isFirst.value ? '首次登录设置密码' : fromAccount.value ? '账号与安全设置' : current.value.title + '初始设置' })
-const backTo = computed(function () { return canManageAccount.value ? homeForRole(role.value) : '/login' })
+const pageTitle = computed(function () {
+  if (!allowed.value) return '需要先验证身份'
+  return isFirst.value ? '首次登录设置密码' : fromAccount.value ? '账号与安全设置' : current.value.title + '初始设置'
+})
+// 顶部返回链接与阻断卡按钮共用：已登录回自己的工作台，未登录回带角色 query 的登录页。
+const backLabel = computed(function () { return session.authedRole ? '返回工作台' : '返回登录' })
+const backTo = computed(function () {
+  if (canManageAccount.value) return homeForRole(role.value)
+  if (session.authedRole) return homeForRole(session.authedRole)
+  return { path: '/login', query: { role: role.value } }
+})
 const lead = computed(function () {
+  if (!allowed.value) return '此页面仅对已通过登录验证的用户开放。'
   if (isFirst.value) return '已通过初始密码验证，请设置你以后使用的登录账号、显示名称和新的登录密码；保存后将自动进入对应工作台，原初始密码立即失效。'
   if (fromAccount.value) return '在这里修改登录账号、显示名称或登录密码；保存后立即生效并返回工作台。密码留空表示保持原密码不变。'
-  return '此页面仅对已验证身份的用户开放。'
+  return '此页面仅对已通过登录验证的用户开放。'
 })
+
+// 资料加载失败/缺 name 时的显示名兜底：仅当前角色已确认登录时用 session.user，避免未登录回退到学生显示名。
+function displayNameFallback(forRole: AuthRole): string {
+  if (session.authedRole === forRole) return session.user.name || ''
+  return session.users[forRole]?.name || ''
+}
 
 function demoAccountFor(r: AuthRole) {
   if (!demoMode) return null
@@ -96,7 +113,7 @@ function applyFieldError(field: AuthField | undefined, message: string) {
   else formError.value = message
 }
 
-watch([role, allowed], async function ([next, ok]) {
+watch([role, allowed, isFirst], async function ([next, ok]) {
   clearErrors()
   password.value = ''
   confirmPassword.value = ''
@@ -114,64 +131,81 @@ watch([role, allowed], async function ([next, ok]) {
     name.value = saved ? saved.name : ''
     return
   }
+  const firstRun = isFirst.value
+  // 先用当前会话同步预填，避免加载资料期间清空/闪烁；首次设密仍必须新填账号。
+  account.value = firstRun ? '' : session.account
+  name.value = displayNameFallback(next)
   let displayName = ''
+  let profileAccount = ''
   try {
     const profile = await authProvider.fetchProfile(next)
     if (profile && profile.name) displayName = profile.name
+    if (profile && typeof profile.account === 'string' && profile.account) profileAccount = profile.account
   } catch (e) { /* 忽略资料加载失败，使用当前会话显示名 */ }
-  if (role.value !== next || !allowed.value) return
-  account.value = ''
-  name.value = displayName || session.user.name || ''
+  if (role.value !== next || !allowed.value || isFirst.value !== firstRun) return
+  // 首次设密必须重新填写账号；账号设置页优先用当前登录账号预填（不再清空），再退回服务端资料。
+  if (!firstRun && !session.account && profileAccount && !account.value) account.value = profileAccount
+  if (displayName) name.value = displayName
+  else if (!name.value) name.value = displayNameFallback(next)
 }, { immediate: true })
 
+let submitLock = false
+
 async function submit() {
-  if (saving.value || !allowed.value) return
+  if (saving.value || submitLock || !allowed.value) return
+  submitLock = true
   clearErrors()
-  const acc = account.value.trim()
-  const display = name.value.trim()
-  const changingPassword = password.value.length > 0 || confirmPassword.value.length > 0
-  const needPassword = isFirst.value || changingPassword
-  let firstBad: FieldKey | '' = ''
-
-  if (acc.length < 3) { fieldErrors.account = '账号至少需要 3 个字符。'; firstBad = firstBad || 'account' }
-  else if (acc.length > 40) { fieldErrors.account = '账号不能超过 40 个字符。'; firstBad = firstBad || 'account' }
-  else if (/\s/.test(acc)) { fieldErrors.account = '账号不能包含空格。'; firstBad = firstBad || 'account' }
-  if (!display) { fieldErrors.name = '请填写姓名或显示名称。'; firstBad = firstBad || 'name' }
-  else if (display.length > 30) { fieldErrors.name = '显示名称不能超过 30 个字符。'; firstBad = firstBad || 'name' }
-  if (needPassword) {
-    if (!password.value) { fieldErrors.password = '请设置登录密码。'; firstBad = firstBad || 'password' }
-    else if (password.value.length < 6) { fieldErrors.password = '登录密码至少需要 6 位。'; firstBad = firstBad || 'password' }
-    else if (password.value.length > 64) { fieldErrors.password = '登录密码不能超过 64 位。'; firstBad = firstBad || 'password' }
-    if (!fieldErrors.password) {
-      if (!confirmPassword.value) { fieldErrors.confirmPassword = '请再次输入新密码。'; firstBad = firstBad || 'confirmPassword' }
-      else if (confirmPassword.value !== password.value) { fieldErrors.confirmPassword = '两次输入的密码不一致。'; firstBad = firstBad || 'confirmPassword' }
-    }
-  }
-  if (firstBad) { focusField(firstBad); return }
-
   const nextRole = role.value
-  const option = current.value
-  saving.value = true
+  const firstNow = isFirst.value
   try {
+    const acc = account.value.trim()
+    const display = name.value.trim()
+    const changingPassword = password.value.length > 0 || confirmPassword.value.length > 0
+    const needPassword = firstNow || changingPassword
+    let firstBad: FieldKey | '' = ''
+
+    if (acc.length < 3) { fieldErrors.account = '账号至少需要 3 个字符。'; firstBad = firstBad || 'account' }
+    else if (acc.length > 40) { fieldErrors.account = '账号不能超过 40 个字符。'; firstBad = firstBad || 'account' }
+    else if (/\s/.test(acc)) { fieldErrors.account = '账号不能包含空格。'; firstBad = firstBad || 'account' }
+    if (!display) { fieldErrors.name = '请填写姓名或显示名称。'; firstBad = firstBad || 'name' }
+    else if (display.length > 30) { fieldErrors.name = '显示名称不能超过 30 个字符。'; firstBad = firstBad || 'name' }
+    if (needPassword) {
+      const pwErr = await validateNewPassword(password.value, confirmPassword.value)
+      if (role.value !== nextRole || !allowed.value || isFirst.value !== firstNow) return
+      if (pwErr) {
+        if (pwErr.field === 'confirm') {
+          fieldErrors.confirmPassword = pwErr.message
+          firstBad = firstBad || 'confirmPassword'
+        } else {
+          fieldErrors.password = pwErr.message
+          firstBad = firstBad || 'password'
+        }
+      }
+    }
+    if (firstBad) { focusField(firstBad); return }
+
+    const option = current.value
+    saving.value = true
     let op: AuthOpResult
-    if (isFirst.value) {
+    if (firstNow) {
       op = await authProvider.changePassword(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
     } else if (changingPassword) {
       op = await authProvider.updateAccount(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
     } else {
       op = await authProvider.updateAccount(nextRole, { account: acc, name: display })
     }
-    if (role.value !== nextRole) return
+    if (role.value !== nextRole || isFirst.value !== firstNow) return
     if (!op.ok) {
       applyFieldError(op.field, op.message || '保存失败，请稍后重试。')
       return
     }
     session.setDisplayName(nextRole, display)
-    if (isFirst.value) {
-      session.signIn(nextRole)
+    if (firstNow) {
+      session.signIn(nextRole, acc)
       ui.toast('新密码已保存，正在进入' + option.label + '工作台')
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
     } else {
+      session.setAccount(acc)
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
       ui.toast('账号与安全设置已保存')
     }
@@ -179,6 +213,7 @@ async function submit() {
     formError.value = demoMode ? '保存失败，请确认浏览器允许本地存储且空间充足后重试。' : '保存失败，请稍后重试。'
   } finally {
     saving.value = false
+    submitLock = false
   }
 }
 
@@ -191,7 +226,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
       <router-link class="setup-brand" to="/">
         <BrandMark :size="36" /><span><strong>马铃薯教育</strong><small>K12 智慧学习平台</small></span>
       </router-link>
-      <router-link class="setup-back" :to="backTo"><Icon name="arrow-l" :size="16" />{{ fromAccount ? '返回工作台' : '返回登录' }}</router-link>
+      <router-link class="setup-back" :to="backTo"><Icon name="arrow-l" :size="16" />{{ backLabel }}</router-link>
     </header>
 
     <main class="setup-main">
@@ -256,7 +291,7 @@ defineOptions({ name: 'common-view-AccountSetupView' })
         <h2>需要先验证身份</h2>
         <p>此页面仅对已通过登录验证的用户开放。本版本不提供通过账号或姓名自助重置密码，也不会在未验证身份的情况下修改密码。</p>
         <p>如忘记登录密码，请联系学校管理员或班主任，按学校统一身份核验流程协助处理。</p>
-        <router-link class="btn btn-primary setup-blocked-btn" to="/login">返回登录</router-link>
+        <router-link class="btn btn-primary setup-blocked-btn" :to="backTo">{{ backLabel }}</router-link>
       </section>
     </main>
   </div>
