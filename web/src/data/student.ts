@@ -23,6 +23,13 @@ function isoDaysAgoAt(days: number, hh: number, mm: number): string {
   d.setHours(hh, mm, 0, 0)
   return d.toISOString()
 }
+// 距离本地时间「今天 + dayOffset 天」的 hh:mm 还有多少秒（作业倒计时；已过为 0）
+function secondsUntil(dayOffset: number, hh: number, mm: number): number {
+  const target = new Date()
+  target.setDate(target.getDate() + dayOffset)
+  target.setHours(hh, mm, 0, 0)
+  return Math.max(0, Math.floor((target.getTime() - Date.now()) / 1000))
+}
 function termLabel(): string {
   const now = new Date()
   const year = now.getFullYear()
@@ -181,75 +188,192 @@ export const studentData = {
   },
 
   homework: {
+    submissionAvailable: true,
+    message: '作业列表、回执与批改结果读取自已发布作业；请逐题填写答案，提交后在教师批改前可撤回重交。',
     stats: [
       { label: '待完成', value: '4', unit: '份', icon: 'clipboard' },
-      { label: '本周已交', value: '0', unit: '份', icon: 'calendar' },
-      { label: '平均正确率', value: '89%', icon: 'pie' },
+      { label: '已提交', value: '3', unit: '份', icon: 'send' },
+      { label: '已批改', value: '3', unit: '份', icon: 'check-circle' },
       { label: '即将截止', value: '1', unit: '份', icon: 'clock' }
     ] as StatItem[],
     subjects: [
-      { key: 'all', label: '全部' },
+      { key: 'all', label: '全部科目' },
       { key: 'math', label: '数学' },
       { key: 'chinese', label: '语文' },
       { key: 'english', label: '英语' },
       { key: 'science', label: '科学' }
     ],
     sorts: [
-      { key: 'default', label: '综合排序' },
-      { key: 'deadline', label: '截止时间优先' },
-      { key: 'newest', label: '最近发布' }
+      { key: 'newest', label: '最近发布' },
+      { key: 'deadline', label: '截止时间' }
     ],
-    // 发布日在前、截止日在后，全部由今天推算；提交后由 registry 合并 mockDb 中的提交记录
+    // 发布日在前、截止日在后，全部由今天推算（保留「今天」与相对月日，兼容列表日期解析）；
+    // 题目只给题面与分值，不含参考答案；提交 / 撤回由 registry.student.ts 合并 mockDb 状态。
     todo: [
-      { id: 'h1', subject: '数学', subjectKey: 'math', title: '有理数的乘法课后练习', publish: monthDay(-1), deadline: '今天 23:59', countdown: 0, urgent: true, pages: ['第 1 页 · 第 1–8 题', '第 2 页 · 第 9–16 题', '第 3 页 · 第 17–20 题'] },
-      { id: 'h2', subject: '语文', subjectKey: 'chinese', title: '古诗鉴赏阅读理解', publish: monthDay(-1), deadline: '明天 12:00', countdown: 0, urgent: false, pages: ['第 1 页 · 阅读材料', '第 2 页 · 第 1–5 题'] },
-      { id: 'h3', subject: '英语', subjectKey: 'english', title: 'Unit 5 词汇小测', publish: monthDay(-3), deadline: isoDate(addDays(new Date(), 2)).slice(5), countdown: 0, urgent: false, pages: ['第 1 页 · 词汇小测'] },
-      { id: 'h4', subject: '数学', subjectKey: 'math', title: '七年级期中数学模拟卷', publish: monthDay(-4), deadline: isoDate(addDays(new Date(), 1)).slice(5), countdown: 0, urgent: false, pages: ['第 1 页 · 选择题', '第 2 页 · 填空题', '第 3 页 · 解答题'] }
-    ],
-    // 演示用已提交 / 已批改记录，时间同样是相对今天推算；新提交由 mockDb 追加
-    submitted: [
-      { id: 's1', title: '一元一次方程应用练习', subject: '数学', subjectKey: 'math', submittedAt: isoMinutesAgo(45), pages: 2, totalPages: 2, mode: '整页提交（推荐）' },
-      { id: 's2', title: '说明文阅读练习', subject: '语文', subjectKey: 'chinese', submittedAt: isoDaysAgoAt(1, 18, 40), pages: 2, totalPages: 2, mode: '整页提交（推荐）' },
-      { id: 's3', title: 'Unit 4 语法小测', subject: '英语', subjectKey: 'english', submittedAt: isoDaysAgoAt(2, 20, 5), pages: 1, totalPages: 1, mode: '整页提交（推荐）' }
-    ],
-    graded: [
-      { id: 'g1', title: '一元一次方程应用专项', subject: '数学', subjectKey: 'math', gradedAt: isoDaysAgoAt(6, 16, 20), score: 95, level: '优' },
-      { id: 'g2', title: '古诗文默写练习', subject: '语文', subjectKey: 'chinese', gradedAt: isoDaysAgoAt(8, 15, 10), score: 88, level: '良' },
-      { id: 'g3', title: 'Unit 3 语法小测', subject: '英语', subjectKey: 'english', gradedAt: isoDaysAgoAt(10, 9, 30), score: 92, level: '优' }
-    ],
-    exam: {
-      tags: ['在线考试', '期中模拟'],
-      title: '七年级期中数学模拟卷',
-      start: todayOffset(2) + ' 19:00',
-      duration: '90',
-      total: '100'
-    },
-    total: 4,
-    // 作业提交流程（规格书 Q-13）：上传 → 确认范围 → 提交；回执按真实提交记录生成（见 registry.student.ts）
-    submitFlow: {
-      steps: [
-        { key: 'upload', label: '拍照 / 上传', desc: '拍整页或上传 PDF' },
-        { key: 'scope', label: '确认范围', desc: '勾选本次提交的页' },
-        { key: 'receipt', label: '提交回执', desc: '老师批改后出结果' }
-      ],
-      scope: {
-        modes: ['整页提交（推荐）', '逐题提交'],
-        maxPages: 6
+      {
+        id: 'h1', subject: '数学', subjectKey: 'math', title: '有理数的乘法课后练习',
+        publish: monthDay(-1), deadline: '今天 23:59',
+        countdown: secondsUntil(0, 23, 59), urgent: secondsUntil(0, 23, 59) > 0,
+        questions: [
+          { id: 'h1-q1', questionId: 'h1-q1', no: 1, order: 1, type: '计算题', stem: '计算：(−3) × 4 × (−2) = ?', score: 5 },
+          { id: 'h1-q2', questionId: 'h1-q2', no: 2, order: 2, type: '计算题', stem: '计算：(−2/3) × (−9/4) = ?', score: 5 },
+          { id: 'h1-q3', questionId: 'h1-q3', no: 3, order: 3, type: '选择题', stem: '若 a × b < 0，且 a > 0，则 b 的符号是？', score: 5 },
+          { id: 'h1-q4', questionId: 'h1-q4', no: 4, order: 4, type: '解答题', stem: '用乘法分配律计算：(−7) × (1/7 − 1/2)，写出计算过程。', score: 15 }
+        ]
       },
-      receipt: {
-        teacherNote: '王老师会在「作业与测评」里逐题批注，结果同步到作业列表的「已批改」。',
-        expect: '提交后 1 个工作日内完成批改'
+      {
+        id: 'h2', subject: '语文', subjectKey: 'chinese', title: '古诗鉴赏阅读理解',
+        publish: monthDay(-1), deadline: '明天 12:00',
+        countdown: secondsUntil(1, 12, 0), urgent: false,
+        questions: [
+          { id: 'h2-q1', questionId: 'h2-q1', no: 1, order: 1, type: '填空题', stem: '补写诗句：海内存知己，________。', score: 4 },
+          { id: 'h2-q2', questionId: 'h2-q2', no: 2, order: 2, type: '简答题', stem: '《送杜少府之任蜀州》中“海内存知己，天涯若比邻”表达了诗人怎样的情感？', score: 6 },
+          { id: 'h2-q3', questionId: 'h2-q3', no: 3, order: 3, type: '简答题', stem: '请结合诗句分析“烽火连三月，家书抵万金”中“抵万金”的表达效果。', score: 10 }
+        ]
       },
-      result: {
-        score: '92',
-        full: '100',
-        rank: '班级第 6 / 42',
-        gradedAt: isoDaysAgoAt(2, 20, 15),
-        wrong: [
-          { no: '第 7 题', point: '符号处理', advice: '先定符号再算绝对值，负负得正' },
-          { no: '第 15 题', point: '分配律', advice: '括号外的因数漏乘了第二项' }
+      {
+        id: 'h3', subject: '英语', subjectKey: 'english', title: 'Unit 5 词汇小测',
+        publish: monthDay(-3), deadline: isoDate(addDays(new Date(), 2)).slice(5),
+        countdown: secondsUntil(2, 23, 59), urgent: false,
+        questions: [
+          { id: 'h3-q1', questionId: 'h3-q1', no: 1, order: 1, type: '填空题', stem: 'She usually ________ (go) to school by bike.', score: 5 },
+          { id: 'h3-q2', questionId: 'h3-q2', no: 2, order: 2, type: '翻译题', stem: '把“他们每周日下午踢足球”翻译成英文。', score: 5 },
+          { id: 'h3-q3', questionId: 'h3-q3', no: 3, order: 3, type: '选择题', stem: 'Which word means “几乎不”? A. always  B. hardly  C. often  D. usually', score: 5 },
+          { id: 'h3-q4', questionId: 'h3-q4', no: 4, order: 4, type: '写作题', stem: '用 3–5 句话介绍你周末的活动。', score: 15 }
+        ]
+      },
+      {
+        id: 'h4', subject: '数学', subjectKey: 'math', title: '七年级期中数学模拟卷',
+        publish: monthDay(-4), deadline: isoDate(addDays(new Date(), 1)).slice(5),
+        countdown: secondsUntil(1, 23, 59), urgent: false,
+        questions: [
+          { id: 'h4-q1', questionId: 'h4-q1', no: 1, order: 1, type: '选择题', stem: '下列各数中，是负数的是？A. 0  B. −3  C. 1/2  D. 2', score: 5 },
+          { id: 'h4-q2', questionId: 'h4-q2', no: 2, order: 2, type: '填空题', stem: '若 2x + 5 = 15，则 x = ________。', score: 5 },
+          { id: 'h4-q3', questionId: 'h4-q3', no: 3, order: 3, type: '解答题', stem: '解方程：3(x − 2) = 2(x + 1)。', score: 10 },
+          { id: 'h4-q4', questionId: 'h4-q4', no: 4, order: 4, type: '解答题', stem: '某商品打八折后售价为 80 元，原价是多少元？写出列式与作答。', score: 10 }
         ]
       }
+    ],
+    // 演示用已提交 / 已批改记录（相对今天推算时间）；新提交由 mockDb 追加，内置已提交撤回后回到待完成可重交
+    submitted: [
+      {
+        id: 's1', title: '一元一次方程应用练习', subject: '数学', subjectKey: 'math',
+        publish: monthDay(-3), deadline: monthDay(3), countdown: secondsUntil(3, 23, 59), urgent: false,
+        submittedAt: isoMinutesAgo(45), submissionId: '1001', studentNote: '最后一道题我把单位写完整了，请老师查看。',
+        questions: [
+          { id: 's1-q1', questionId: 's1-q1', no: 1, order: 1, type: '计算题', stem: '解方程：4x − 7 = 21。', score: 10 },
+          { id: 's1-q2', questionId: 's1-q2', no: 2, order: 2, type: '解答题', stem: '某班有学生 45 人，其中男生比女生多 5 人，求男生人数。', score: 15 },
+          { id: 's1-q3', questionId: 's1-q3', no: 3, order: 3, type: '应用题', stem: '甲、乙两人从相距 30 千米的两地相向而行，甲每小时走 5 千米，乙每小时走 7 千米，几小时后相遇？', score: 15 }
+        ],
+        answers: [
+          { questionId: 's1-q1', order: 1, type: '计算题', stem: '解方程：4x − 7 = 21。', maxScore: 10, answerText: '4x − 7 = 21，移项得 4x = 28，解得 x = 7。', score: null, correct: null, teacherComment: '' },
+          { questionId: 's1-q2', order: 2, type: '解答题', stem: '某班有学生 45 人，其中男生比女生多 5 人，求男生人数。', maxScore: 15, answerText: '设女生 x 人，则男生 x + 5 人，x + x + 5 = 45，解得 x = 20，所以男生 25 人。', score: null, correct: null, teacherComment: '' },
+          { questionId: 's1-q3', order: 3, type: '应用题', stem: '甲、乙两人从相距 30 千米的两地相向而行，甲每小时走 5 千米，乙每小时走 7 千米，几小时后相遇？', maxScore: 15, answerText: '设 x 小时后相遇，(5 + 7)x = 30，解得 x = 2.5，所以 2.5 小时后相遇。', score: null, correct: null, teacherComment: '' }
+        ]
+      },
+      {
+        id: 's2', title: '说明文阅读练习', subject: '语文', subjectKey: 'chinese',
+        publish: monthDay(-5), deadline: monthDay(2), countdown: secondsUntil(2, 23, 59), urgent: false,
+        submittedAt: isoDaysAgoAt(1, 18, 40), submissionId: '1002', studentNote: '阅读材料我读了两次，第三题分点作答。',
+        questions: [
+          { id: 's2-q1', questionId: 's2-q1', no: 1, order: 1, type: '选择题', stem: '说明文常见的说明顺序不包括？A. 时间顺序  B. 空间顺序  C. 逻辑顺序  D. 情感顺序', score: 4 },
+          { id: 's2-q2', questionId: 's2-q2', no: 2, order: 2, type: '填空题', stem: '说明文中常用的说明方法有举例子、________、作比较、列数字等。', score: 4 },
+          { id: 's2-q3', questionId: 's2-q3', no: 3, order: 3, type: '简答题', stem: '请简要概括本文的主要内容（80 字左右）。', score: 12 }
+        ],
+        answers: [
+          { questionId: 's2-q1', order: 1, type: '选择题', stem: '说明文常见的说明顺序不包括？A. 时间顺序  B. 空间顺序  C. 逻辑顺序  D. 情感顺序', maxScore: 4, answerText: 'D', score: null, correct: null, teacherComment: '' },
+          { questionId: 's2-q2', order: 2, type: '填空题', stem: '说明文中常用的说明方法有举例子、________、作比较、列数字等。', maxScore: 4, answerText: '打比方', score: null, correct: null, teacherComment: '' },
+          { questionId: 's2-q3', order: 3, type: '简答题', stem: '请简要概括本文的主要内容（80 字左右）。', maxScore: 12, answerText: '本文介绍了昆虫触角的结构与功能，说明触角能帮助昆虫感知气味、温度和气流变化，是昆虫重要的感觉器官。', score: null, correct: null, teacherComment: '' }
+        ]
+      },
+      {
+        id: 's3', title: 'Unit 4 语法小测', subject: '英语', subjectKey: 'english',
+        publish: monthDay(-6), deadline: monthDay(1), countdown: secondsUntil(1, 23, 59), urgent: false,
+        submittedAt: isoDaysAgoAt(2, 20, 5), submissionId: '1003', studentNote: '',
+        questions: [
+          { id: 's3-q1', questionId: 's3-q1', no: 1, order: 1, type: '填空题', stem: 'There ________ (be) some milk in the glass.', score: 5 },
+          { id: 's3-q2', questionId: 's3-q2', no: 2, order: 2, type: '选择题', stem: 'He ________ football every Sunday. A. play  B. plays  C. playing  D. played', score: 5 },
+          { id: 's3-q3', questionId: 's3-q3', no: 3, order: 3, type: '翻译题', stem: '把“我通常六点半起床”翻译成英文。', score: 10 }
+        ],
+        answers: [
+          { questionId: 's3-q1', order: 1, type: '填空题', stem: 'There ________ (be) some milk in the glass.', maxScore: 5, answerText: 'is', score: null, correct: null, teacherComment: '' },
+          { questionId: 's3-q2', order: 2, type: '选择题', stem: 'He ________ football every Sunday. A. play  B. plays  C. playing  D. played', maxScore: 5, answerText: 'B', score: null, correct: null, teacherComment: '' },
+          { questionId: 's3-q3', order: 3, type: '翻译题', stem: '把“我通常六点半起床”翻译成英文。', maxScore: 10, answerText: 'I usually get up at half past six.', score: null, correct: null, teacherComment: '' }
+        ]
+      }
+    ],
+    graded: [
+      {
+        id: 'g1', title: '一元一次方程应用专项', subject: '数学', subjectKey: 'math',
+        publish: monthDay(-9), deadline: monthDay(-6), countdown: 0, urgent: false,
+        gradedAt: isoDaysAgoAt(6, 16, 20), score: 95, full: 100, submissionId: '1004', studentNote: '按老师要求逐题写出了步骤。',
+        questions: [
+          { id: 'g1-q1', questionId: 'g1-q1', no: 1, order: 1, type: '计算题', stem: '解方程：2x + 9 = 25。', score: 20 },
+          { id: 'g1-q2', questionId: 'g1-q2', no: 2, order: 2, type: '解答题', stem: '某数的 3 倍减去 8 等于 25，求这个数。', score: 30 },
+          { id: 'g1-q3', questionId: 'g1-q3', no: 3, order: 3, type: '应用题', stem: '甲、乙两车从相距 240 千米的两地同时出发相向而行，甲车每小时行 50 千米，乙车每小时行 70 千米，几小时后两车相遇？', score: 50 }
+        ],
+        answers: [
+          { questionId: 'g1-q1', order: 1, type: '计算题', stem: '解方程：2x + 9 = 25。', maxScore: 20, answerText: '2x + 9 = 25，移项得 2x = 16，解得 x = 8。', score: 20, correct: true, teacherComment: '步骤完整。' },
+          { questionId: 'g1-q2', order: 2, type: '解答题', stem: '某数的 3 倍减去 8 等于 25，求这个数。', maxScore: 30, answerText: '设这个数为 x，3x − 8 = 25，3x = 33，x = 11。', score: 30, correct: true, teacherComment: '列式正确。' },
+          { questionId: 'g1-q3', order: 3, type: '应用题', stem: '甲、乙两车从相距 240 千米的两地同时出发相向而行，甲车每小时行 50 千米，乙车每小时行 70 千米，几小时后两车相遇？', maxScore: 50, answerText: '设 x 小时后相遇，(50 + 70)x = 240，解得 x = 2.4，所以 2.4 小时后相遇。', score: 45, correct: false, teacherComment: '等量关系正确，最后一步计算马虎，扣 5 分。' }
+        ],
+        wrong: [
+          { questionId: 'g1-q3', no: '第 3 题', point: '应用题', question: '甲、乙两车从相距 240 千米的两地同时出发相向而行，甲车每小时行 50 千米，乙车每小时行 70 千米，几小时后两车相遇？', yourAnswer: '设 x 小时后相遇，(50 + 70)x = 240，解得 x = 2.4，所以 2.4 小时后相遇。', advice: '等量关系正确，最后一步计算马虎，扣 5 分。' }
+        ]
+      },
+      {
+        id: 'g2', title: '古诗文默写练习', subject: '语文', subjectKey: 'chinese',
+        publish: monthDay(-11), deadline: monthDay(-8), countdown: 0, urgent: false,
+        gradedAt: isoDaysAgoAt(8, 15, 10), score: 88, full: 100, submissionId: '1005', studentNote: '默写前先背了两遍。',
+        questions: [
+          { id: 'g2-q1', questionId: 'g2-q1', no: 1, order: 1, type: '填空题', stem: '补写句子：海内存知己，________。', score: 20 },
+          { id: 'g2-q2', questionId: 'g2-q2', no: 2, order: 2, type: '填空题', stem: '补写句子：乡书何处达？________。', score: 20 },
+          { id: 'g2-q3', questionId: 'g2-q3', no: 3, order: 3, type: '默写题', stem: '默写《望岳》中“会当凌绝顶，一览众山小”的前两句。', score: 60 }
+        ],
+        answers: [
+          { questionId: 'g2-q1', order: 1, type: '填空题', stem: '补写句子：海内存知己，________。', maxScore: 20, answerText: '天涯若比邻', score: 20, correct: true, teacherComment: '书写正确。' },
+          { questionId: 'g2-q2', order: 2, type: '填空题', stem: '补写句子：乡书何处达？________。', maxScore: 20, answerText: '归雁洛阳边', score: 20, correct: true, teacherComment: '正确。' },
+          { questionId: 'g2-q3', order: 3, type: '默写题', stem: '默写《望岳》中“会当凌绝顶，一览众山小”的前两句。', maxScore: 60, answerText: '代宗夫如何？齐鲁青未了。', score: 48, correct: false, teacherComment: '“岱”字写错，扣 12 分，注意易错字。' }
+        ],
+        wrong: [
+          { questionId: 'g2-q3', no: '第 3 题', point: '默写题', question: '默写《望岳》中“会当凌绝顶，一览众山小”的前两句。', yourAnswer: '代宗夫如何？齐鲁青未了。', advice: '“岱”字写错，扣 12 分，注意易错字。' }
+        ]
+      },
+      {
+        id: 'g3', title: 'Unit 3 语法小测', subject: '英语', subjectKey: 'english',
+        publish: monthDay(-13), deadline: monthDay(-10), countdown: 0, urgent: false,
+        gradedAt: isoDaysAgoAt(10, 9, 30), score: 92, full: 100, submissionId: '1006', studentNote: '',
+        questions: [
+          { id: 'g3-q1', questionId: 'g3-q1', no: 1, order: 1, type: '填空题', stem: 'She ________ (have) two brothers.', score: 20 },
+          { id: 'g3-q2', questionId: 'g3-q2', no: 2, order: 2, type: '选择题', stem: 'They ________ to the park last Sunday. A. go  B. goes  C. went  D. going', score: 20 },
+          { id: 'g3-q3', questionId: 'g3-q3', no: 3, order: 3, type: '翻译题', stem: '把“他每天七点吃早饭”翻译成英文。', score: 60 }
+        ],
+        answers: [
+          { questionId: 'g3-q1', order: 1, type: '填空题', stem: 'She ________ (have) two brothers.', maxScore: 20, answerText: 'has', score: 20, correct: true, teacherComment: '第三人称单数变化正确。' },
+          { questionId: 'g3-q2', order: 2, type: '选择题', stem: 'They ________ to the park last Sunday. A. go  B. goes  C. went  D. going', maxScore: 20, answerText: 'C', score: 20, correct: true, teacherComment: '一般过去时掌握良好。' },
+          { questionId: 'g3-q3', order: 3, type: '翻译题', stem: '把“他每天七点吃早饭”翻译成英文。', maxScore: 60, answerText: 'He has breakfast at seven o’clock.', score: 52, correct: false, teacherComment: '漏掉了“每天”，应补充 every day，扣 8 分。' }
+        ],
+        wrong: [
+          { questionId: 'g3-q3', no: '第 3 题', point: '翻译题', question: '把“他每天七点吃早饭”翻译成英文。', yourAnswer: 'He has breakfast at seven o’clock.', advice: '漏掉了“每天”，应补充 every day，扣 8 分。' }
+        ]
+      }
+    ],
+    exam: {
+      tags: [],
+      title: '在线考试尚未接入',
+      start: '—',
+      duration: 0,
+      total: 0
+    },
+    // 逐题文字作答流程：answer（逐题作答）→ receipt（提交回执）→ result（批改结果）
+    submitFlow: {
+      supported: true,
+      scope: {
+        maxAnswers: 200,
+        maxTextLength: 10000,
+        modes: ['逐题在线作答']
+      },
+      result: null
     }
   },
 

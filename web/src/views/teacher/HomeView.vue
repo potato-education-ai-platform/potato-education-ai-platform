@@ -6,6 +6,7 @@ import { useUi } from '@/stores/ui'
 import { useSession } from '@/stores/session'
 import { apiPost, newIdempotencyKey } from '@/api/client'
 import { cnDate, cnWeekday } from '@/utils/date'
+import { deriveTeacherWelcome } from '@/utils/homeData'
 import { useTeacherAi } from './useTeacherAi'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
@@ -28,6 +29,11 @@ const { statusTitle, statusUnavailable, statusSimulated } = useTeacherAi()
 // 空态 / AI 降级：同一骨架只换数据分支
 const isEmpty = computed(function () { return ui.state === 'empty' })
 const isDegraded = computed(function () { return ui.state === 'degraded' })
+
+// 页头欢迎语：与下方实际渲染的课表条数与待批改作业统计同源（未加载只显示日期）
+const welcome = computed(function () {
+  return deriveTeacherWelcome(todayLabel, data.value, isEmpty.value)
+})
 
 // 本地可写副本：勾选待办直接更新它（接口每次返回同一份演示对象，不能就地改）
 const tasks = ref<any[]>([])
@@ -70,7 +76,7 @@ defineOptions({ name: 'teacher-home-HomeView' })
 
 <template>
   <div>
-    <PageHeader :title="'您好，' + session.user.name + '！'" :subtitle="todayLabel + ' · 今天有 3 节授课安排，18 份作业待批改'" hero hero-theme="campus">
+    <PageHeader :title="'您好，' + session.user.name + '！'" :subtitle="welcome.subtitle" hero hero-theme="campus">
       <template #icon>
         <Icon name="sprout" :size="24" style="color: var(--color-primary)" />
       </template>

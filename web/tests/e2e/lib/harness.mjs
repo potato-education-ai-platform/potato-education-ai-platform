@@ -97,13 +97,12 @@ const MIME = {
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8'
 }
 
-// 静态 HTTP 服务：指向构建产物目录（SPA 回退到 index.html；/favicon.ico 返回 204 避免假 console error）。
+// 静态 HTTP 服务：指向构建产物目录（SPA 回退到 index.html；favicon.svg / favicon.ico 由真实构建产物返回）。
 export async function startStaticServer(rawDir) {
   const root = path.resolve(rawDir)
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1')
-      if (url.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
       let rel = decodeURIComponent(url.pathname)
       if (rel === '/' || rel === '') rel = '/index.html'
       const abs = path.resolve(root, '.' + rel)
@@ -160,7 +159,6 @@ export async function newContext(browser, vp, opts = {}) {
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return
     const text = msg.text()
-    if (/favicon\.ico/.test(text)) return
     errors.console.push(text)
   })
   page.on('pageerror', (err) => { errors.page.push(String(err && err.stack || err)) })

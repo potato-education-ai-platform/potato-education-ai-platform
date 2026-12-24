@@ -16,6 +16,8 @@ const ALL = [
   { key: 'm0', file: './m0-flows.mjs', title: 'M0-1 / M0-2 / M0-3 界面流程' },
   { key: 'm1-m3', file: './m1-m3.mjs', title: 'M1 体验 + M3 AI 配置与入口' },
   { key: 'a11y-keyboard', file: './a11y-keyboard.mjs', title: 'axe 无障碍扫描 + 键盘走查' },
+  { key: 'report-fixes', file: './report-fixes.mjs', title: '测试报告整改项：D-03/D-04/D-09/D-18/D-19/D-20/D-21/D-23' },
+  { key: 'homework-flow', file: './homework-flow.mjs', title: '作业逐题文字提交：作答/校验/回执/撤回重交/批改结果 + D-19 账号留空 + axe' },
   { key: 'cleanup', file: './cleanup-features.mjs', title: '清理收尾：本地功能 + 刷新持久化 + 50 屏占位扫描' }
 ]
 const modules = WANT.length ? ALL.filter((m) => WANT.includes(m.key)) : ALL

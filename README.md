@@ -7,6 +7,7 @@
 - 默认分支 `main`：前端交付与下载说明
 - 完整后端、BFF、数据库迁移、MSI 打包源码与发布工作流：[`feat/backend-mvp`](https://github.com/potato-education-ai-platform/potato-education-ai-platform/tree/feat/backend-mvp)
 - 当前发布：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
+- 在线预览：[马铃薯教育 AI 学习平台预览站](https://8qoycna4v1hf3.space.mcode.cn/)
 
 ## Windows 单机演示版下载安装教程
 
@@ -77,7 +78,8 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\EduPotatoData"
 
 - **已接入真实后端**：四端账号登录与首次改密、管理后台 BFF、教师端课程/作业读取/题库/通知、学生端课程/课堂/作业读取/社区已发布帖子与真实点赞、家长端孩子/累计学情/请假/偏好等。管理员可在后台配置自己的 AI Provider。各端主要页面已通过 BFF 接入真实数据。
 - **单机演示部署**：MSI 内置后端、前端、JRE 与 MySQL；不开放局域网，没有公网在线演示站点。
-- **未接入的外部或内部能力**：支付、短信/推送、直播推流、真实文件/图片上传、设备管控、健康安全遥测、第三方内容机审等保持未接入；相关页面/API 会显示明确边界或返回 422/501/空态。**学生逐题文字作业提交/批改前撤回**已由后端真实支持（`/v1/homework/{submit,withdraw}` 与 `/v1/bff/student/homework/{submit,withdraw}`），默认演示种子附带一份可提交作业；当前真实前端提交页仍需按逐题文字契约切换，详见 `前端问题清单.md`。部分社区写入、消息发送、家长服务办理等也尚未实现。
+- **已接入的作业主流程**：学生端按题目填写文字答案提交作业，教师批改前可撤回重交并查看真实回执/批改结果；默认演示种子为七年级2班附带一份可提交的演示作业。文件/图片上传与在线考试仍为明确边界。
+- **未接入的外部或内部能力**：支付、短信/推送、直播推流、真实文件/图片上传、设备管控、健康安全遥测、第三方内容机审等保持未接入；相关页面/API 会显示明确边界或返回 422/501/空态。部分社区写入、消息发送、家长服务办理等也尚未实现。
 - **安全说明**：安装包未做代码签名；演示账号只用于本地演示。生产环境需要重新配置凭据、HTTPS、访问控制与备份。
 
 ## 开发与发布

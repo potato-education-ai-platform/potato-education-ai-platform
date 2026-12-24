@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAsync } from '@/composables/useAsync'
 import { useSession } from '@/stores/session'
+import { deriveStreakDays } from '@/utils/homeData'
 import PageHeader from '@/components/common/PageHeader.vue'
 import HomeHero from '@/components/shell/HomeHero.vue'
 import MetricGroup from '@/components/common/MetricGroup.vue'
@@ -20,12 +21,25 @@ function toggleTask(t: any) {
   t.done = !t.done
 }
 
+// 连续学习：取接口 metrics 中「连续学习」的数值（兼容 data.streak 兜底）；无有效值时不渲染徽章
+const streakDays = computed<number | null>(function () {
+  return deriveStreakDays(data.value)
+})
+const scheduleItems = computed<any[]>(function () {
+  const list = data.value && data.value.schedule
+  return Array.isArray(list) ? list : []
+})
+const taskItems = computed<any[]>(function () {
+  const list = data.value && data.value.tasks
+  return Array.isArray(list) ? list : []
+})
+
 // 今日任务进度：由现有 tasks 的 done 状态推导，勾选后即时更新（不改数据源）
 const taskTotal = computed(function () {
-  return (data.value && data.value.tasks && data.value.tasks.length) || 0
+  return taskItems.value.length
 })
 const taskDone = computed(function () {
-  return ((data.value && data.value.tasks) || []).filter(function (t: any) { return t.done }).length
+  return taskItems.value.filter(function (t: any) { return t && t.done }).length
 })
 const taskPercent = computed(function () {
   return taskTotal.value > 0 ? Math.round((taskDone.value / taskTotal.value) * 100) : 0
@@ -42,8 +56,8 @@ defineOptions({ name: 'student-home-HomeView' })
         <Icon name="sprout" :size="24" style="color: var(--color-primary)" />
       </template>
       <template #actions>
-        <span class="tag tag-warn streak-tag">
-          <Icon name="flame" :size="16" /><span>连续学习 <b class="num">12</b> 天</span>
+        <span v-if="streakDays !== null" class="tag tag-warn streak-tag">
+          <Icon name="flame" :size="16" /><span>连续学习 <b class="num">{{ streakDays }}</b> 天</span>
         </span>
       </template>
     </PageHeader>
@@ -88,13 +102,14 @@ defineOptions({ name: 'student-home-HomeView' })
               <span class="panel-ico"><Icon name="calendar" :size="20" /></span>
               <div class="panel-title-wrap">
                 <h3 id="home-plan-title" class="panel-title">今日课表</h3>
-                <p class="panel-sub">跟着节奏走，今天有 <b class="num">{{ (data.schedule || []).length }}</b> 节课</p>
+                <p v-if="scheduleItems.length" class="panel-sub">跟着节奏走，今天有 <b class="num">{{ scheduleItems.length }}</b> 节课</p>
+                <p v-else class="panel-sub">今天没有课程安排，先看看之后的课表吧。</p>
               </div>
               <button class="panel-link" type="button" @click="router.push('/student/schedule')">查看全部<Icon name="chev-r" :size="16" /></button>
             </header>
-            <ol class="plan-list">
+            <ol v-if="scheduleItems.length" class="plan-list">
               <li
-                v-for="(it, i) in data.schedule || []"
+                v-for="(it, i) in scheduleItems"
                 :key="i"
                 class="plan-item"
                 :class="{ 'is-now': it.tag && it.tag.tone === 'ok', 'is-muted': it.muted }"
@@ -109,6 +124,7 @@ defineOptions({ name: 'student-home-HomeView' })
                 </div>
               </li>
             </ol>
+            <p v-else class="panel-empty">今天没有课表安排，可以先预习或复习一下。</p>
           </aside>
         </div>
 
@@ -135,13 +151,14 @@ defineOptions({ name: 'student-home-HomeView' })
               ><i :style="{ '--v': taskPercent }" /></div>
               <span class="task-summary-num num">已完成 <b>{{ taskDone }}</b> / {{ taskTotal }}</span>
             </div>
-            <div class="task-list">
-              <label v-for="t in data.tasks || []" :key="t.id" class="task-row" :class="{ 'is-done': t.done }">
+            <div v-if="taskItems.length" class="task-list">
+              <label v-for="t in taskItems" :key="t.id" class="task-row" :class="{ 'is-done': t.done }">
                 <input class="task-input" type="checkbox" :checked="t.done" @change="toggleTask(t)" />
                 <span class="task-text">{{ t.label }}</span>
                 <span class="tag" :class="'tag-' + t.tag.tone">{{ t.tag.text }}</span>
               </label>
             </div>
+            <p v-else class="panel-empty">今天没有待办任务，可以复习一下今天学过的内容。</p>
           </article>
 
           <!-- 成长足迹：沿用共享 MetricGroup 的指标数据 -->
@@ -300,6 +317,22 @@ defineOptions({ name: 'student-home-HomeView' })
   transition: color var(--dur-1);
 }
 .panel-link:hover { color: var(--color-primary); }
+.panel-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px 16px;
+  border-radius: 16px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-muted);
+  text-align: center;
+  text-wrap: pretty;
+}
 
 /* ---------- ① 今天的学习旅程 ---------- */
 .journey {

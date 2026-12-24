@@ -5,8 +5,9 @@ import path from 'node:path'
 import {
   DEMO_ACCOUNTS, newContext, loginFirstTime, settle, makeChecker, writeJson, readScreens, gotoHashScreen
 } from './lib/harness.mjs'
+// D-05：禁用占位词规则与 admin-ai 的“演示模式”窄豁免统一由 cleanup-rules.mjs 提供。
+import { findForbiddenPlaceholder } from './lib/cleanup-rules.mjs'
 
-const FORBIDDEN = /即将支持|暂未开放|待接入|暂未接|尚未开放|敬请期待|准备中|开发中|待实现|暂不支持|待开发|即将上线|暂未支持|正在准备|下个版本开放|演示模式|仅演示|用于展示.*交互/
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=', 'base64')
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mpe-cleanup-'))
 const PNG_PATH = path.join(TMP, 'e2e-1x1.png')
@@ -527,6 +528,8 @@ export default async function run({ browser, baseUrl, qaDir }) {
   }
 
   // ============================== 50 屏占位词 DOM 扫描 ==============================
+  // D-05：仅 admin-ai 屏的“演示模式”标签按窄豁免放行（见 lib/cleanup-rules.mjs）；
+  // 登录页不传 screen 保持严格扫描，其它屏仍用完整禁用词表。
   {
     const screens = readScreens()
     const roles = ['student', 'teacher', 'parent', 'admin']
@@ -539,8 +542,8 @@ export default async function run({ browser, baseUrl, qaDir }) {
         await pub.page.goto(baseUrl + '/#/login', { waitUntil: 'load' })
         await settle(pub.page, 200)
         const t = await pub.page.locator('body').innerText()
-        const m = t.match(FORBIDDEN)
-        if (m) hits.push({ id: 'login', path: '/login', word: m[0] })
+        const word = findForbiddenPlaceholder(t)
+        if (word) hits.push({ id: 'login', path: '/login', word })
         scanned++
       } catch (e) { hits.push({ role: 'public', error: e.message }) } finally { await pub.context.close() }
     }
@@ -557,8 +560,8 @@ export default async function run({ browser, baseUrl, qaDir }) {
             badNodes: document.querySelectorAll('.upcoming-badge, .is-todo, .todo-flag').length
           }))
           scanned++
-          const m = info.text.match(FORBIDDEN)
-          if (m || info.badNodes > 0) hits.push({ id: s.id, path: s.path, word: m ? m[0] : '', badNodes: info.badNodes })
+          const word = findForbiddenPlaceholder(info.text, s)
+          if (word || info.badNodes > 0) hits.push({ id: s.id, path: s.path, word, badNodes: info.badNodes })
         }
       } catch (e) {
         hits.push({ role, error: e.message })

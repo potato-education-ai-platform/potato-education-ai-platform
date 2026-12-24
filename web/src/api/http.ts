@@ -23,13 +23,16 @@ export class ApiException extends Error {
   traceId: string
   userMessage: string
   field?: string
-  constructor(code: string, message: string, traceId: string, userMessage?: string, field?: string) {
+  /** HTTP 状态码（真实模式非 2xx 抛出时携带；mock 与旧调用方可不传） */
+  status?: number
+  constructor(code: string, message: string, traceId: string, userMessage?: string, field?: string, status?: number) {
     super(message || code)
     this.name = 'ApiException'
     this.code = code
     this.traceId = traceId || ''
     this.userMessage = userMessage || friendly(code)
     if (field) this.field = field
+    if (typeof status === 'number') this.status = status
   }
 }
 
@@ -226,7 +229,7 @@ async function request<T>(
     const field = bodyObj && typeof bodyObj.field === 'string' ? bodyObj.field : undefined
     if (status === 401) {
       if (!options.suppressUnauthorized) notifyUnauthorized()
-      throw new ApiException(ERR.UNAUTHORIZED, serverMessage || 'unauthorized', serverTrace || makeTraceId(), friendly(ERR.UNAUTHORIZED), field)
+      throw new ApiException(ERR.UNAUTHORIZED, serverMessage || 'unauthorized', serverTrace || makeTraceId(), friendly(ERR.UNAUTHORIZED), field, status)
     }
     let code = serverCode && serverCode.indexOf('MPE-') === 0 ? serverCode : ''
     if (!code) {
@@ -238,7 +241,7 @@ async function request<T>(
       else if (status >= 500) code = ERR.DEPENDENCY
       else code = ERR.SYSTEM
     }
-    throw new ApiException(code, serverMessage || ('http ' + status), serverTrace || makeTraceId(), friendly(code), field)
+    throw new ApiException(code, serverMessage || ('http ' + status), serverTrace || makeTraceId(), friendly(code), field, status)
   }
 
   if (bodyObj && typeof bodyObj.code === 'string' && bodyObj.code.indexOf('MPE-') === 0 && Object.prototype.hasOwnProperty.call(bodyObj, 'data')) {

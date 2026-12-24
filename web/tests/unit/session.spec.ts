@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { nextTick, computed, watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import { useSession, PENDING_CHILDREN_KEY, CHILD_STORAGE_KEY, AUTHED_STORAGE_KEY, PENDING_SETUP_STORAGE_KEY } from '@/stores/session'
+import {
+  useSession, PENDING_CHILDREN_KEY, CHILD_STORAGE_KEY, AUTHED_STORAGE_KEY, PENDING_SETUP_STORAGE_KEY,
+  AUTH_ACCOUNT_STORAGE_KEY, SESSION_HINT_STORAGE_KEY
+} from '@/stores/session'
 
 function freshStore() {
   const pinia = createPinia()
@@ -183,6 +186,177 @@ describe('session 登录态边界', () => {
     expect(s.authedRole).toBe('parent')
     expect(s.isAuthed).toBe(true)
     expect(s.home).toBe('/parent/home')
+  })
+})
+
+describe('session 账号与已有会话提示（D-16/D-21）', () => {
+  it('signIn(role, account) 写登录态、账号（sessionStorage）与 hint（localStorage）；账号不写 localStorage', () => {
+    const s = freshStore()
+    expect(s.account).toBe('')
+    expect(s.hasSessionHint).toBe(false)
+    expect(s.signIn('student', '  STU12345  ')).toBe(true)
+    expect(s.authedRole).toBe('student')
+    expect(s.account).toBe('STU12345')
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('STU12345')
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
+    expect(s.hasSessionHint).toBe(true)
+    expect(localStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBeNull()
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) as string
+      expect(k).not.toBe(AUTH_ACCOUNT_STORAGE_KEY)
+      expect(String(localStorage.getItem(k))).not.toContain('STU12345')
+    }
+    // 无第二参旧调用兼容：不覆盖既有账号
+    s.logout()
+    expect(s.signIn('teacher')).toBe(true)
+    expect(s.account).toBe('')
+    expect(s.hasSessionHint).toBe(true)
+  })
+
+  it('beginFirstPasswordSetup(role, account) 写 pending + account + hint，不写登录态', () => {
+    const s = freshStore()
+    expect(s.beginFirstPasswordSetup('teacher', 'TEA12345')).toBe(true)
+    expect(s.authedRole).toBe('')
+    expect(s.pendingSetupRole).toBe('teacher')
+    expect(sessionStorage.getItem(PENDING_SETUP_STORAGE_KEY)).toBe('teacher')
+    expect(sessionStorage.getItem(AUTHED_STORAGE_KEY)).toBeNull()
+    expect(s.account).toBe('TEA12345')
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('TEA12345')
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
+    expect(s.hasSessionHint).toBe(true)
+    // 已有登录态时拒绝，且不改 account/pending
+    s.logout()
+    expect(s.hasSessionHint).toBe(false)
+    expect(s.signIn('student', 'STU12345')).toBe(true)
+    expect(s.beginFirstPasswordSetup('teacher', 'TEA99999')).toBe(false)
+    expect(s.pendingSetupRole).toBe('')
+    expect(s.account).toBe('STU12345')
+  })
+
+  it('hydrateAuth(role, name, account) 写入显示名、账号与 hint，兼容两参旧调用', () => {
+    const s = freshStore()
+    expect(s.hydrateAuth('teacher', '李老师', 'TEA99999')).toBe(true)
+    expect(s.authedRole).toBe('teacher')
+    expect(s.user.name).toBe('李老师')
+    expect(s.account).toBe('TEA99999')
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('TEA99999')
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
+    expect(s.hasSessionHint).toBe(true)
+    s.logout()
+    expect(s.hydrateAuth('student', '马小薯')).toBe(true)
+    expect(s.authedRole).toBe('student')
+    expect(s.account).toBe('')
+    expect(s.hasSessionHint).toBe(true)
+  })
+
+  it('logout 清空 authed/pending/account/hint 与对应存储', () => {
+    const s = freshStore()
+    s.signIn('student', 'STU12345')
+    expect(s.account).toBe('STU12345')
+    s.logout()
+    expect(s.authedRole).toBe('')
+    expect(s.pendingSetupRole).toBe('')
+    expect(s.account).toBe('')
+    expect(s.hasSessionHint).toBe(false)
+    expect(sessionStorage.getItem(AUTHED_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(PENDING_SETUP_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBeNull()
+    // pending + account/hint 也能被 logout 清掉
+    s.beginFirstPasswordSetup('parent', 'PAR12345')
+    expect(s.pendingSetupRole).toBe('parent')
+    s.logout()
+    expect(s.pendingSetupRole).toBe('')
+    expect(s.account).toBe('')
+    expect(s.hasSessionHint).toBe(false)
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBeNull()
+  })
+
+  it('模拟刷新（新 store 实例）后 account/hint 仍可读，demo 登录态也恢复', () => {
+    const s1 = freshStore()
+    s1.signIn('parent', 'PAR12345')
+    const s2 = freshStore()
+    expect(s2.authedRole).toBe('parent')
+    expect(s2.account).toBe('PAR12345')
+    expect(s2.hasSessionHint).toBe(true)
+    expect(s2.isAuthed).toBe(true)
+    s2.logout()
+    const s3 = freshStore()
+    expect(s3.authedRole).toBe('')
+    expect(s3.account).toBe('')
+    expect(s3.hasSessionHint).toBe(false)
+  })
+
+  it('setAccount / markSessionHint / clearSessionHint 响应式且 trim、空值清除', async () => {
+    const s = freshStore()
+    const seen: boolean[] = []
+    const seenAcc: string[] = []
+    watch(() => s.hasSessionHint, (v) => { seen.push(v) }, { flush: 'sync' })
+    watch(() => s.account, (v) => { seenAcc.push(v) }, { flush: 'sync' })
+    s.setAccount('  ACC-001  ')
+    expect(s.account).toBe('ACC-001')
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('ACC-001')
+    s.markSessionHint()
+    expect(s.hasSessionHint).toBe(true)
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
+    s.setAccount('   ')
+    expect(s.account).toBe('')
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBeNull()
+    s.clearSessionHint()
+    await nextTick()
+    expect(s.hasSessionHint).toBe(false)
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBeNull()
+    expect(seen).toEqual([true, false])
+    expect(seenAcc).toEqual(['ACC-001', ''])
+  })
+
+  it('cleanupLegacyAuthKeys 清旧认证键且不误删新 account/hint/authed/pending 键', () => {
+    localStorage.setItem('mpe-auth', 'legacy')
+    localStorage.setItem('mpe-role', 'legacy')
+    localStorage.setItem('mpe-authed-role', 'legacy-authed')
+    localStorage.setItem('mpe-pending-setup-role', 'legacy-pending')
+    sessionStorage.setItem('mpe-auth', 'legacy-session')
+    sessionStorage.setItem('mpe-role', 'legacy-session')
+    sessionStorage.setItem(AUTH_ACCOUNT_STORAGE_KEY, 'STU_OLD')
+    localStorage.setItem(SESSION_HINT_STORAGE_KEY, '1')
+    const s = freshStore()
+    expect(s.account).toBe('STU_OLD')
+    expect(s.hasSessionHint).toBe(true)
+    expect(s.signIn('student', 'STU_NEW')).toBe(true)
+    // 旧键全部清除
+    expect(localStorage.getItem('mpe-auth')).toBeNull()
+    expect(localStorage.getItem('mpe-role')).toBeNull()
+    expect(localStorage.getItem('mpe-authed-role')).toBeNull()
+    expect(localStorage.getItem('mpe-pending-setup-role')).toBeNull()
+    expect(sessionStorage.getItem('mpe-auth')).toBeNull()
+    expect(sessionStorage.getItem('mpe-role')).toBeNull()
+    // 新键语义正确，未被误删
+    expect(sessionStorage.getItem(AUTHED_STORAGE_KEY)).toBe('student')
+    expect(sessionStorage.getItem(PENDING_SETUP_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('STU_NEW')
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
+    expect(s.hasSessionHint).toBe(true)
+    // logout 同样清旧键并清空新键
+    localStorage.setItem('mpe-auth', 'legacy2')
+    sessionStorage.setItem('mpe-role', 'legacy2')
+    s.logout()
+    expect(localStorage.getItem('mpe-auth')).toBeNull()
+    expect(sessionStorage.getItem('mpe-role')).toBeNull()
+    expect(sessionStorage.getItem(AUTHED_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(PENDING_SETUP_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBeNull()
+    // beginFirstPasswordSetup 后新 pending/account/hint 键保留，旧键清掉
+    localStorage.setItem('mpe-auth', 'legacy3')
+    sessionStorage.setItem('mpe-role', 'legacy3')
+    expect(s.beginFirstPasswordSetup('teacher', 'TEA_NEW')).toBe(true)
+    expect(localStorage.getItem('mpe-auth')).toBeNull()
+    expect(sessionStorage.getItem('mpe-role')).toBeNull()
+    expect(sessionStorage.getItem(PENDING_SETUP_STORAGE_KEY)).toBe('teacher')
+    expect(sessionStorage.getItem(AUTHED_STORAGE_KEY)).toBeNull()
+    expect(sessionStorage.getItem(AUTH_ACCOUNT_STORAGE_KEY)).toBe('TEA_NEW')
+    expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
   })
 })
 

@@ -9,6 +9,8 @@ import { AUTH_ROLES, isAuthRole, homeForRole, type AuthRole } from '@/data/accou
 // 真实上线仍需由后端统一认证、服务端会话与权限控制接管；前端守卫只负责体验层的访问隔离。
 export const AUTHED_STORAGE_KEY = 'mpe-authed-role'
 export const PENDING_SETUP_STORAGE_KEY = 'mpe-pending-setup-role'
+export const AUTH_ACCOUNT_STORAGE_KEY = 'mpe-auth-account'
+export const SESSION_HINT_STORAGE_KEY = 'mpe-auth-hint'
 export const CHILD_STORAGE_KEY = 'mpe-child'
 export const PENDING_CHILDREN_KEY = 'mpe-pending-children-v1'
 const DISPLAY_NAMES_KEY = 'mpe-display-names-v1'
@@ -46,6 +48,14 @@ function readAuthedRole(): AuthRole | '' {
 function readPendingRole(): AuthRole | '' {
   const value = safeSessionGet(PENDING_SETUP_STORAGE_KEY)
   return isAuthRole(value) ? value : ''
+}
+// 登录账号只保存在 sessionStorage（仅用于账号设置页预填），不写 localStorage。
+function readAccount(): string {
+  return safeSessionGet(AUTH_ACCOUNT_STORAGE_KEY).trim()
+}
+// 非敏感“已有服务端会话”布尔提示（localStorage，'1' 表示有），用于启动时决定是否请求 /v1/auth/me。
+function readSessionHint(): boolean {
+  return safeLocalGet(SESSION_HINT_STORAGE_KEY) === '1'
 }
 // 初始化时若异常地同时存在两把会话键：登录态优先，并清掉陈旧的待设置键，避免状态叠加。
 function initialPendingRole(authed: AuthRole | ''): AuthRole | '' {
@@ -191,6 +201,8 @@ export const useSession = defineStore('session', function () {
   const initialAuthed: AuthRole | '' = __DEMO_MODE__ ? readAuthedRole() : ''
   const authedRole = ref<AuthRole | ''>(initialAuthed)
   const pendingSetupRole = ref<AuthRole | ''>(__DEMO_MODE__ ? initialPendingRole(initialAuthed) : '')
+  const account = ref<string>(readAccount())
+  const hasSessionHint = ref<boolean>(readSessionHint())
   // 工作台角色永远由 authedRole 派生，结构上保证两者不会分叉；未登录时固定 'student' 仅作展示默认值。
   const role = computed<Role>(function () { return authedRole.value || 'student' })
 
@@ -239,7 +251,7 @@ export const useSession = defineStore('session', function () {
 
   // 登录成功（账号密码校验通过，或首次设置新密码保存成功）：唯一写入 authedRole 的入口。
   // 已以其它角色登录时必须先 logout，否则拒绝本次写入（返回 false）。
-  function signIn(next: Role): boolean {
+  function signIn(next: Role, accountValue?: string): boolean {
     if (!isAuthRole(next)) return false
     if (authedRole.value && authedRole.value !== next) return false
     authedRole.value = next
@@ -247,11 +259,13 @@ export const useSession = defineStore('session', function () {
     safeSessionSet(AUTHED_STORAGE_KEY, next)
     safeSessionRemove(PENDING_SETUP_STORAGE_KEY)
     cleanupLegacyAuthKeys()
+    if (typeof accountValue === 'string' && accountValue.trim()) setAccount(accountValue)
+    markSessionHint()
     return true
   }
 
   // 服务端会话确认后写入登录态（正式模式启动引导 / 认证接口回调使用）。
-  function hydrateAuth(next: Role, name?: string): boolean {
+  function hydrateAuth(next: Role, name?: string, accountValue?: string): boolean {
     if (!isAuthRole(next)) return false
     authedRole.value = next
     pendingSetupRole.value = ''
@@ -259,19 +273,45 @@ export const useSession = defineStore('session', function () {
     safeSessionRemove(PENDING_SETUP_STORAGE_KEY)
     cleanupLegacyAuthKeys()
     if (typeof name === 'string' && name.trim()) setDisplayName(next, name)
+    if (typeof accountValue === 'string' && accountValue.trim()) setAccount(accountValue)
+    markSessionHint()
     return true
   }
 
   // 初始密码验证通过后、尚未设置新密码前：仅允许该角色进入首次登录设置页。
   // 待设置角色持久化到 sessionStorage，刷新不丢失；此时不得存在已登录角色。
-  function beginFirstPasswordSetup(next: AuthRole): boolean {
+  function beginFirstPasswordSetup(next: AuthRole, accountValue?: string): boolean {
     if (!isAuthRole(next)) return false
     if (authedRole.value) return false
     pendingSetupRole.value = next
     safeSessionSet(PENDING_SETUP_STORAGE_KEY, next)
     safeSessionRemove(AUTHED_STORAGE_KEY)
     cleanupLegacyAuthKeys()
+    if (typeof accountValue === 'string' && accountValue.trim()) setAccount(accountValue)
+    markSessionHint()
     return true
+  }
+
+  // 记录当前登录账号（trim；空值清除存储）；仅用于预填，不是身份凭据。
+  function setAccount(value: string) {
+    const next = typeof value === 'string' ? value.trim() : ''
+    if (!next) {
+      account.value = ''
+      safeSessionRemove(AUTH_ACCOUNT_STORAGE_KEY)
+      return
+    }
+    account.value = next
+    safeSessionSet(AUTH_ACCOUNT_STORAGE_KEY, next)
+  }
+
+  function markSessionHint() {
+    hasSessionHint.value = true
+    safeLocalSet(SESSION_HINT_STORAGE_KEY, '1')
+  }
+
+  function clearSessionHint() {
+    hasSessionHint.value = false
+    safeLocalRemove(SESSION_HINT_STORAGE_KEY)
   }
 
   // 清理旧版遗留认证键（不触碰当前有效的 mpe-authed-role / mpe-pending-setup-role 会话键）。
@@ -288,8 +328,11 @@ export const useSession = defineStore('session', function () {
   function logout() {
     authedRole.value = ''
     pendingSetupRole.value = ''
+    account.value = ''
     safeSessionRemove(AUTHED_STORAGE_KEY)
     safeSessionRemove(PENDING_SETUP_STORAGE_KEY)
+    safeSessionRemove(AUTH_ACCOUNT_STORAGE_KEY)
+    clearSessionHint()
     cleanupLegacyAuthKeys()
   }
 
@@ -419,6 +462,7 @@ export const useSession = defineStore('session', function () {
 
   return {
     role, user, users, collapsed, font, motionOff, authedRole, pendingSetupRole, isAuthed, home,
+    account, hasSessionHint, setAccount, markSessionHint, clearSessionHint,
     children, childId, child, pendingChildren, classes, klass, classIds,
     setRole, signIn, hydrateAuth, beginFirstPasswordSetup, setDisplayName, logout, toggleCollapsed, setFont, setMotionOff,
     setChild, addPendingChild, removePendingChild, addChild, setKlass, hydrateContext, getClassId,

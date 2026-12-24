@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
+import { useSession } from '@/stores/session'
 import { apiPost, newIdempotencyKey, ApiException } from '@/api/client'
 import type { Profile } from '@/data/teacher'
 import { useTeacherAi } from './useTeacherAi'
@@ -17,6 +18,7 @@ import AvatarEditor from '@/components/common/AvatarEditor.vue'
 defineOptions({ name: 'teacher-profile-ProfileView' })
 
 const ui = useUi()
+const session = useSession()
 const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/profile')
 const { statusTitle, statusUnavailable } = useTeacherAi()
 
@@ -179,17 +181,23 @@ async function save() {
   try {
     const name = form.value.name.trim()
     const subject = form.value.subject.trim()
-      await apiPost('/v1/bff/teacher/profile/save', {
+    const res = await apiPost<any>('/v1/bff/teacher/profile/save', {
       name: name,
       subject: subject,
       liveRemind: liveRemind.value,
       signature: hasInk.value ? 'handwritten' : ''
     }, newIdempotencyKey('profile'))
+    // 保存成功后再同步右上角显示名：优先采用服务端回传的姓名，回退到本次提交的姓名
+    const saved = res && res.data
+    const savedName = saved && typeof saved.realName === 'string' && saved.realName.trim() ? saved.realName.trim() : name
     if (profile.value) {
-      profile.value.realName = name
+      profile.value.realName = savedName
+      // 右上角显示名与资料卡主标题/头像保持同一份姓名，避免保存后同屏出现两个名字
+      profile.value.name = savedName
       profile.value.subject = subject
       profile.value.liveRemind = liveRemind.value
     }
+    session.setDisplayName('teacher', savedName)
     ui.toast('资料已保存')
   } catch (err) {
     fail(err)

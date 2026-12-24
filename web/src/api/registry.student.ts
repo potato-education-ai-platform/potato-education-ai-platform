@@ -3,6 +3,7 @@ import { mockDbGet, mockDbSet } from './mockDb'
 import { studentMessages } from '@/data/extra'
 import { studentData, studentCourseDetails } from '@/data/student'
 import { isoDate } from '@/utils/date'
+import { normalizeHomeworkQuestions, HOMEWORK_MAX_ANSWERS, HOMEWORK_MAX_TEXT_LENGTH } from '@/utils/homework'
 
 // 学生端模拟接口与持久化：所有写操作落 mockDb（key 前缀 student.*），读接口合并持久化状态，刷新后仍可恢复。
 // 演示数据只用于前端演示，真实接口约定见 docs 与 backend/README.md。
@@ -61,130 +62,356 @@ function relTime(iso: string): string {
   if (isoDate(d) === isoDate(new Date())) return '今天 ' + hhmm(d)
   return relDayTime(iso)
 }
-function receiptNoFor(iso: string): string {
-  const d = new Date(iso)
-  return 'HW-' + isoDate(d).replace(/-/g, '') + '-' + pad2(d.getHours()) + pad2(d.getMinutes())
+/* ===================== 作业逐题作答 / 提交 / 撤回 ===================== */
+// 持久化记录（mockDb: student.homework.submissions）：以 homeworkId 为键；
+// withdrawn:true 表示已撤回（待完成 / 可重交），未撤回且存在则是当前提交。
+interface StoredAnswer {
+  questionId: string
+  order: number
+  type: string
+  stem: string
+  maxScore: number | null
+  answerText: string
+  score: number | null
+  correct: boolean | null
+  teacherComment: string
+}
+interface StoredSubmission {
+  homeworkId: string
+  submissionId: string
+  receiptNo: string
+  submittedAt: string
+  studentNote: string
+  answers: StoredAnswer[]
+  withdrawn?: boolean
 }
 
-/* ===================== 作业提交与撤回 ===================== */
-interface HomeworkFile { name: string; size: number; type?: string }
-interface HomeworkSubmission {
-  homeworkId: string
-  title: string
-  subject: string
-  subjectKey: string
-  /** 本次勾选提交的页号 */
-  pages: number[]
-  totalPages: number
-  mode: string
-  files: HomeworkFile[]
-  submittedAt: string
-  receiptNo: string
-}
-function readSubs(): Record<string, HomeworkSubmission> {
+function readSubs(): Record<string, StoredSubmission> {
   const v = mockDbGet<unknown>(K.homework, {})
   if (!isRecord(v)) return {}
-  const out: Record<string, HomeworkSubmission> = {}
-  for (const key of Object.keys(v)) { if (isRecord(v[key])) out[key] = v[key] as HomeworkSubmission }
+  const out: Record<string, StoredSubmission> = {}
+  for (const key of Object.keys(v)) {
+    const rec = v[key]
+    // 只接受逐题文字提交新契约的持久化记录：旧版“拍照/上传”记录（无 answers/submissionId）直接忽略，
+    // 避免升级后本地旧缓存让作业误显示为已提交或生成空回执。
+    if (isRecord(rec) && typeof rec.homeworkId === 'string' && typeof rec.submissionId === 'string'
+      && typeof rec.submittedAt === 'string' && Array.isArray(rec.answers)) {
+      out[key] = rec as unknown as StoredSubmission
+    }
+  }
   return out
 }
-function receiptFor(sub: HomeworkSubmission, teacherNote: string, expect: string) {
+
+function homeworkConflict(detail: string): never {
+  throw new ApiException('MPE-03-409', detail, '', detail)
+}
+function homeworkNotFound(detail: string): never {
+  throw new ApiException('MPE-03-404', detail, '', detail)
+}
+
+function storedFromSeed(item: any): StoredSubmission {
+  const submissionId = item && item.submissionId !== undefined && item.submissionId !== null ? String(item.submissionId) : ''
+  const submittedAt = typeof item.submittedAt === 'string' && item.submittedAt
+    ? item.submittedAt
+    : (typeof item.gradedAt === 'string' ? item.gradedAt : '')
   return {
-    no: sub.receiptNo,
+    homeworkId: String(item.id),
+    submissionId: submissionId,
+    receiptNo: submissionId ? 'SUB-' + submissionId : '',
+    submittedAt: submittedAt,
+    studentNote: typeof item.studentNote === 'string' ? item.studentNote : '',
+    answers: Array.isArray(item.answers) ? item.answers : [],
+    withdrawn: false
+  }
+}
+
+function toTodoItem(h: any) {
+  return {
+    id: h.id,
+    title: h.title,
+    subject: h.subject,
+    subjectKey: h.subjectKey,
+    publish: typeof h.publish === 'string' ? h.publish : '',
+    deadline: typeof h.deadline === 'string' ? h.deadline : '',
+    countdown: Number.isFinite(Number(h.countdown)) ? Number(h.countdown) : 0,
+    urgent: h.urgent === true,
+    questions: normalizeHomeworkQuestions(h.questions)
+  }
+}
+
+function buildReceipt(item: any, sub: StoredSubmission, graded: boolean, withdrawable: boolean) {
+  const questions = normalizeHomeworkQuestions(item && item.questions)
+  const answers = Array.isArray(sub.answers) ? sub.answers : []
+  return {
+    no: sub.receiptNo || ('SUB-' + sub.submissionId),
     at: formatDateTime(sub.submittedAt),
-    pages: { picked: sub.pages.length, total: sub.totalPages },
-    mode: sub.mode,
-    expect: expect,
-    teacherNote: teacherNote,
-    files: sub.files || [],
+    pages: { picked: answers.length, total: questions.length },
+    pageUnit: '题',
+    mode: '逐题在线作答',
+    expect: graded ? '已完成批改' : '等待老师批改',
+    studentNote: typeof sub.studentNote === 'string' ? sub.studentNote : '',
+    files: [] as any[],
+    answers: answers,
+    graded: graded,
+    withdrawable: withdrawable,
     simulated: true
   }
 }
+
 function buildHomework() {
   const base = studentData.homework as any
   const subs = readSubs()
-  const submittedIds = new Set(Object.keys(subs))
-  const todo = base.todo.filter(function (h: any) { return !submittedIds.has(h.id) })
-  const receiptMeta = base.submitFlow.receipt
+  const baseTodo: any[] = Array.isArray(base.todo) ? base.todo : []
+  const baseSubmitted: any[] = Array.isArray(base.submitted) ? base.submitted : []
+  const baseGraded: any[] = Array.isArray(base.graded) ? base.graded : []
+  const todo: any[] = []
+  const submittedPersisted: any[] = []
+  const submittedSeed: any[] = []
+  const graded: any[] = []
   const receipts: Record<string, any> = {}
-  const submitted: any[] = []
-  const recentBoundary = Date.now() - 7 * 24 * 3600 * 1000
-  // 先按提交时间倒序列出本机持久化的提交（最新在前）
-  const persisted = Object.keys(subs).map(function (k) { return subs[k] }).sort(function (a, b) {
-    return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
-  })
-  persisted.forEach(function (s) {
-    receipts[s.homeworkId] = receiptFor(s, receiptMeta.teacherNote, receiptMeta.expect)
-    submitted.push({
-      id: s.homeworkId,
-      title: s.title,
-      subject: s.subject,
-      sub: relDayTime(s.submittedAt) + ' 提交 · ' + s.subject,
-      tag: { text: '待批改', tone: 'info' },
-      submittedAt: s.submittedAt
-    })
-  })
-  // 再合并演示用已提交记录（同一 id 以持久化为准）
-  base.submitted.forEach(function (s: any) {
-    if (receipts[s.id]) return
-    const pages = Array.isArray(s.pages) ? s.pages : Array.from({ length: Math.max(1, Number(s.pages) || 1) }, function (_, i) { return i + 1 })
-    const stored: HomeworkSubmission = {
-      homeworkId: s.id, title: s.title, subject: s.subject, subjectKey: s.subjectKey,
-      pages: pages, totalPages: s.totalPages || pages.length, mode: s.mode || base.submitFlow.scope.modes[0],
-      files: [], submittedAt: s.submittedAt, receiptNo: receiptNoFor(s.submittedAt)
-    }
-    receipts[s.id] = receiptFor(stored, receiptMeta.teacherNote, receiptMeta.expect)
-    submitted.push({
-      id: s.id,
-      title: s.title,
-      subject: s.subject,
-      sub: relDayTime(s.submittedAt) + ' 提交 · ' + s.subject,
-      tag: { text: '待批改', tone: 'info' },
-      submittedAt: s.submittedAt
-    })
-  })
-  const graded = base.graded.map(function (g: any) {
-    return {
-      id: g.id,
-      title: g.title,
-      subject: g.subject,
-      sub: relDay(g.gradedAt) + ' 批改 · ' + g.subject,
-      tag: { text: g.score + ' 分 · ' + g.level, tone: 'ok' }
-    }
-  })
   const results: Record<string, any> = {}
-  base.graded.forEach(function (g: any) {
+
+  // 1) 待完成：基础待完成且没有有效提交，或撤回后回到待完成
+  baseTodo.forEach(function (h: any) {
+    const rec = subs[h.id]
+    if (rec && rec.withdrawn !== true) return
+    todo.push(toTodoItem(h))
+  })
+  // 2) 内置已提交：未撤回 → 已提交；撤回后 → 回到待完成可重交
+  baseSubmitted.forEach(function (h: any) {
+    const rec = subs[h.id]
+    if (rec && rec.withdrawn === true) {
+      todo.push(toTodoItem(h))
+      return
+    }
+    if (rec && rec.withdrawn !== true) return // 重交记录在下方统一输出
+    const seed = storedFromSeed(h)
+    const receipt = buildReceipt(h, seed, false, true)
+    receipts[h.id] = receipt
+    submittedSeed.push({
+      ...toTodoItem(h),
+      sub: '提交于 ' + receipt.at + ' · 等待批改',
+      tag: { text: '待批改', tone: 'info' }
+    })
+  })
+  // 3) 本机持久化的有效提交（最新在前）
+  const persisted = Object.keys(subs).map(function (k) { return subs[k] })
+    .filter(function (rec) { return !!rec && rec.withdrawn !== true })
+    .sort(function (a, b) { return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime() })
+  persisted.forEach(function (rec) {
+    const hit = baseTodo.find(function (h: any) { return h.id === rec.homeworkId }) ||
+      baseSubmitted.find(function (h: any) { return h.id === rec.homeworkId })
+    if (!hit) return
+    const receipt = buildReceipt(hit, rec, false, true)
+    receipts[rec.homeworkId] = receipt
+    submittedPersisted.push({
+      ...toTodoItem(hit),
+      sub: '提交于 ' + receipt.at + ' · 等待批改',
+      tag: { text: '待批改', tone: 'info' }
+    })
+  })
+  const submitted = [...submittedPersisted, ...submittedSeed]
+  // 4) 已批改：结果与回执按批改数据构建（不再伪造 score 字符串 / 排名 / 批改时间）
+  baseGraded.forEach(function (g: any) {
+    const questions = normalizeHomeworkQuestions(g.questions)
+    const answers = Array.isArray(g.answers) ? g.answers : []
+    const full = typeof g.full === 'number' && Number.isFinite(g.full)
+      ? g.full
+      : questions.reduce(function (sum, q) { return sum + (typeof q.score === 'number' ? q.score : 0) }, 0)
+    graded.push({
+      ...toTodoItem(g),
+      sub: '得分 ' + g.score + ' / ' + full,
+      tag: { text: '已批改' }
+    })
+    const seed: StoredSubmission = {
+      homeworkId: String(g.id),
+      submissionId: g.submissionId === undefined || g.submissionId === null ? '' : String(g.submissionId),
+      receiptNo: g.submissionId === undefined || g.submissionId === null ? '' : 'SUB-' + String(g.submissionId),
+      submittedAt: typeof g.gradedAt === 'string' ? g.gradedAt : '',
+      studentNote: typeof g.studentNote === 'string' ? g.studentNote : '',
+      answers: answers,
+      withdrawn: false
+    }
+    receipts[g.id] = buildReceipt(g, seed, true, false)
     results[g.id] = {
-      score: String(g.score),
-      full: base.submitFlow.result.full,
-      rank: base.submitFlow.result.rank,
-      gradedAt: formatDateTime(g.gradedAt),
-      wrong: base.submitFlow.result.wrong,
-      title: g.title
+      score: typeof g.score === 'number' && Number.isFinite(g.score) ? g.score : 0,
+      full: full,
+      rank: '—',
+      gradedAt: '—',
+      answers: answers,
+      wrong: Array.isArray(g.wrong) ? g.wrong : []
     }
   })
-  const submittedCount = submitted.filter(function (s) { return new Date(s.submittedAt).getTime() >= recentBoundary }).length +
-    base.graded.filter(function (g: any) { return new Date(g.gradedAt).getTime() >= recentBoundary }).length
-  const stats = base.stats.map(function (s: any) {
+
+  const urgentCount = todo.filter(function (h: any) { return h.urgent === true }).length
+  const stats = (Array.isArray(base.stats) ? base.stats : []).map(function (s: any) {
     if (s.label === '待完成') return { ...s, value: String(todo.length) }
-    if (s.label === '即将截止') return { ...s, value: String(todo.filter(function (h: any) { return h.urgent === true }).length) }
-    if (s.label === '本周已交') return { ...s, value: String(submittedCount) }
+    if (s.label === '已提交') return { ...s, value: String(submitted.length) }
+    if (s.label === '已批改') return { ...s, value: String(graded.length) }
+    if (s.label === '即将截止') return { ...s, value: String(urgentCount) }
     return s
   })
+  const flow = base.submitFlow && typeof base.submitFlow === 'object' ? base.submitFlow : {}
+  const scope = flow.scope && typeof flow.scope === 'object' ? flow.scope : {}
   return {
-    ...base,
+    submissionAvailable: base.submissionAvailable === true,
+    message: typeof base.message === 'string' ? base.message : '',
     stats: stats,
+    subjects: Array.isArray(base.subjects) ? base.subjects : [{ key: 'all', label: '全部科目' }],
+    sorts: Array.isArray(base.sorts) ? base.sorts : [],
     todo: todo,
     submitted: submitted,
     graded: graded,
-    total: todo.length,
-    receipts: receipts,
-    results: results,
+    exam: base.exam && typeof base.exam === 'object'
+      ? base.exam
+      : { tags: [], title: '在线考试尚未接入', start: '—', duration: 0, total: 0 },
     submitFlow: {
-      ...base.submitFlow,
-      receipt: { teacherNote: receiptMeta.teacherNote, expect: receiptMeta.expect },
-      result: { ...base.submitFlow.result, gradedAt: formatDateTime(base.submitFlow.result.gradedAt) }
+      supported: flow.supported === true,
+      scope: {
+        maxAnswers: Number(scope.maxAnswers) > 0 ? Number(scope.maxAnswers) : HOMEWORK_MAX_ANSWERS,
+        maxTextLength: Number(scope.maxTextLength) > 0 ? Number(scope.maxTextLength) : HOMEWORK_MAX_TEXT_LENGTH,
+        modes: Array.isArray(scope.modes) && scope.modes.length ? scope.modes : ['逐题在线作答']
+      },
+      result: flow.result === undefined ? null : flow.result
+    },
+    receipts: receipts,
+    results: results
+  }
+}
+
+function submitHomework(params: Record<string, unknown>) {
+  // 文件 / 图片上传：BFF 尚未接入，携带非空 files 或 attachmentKey 一律 422，不落任何提交记录
+  const files = params ? params.files : undefined
+  const filesPresent = Array.isArray(files) ? files.length > 0 : (files !== undefined && files !== null)
+  const attachment = params ? params.attachmentKey : undefined
+  const attachmentPresent = attachment !== undefined && attachment !== null &&
+    !(typeof attachment === 'string' && attachment.trim() === '')
+  if (filesPresent || attachmentPresent) businessError('当前仅支持逐题文字作答，文件/图片上传尚未接入，请删除附件后重试。')
+
+  const homeworkId = typeof params.homeworkId === 'string' ? params.homeworkId.trim() : ''
+  if (!homeworkId) paramError('请选择要提交的作业。')
+  if (params.contentText !== undefined && params.contentText !== null && typeof params.contentText !== 'string') {
+    paramError('提交说明格式不正确，请填写文字说明。')
+  }
+  const contentText = typeof params.contentText === 'string' ? params.contentText.trim() : ''
+  if (contentText.length > HOMEWORK_MAX_TEXT_LENGTH) {
+    paramError('提交说明最多 10000 字（contentText 超出长度限制），请精简后再提交。')
+  }
+  const rawAnswers = params.answers
+  if (!Array.isArray(rawAnswers) || rawAnswers.length === 0 || rawAnswers.length > HOMEWORK_MAX_ANSWERS) {
+    paramError('请逐题填写答案，answers 需包含 1 到 200 道题的作答。')
+  }
+  const answerMap = new Map<string, string>()
+  for (const raw of rawAnswers) {
+    if (!isRecord(raw)) paramError('answers 每一题必须是包含 questionId 与 answerText 的对象。')
+    const rawQid = raw.questionId
+    const qid = typeof rawQid === 'number' && Number.isFinite(rawQid)
+      ? String(rawQid)
+      : (typeof rawQid === 'string' ? rawQid.trim() : '')
+    if (!qid) paramError('answers 每一题都必须带有效的 questionId。')
+    if (raw.answerText !== undefined && raw.answerText !== null && typeof raw.answerText !== 'string') {
+      paramError('答案格式不正确（answerText 需为文本）。')
     }
+    const text = typeof raw.answerText === 'string' ? raw.answerText.trim() : ''
+    if (text.length > HOMEWORK_MAX_TEXT_LENGTH) {
+      paramError('单题答案最多 10000 字（answerText 超出长度限制），请精简后再作答。')
+    }
+    if (answerMap.has(qid)) businessError('同一道题不能重复作答。')
+    answerMap.set(qid, text)
+  }
+
+  const base = studentData.homework as any
+  const inTodo = base.todo.find(function (h: any) { return h.id === homeworkId })
+  const seedItem = base.submitted.find(function (h: any) { return h.id === homeworkId })
+  const inGraded = base.graded.some(function (g: any) { return g.id === homeworkId })
+  if (!inTodo && !seedItem && !inGraded) homeworkNotFound('没有找到这份作业，请返回作业列表重新选择。')
+  if (inGraded) homeworkConflict('这份作业已批改，不能重复提交。')
+  const subs = readSubs()
+  const existing = subs[homeworkId]
+  if (existing && existing.withdrawn !== true) homeworkConflict('这份作业已经提交过了，可在回执页撤回后重交。')
+  if (!existing && seedItem) homeworkConflict('这份作业已经提交过了，可在回执页撤回后重交。')
+  const item = inTodo || seedItem
+  const questions = normalizeHomeworkQuestions(item.questions)
+  if (!questions.length) businessError('这份作业暂时没有可作答的题目，请返回作业列表联系老师。')
+  const expected = new Set(questions.map(function (q) { return q.id }))
+  answerMap.forEach(function (_text, qid) {
+    if (!expected.has(qid)) businessError('提交的答案包含不属于这份作业的题目，必须对该作业的全部题目逐题作答。')
+  })
+  for (const q of questions) {
+    if (!answerMap.has(q.id)) businessError('必须对该作业的全部题目逐题作答，请补全后再提交。')
+  }
+  let hasContent = contentText.length > 0
+  if (!hasContent) {
+    answerMap.forEach(function (text) { if (text) hasContent = true })
+  }
+  if (!hasContent) paramError('请填写作答内容。')
+
+  const nowIso = new Date().toISOString()
+  const submissionId = String(Date.now()) + String(Math.floor(Math.random() * 90) + 10)
+  const stored: StoredSubmission = {
+    homeworkId: homeworkId,
+    submissionId: submissionId,
+    receiptNo: 'SUB-' + submissionId,
+    submittedAt: nowIso,
+    studentNote: contentText,
+    answers: questions.map(function (q) {
+      return {
+        questionId: q.id,
+        order: q.order,
+        type: q.type,
+        stem: q.stem,
+        maxScore: q.score,
+        answerText: answerMap.get(q.id) || '',
+        score: null,
+        correct: null,
+        teacherComment: ''
+      }
+    }),
+    withdrawn: false
+  }
+  subs[homeworkId] = stored
+  mockDbSet(K.homework, subs)
+  const receipt = buildReceipt(item, stored, false, true)
+  return {
+    ok: true,
+    simulated: true,
+    homeworkId: homeworkId,
+    submissionId: submissionId,
+    status: 'SUBMITTED',
+    reviewStatus: 'PENDING',
+    submittedAt: nowIso,
+    receipt: receipt
+  }
+}
+
+function withdrawHomework(params: Record<string, unknown>) {
+  const homeworkId = typeof params.homeworkId === 'string' ? params.homeworkId.trim() : ''
+  if (!homeworkId) paramError('缺少要撤回的作业编号。')
+  const base = studentData.homework as any
+  if (base.graded.some(function (g: any) { return g.id === homeworkId })) {
+    homeworkConflict('该提交已批改，不能撤回。')
+  }
+  const subs = readSubs()
+  const existing = subs[homeworkId]
+  const seed = base.submitted.find(function (h: any) { return h.id === homeworkId })
+  let current: StoredSubmission | null = null
+  if (existing && existing.withdrawn !== true) current = existing
+  else if (!existing && seed) current = storedFromSeed(seed)
+  if (!current) homeworkNotFound('没有找到可撤回的提交记录，可能已经撤回了。')
+  const withdrawnAt = new Date().toISOString()
+  const next: StoredSubmission = {
+    ...current,
+    withdrawn: true
+  }
+  subs[homeworkId] = next
+  mockDbSet(K.homework, subs)
+  return {
+    ok: true,
+    simulated: true,
+    homeworkId: homeworkId,
+    submissionId: current.submissionId,
+    status: 'WITHDRAWN',
+    withdrawnAt: withdrawnAt
   }
 }
 
@@ -412,61 +639,13 @@ export function setupStudentApi() {
     if (!hit) return { empty: true, reason: 'course-not-found', id: id, title: '', message: '没有找到这门课程' }
     return hit
   })
+  register('/v1/bff/student/homework', function () { return buildHomework() })
+  register('/v1/bff/student/homework/submit', function (params) { return submitHomework(params) })
+  register('/v1/bff/student/homework/withdraw', function (params) { return withdrawHomework(params) })
+  // 旧路径别名：与学生 BFF 真实路径共用同一 resolver（mock 兼容历史页面与测试）
   register('/v1/student/homework', function () { return buildHomework() })
-  register('/v1/student/homework/submit', function (params) {
-    const homeworkId = typeof params.homeworkId === 'string' ? params.homeworkId.trim() : ''
-    if (!homeworkId) paramError('请选择要提交的作业。')
-    const base = studentData.homework as any
-    const item = base.todo.find(function (h: any) { return h.id === homeworkId })
-    if (!item) {
-      if (readSubs()[homeworkId] || base.submitted.some(function (s: any) { return s.id === homeworkId })) {
-        businessError('这份作业已经提交过了，可在回执页撤回重交。')
-      }
-      paramError('没有找到这份作业，请返回作业列表重新选择。')
-    }
-    const rawPages: unknown[] = Array.isArray(params.pages) ? params.pages : []
-    const pages: number[] = rawPages
-      .map(function (n) { return Number(n) })
-      .filter(function (n) { return Number.isInteger(n) && n >= 1 })
-    if (!pages.length) paramError('请至少勾选 1 页再提交。')
-    const maxPages = Number(base.submitFlow.scope.maxPages) || 0
-    if (maxPages && pages.length > maxPages) paramError('一次最多提交 ' + maxPages + ' 页，请减少勾选的页数。')
-    const rawFiles: any[] = Array.isArray(params.files) ? params.files : []
-    const files: HomeworkFile[] = rawFiles.map(function (f) {
-      const rec = isRecord(f) ? f : {}
-      return {
-        name: String(rec.name || '').trim().slice(0, 120),
-        size: Number.isFinite(Number(rec.size)) ? Math.max(0, Number(rec.size)) : 0,
-        type: rec.type ? String(rec.type).slice(0, 80) : ''
-      }
-    }).filter(function (f) { return !!f.name })
-    if (!files.length) paramError('请先选择要提交的作业文件（图片或 PDF）。')
-    const subs = readSubs()
-    if (subs[homeworkId]) businessError('这份作业已经提交过了，可在回执页撤回重交。')
-    const modeIn = typeof params.mode === 'string' && params.mode.trim() ? params.mode.trim().slice(0, 20) : base.submitFlow.scope.modes[0]
-    const totalPages = Array.isArray(item.pages) && item.pages.length ? item.pages.length : pages.length
-    if (pages.some(function (n) { return n > totalPages })) paramError('勾选的页数超出了这份作业的页数。')
-    const nowIso = new Date().toISOString()
-    const sub: HomeworkSubmission = {
-      homeworkId: homeworkId, title: item.title, subject: item.subject, subjectKey: item.subjectKey,
-      pages: pages, totalPages: totalPages, mode: modeIn, files: files, submittedAt: nowIso, receiptNo: receiptNoFor(nowIso)
-    }
-    subs[homeworkId] = sub
-    mockDbSet(K.homework, subs)
-    return {
-      ok: true, simulated: true, homeworkId: homeworkId,
-      receipt: receiptFor(sub, base.submitFlow.receipt.teacherNote, base.submitFlow.receipt.expect)
-    }
-  })
-  register('/v1/student/homework/withdraw', function (params) {
-    const homeworkId = typeof params.homeworkId === 'string' ? params.homeworkId.trim() : ''
-    if (!homeworkId) paramError('缺少要撤回的作业编号。')
-    const subs = readSubs()
-    if (!subs[homeworkId]) businessError('没有找到可撤回的提交记录，可能已经撤回了。')
-    delete subs[homeworkId]
-    mockDbSet(K.homework, subs)
-    return { ok: true, simulated: true, homeworkId: homeworkId }
-  })
+  register('/v1/student/homework/submit', function (params) { return submitHomework(params) })
+  register('/v1/student/homework/withdraw', function (params) { return withdrawHomework(params) })
   register('/v1/student/practice', function () { return studentData.practice })
   register('/v1/student/classroom', function () { return buildClassroom() })
   register('/v1/student/classroom/notes', function (params) {
