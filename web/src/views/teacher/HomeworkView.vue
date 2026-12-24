@@ -16,7 +16,7 @@ import Icon from '@/components/common/Icon.vue'
 
 const router = useRouter()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/homework')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/homework')
 
 // 本地可写副本：布置新作业后直接插到列表最前
 const items = ref<any[]>([])
@@ -192,7 +192,7 @@ async function submit() {
     const type = form.type
     const deadline = form.deadline
     const body = { title: title, klass: klass, type: type, deadline: deadline, note: form.note.trim(), editingId: editing }
-    const res = await apiPost<any>('/v1/teacher/homework/create', body, newIdempotencyKey('homework'))
+    const res = await apiPost<any>('/v1/bff/teacher/homework/create', body, newIdempotencyKey('homework'))
     const saved = res.data
     if (editing) {
       // 继续编辑草稿：沿用发布接口，成功后把该条替换为已发布版本

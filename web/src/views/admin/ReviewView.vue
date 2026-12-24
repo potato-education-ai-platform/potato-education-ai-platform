@@ -14,7 +14,7 @@ import Icon from '@/components/common/Icon.vue'
 import CoverArt from '@/components/art/CoverArt.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/review')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/review')
 
 const rows = ref<any[]>([])
 const last = ref<any>(null)
@@ -64,7 +64,7 @@ async function approve(item: any) {
   if (rowBusy[item.id]) return
   rowBusy[item.id] = true
   try {
-    await apiPost<any>('/v1/admin/review/decision', { id: item.id, decision: 'approve' }, newIdempotencyKey())
+    await apiPost<any>('/v1/bff/admin/review/decision', { id: item.id, decision: 'approve' }, newIdempotencyKey())
     removeRow(item.id)
     ui.toast('已通过并发布')
   } catch (e: any) {
@@ -113,7 +113,7 @@ async function submitReject() {
   rejectSubmitting.value = true
   try {
     await apiPost<any>(
-      '/v1/admin/review/decision',
+      '/v1/bff/admin/review/decision',
       {
         id: item.id,
         decision: 'reject',

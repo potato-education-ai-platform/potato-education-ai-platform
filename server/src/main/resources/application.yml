@@ -1,0 +1,83 @@
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+
+spring:
+  application:
+    name: mpe-backend
+  autoconfigure:
+    # 认证完全由自定义无状态令牌过滤器承担，不生成 Spring Boot 默认内存用户/随机口令。
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    # 不在基础配置中提供生产可用的默认口令；开发/测试通过 scripts/dev-env.ps1 或 test profile 显式注入。
+    url: ${MPE_DB_URL}
+    username: ${MPE_DB_USERNAME}
+    password: ${MPE_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${MPE_DB_POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+mpe:
+  security:
+    bcrypt-strength: ${MPE_BCRYPT_STRENGTH:12}
+    access-token-ttl-minutes: ${MPE_ACCESS_TOKEN_TTL_MINUTES:30}
+    refresh-token-ttl-days: ${MPE_REFRESH_TOKEN_TTL_DAYS:7}
+    cookie-secure: ${MPE_COOKIE_SECURE:true}
+    cookie-same-site: ${MPE_COOKIE_SAME_SITE:Lax}
+    cors-allowed-origins: ${MPE_CORS_ORIGINS:}
+    login-rate-limit:
+      # 按连接来源的固定窗口登录尝试上限；账号 5 次失败锁定策略保持不变。
+      max-attempts-per-window: ${MPE_LOGIN_RATE_LIMIT_MAX_ATTEMPTS:20}
+      window-seconds: ${MPE_LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}
+  seed:
+    # 默认关闭，避免生产或预发环境意外写入公开的演示弱口令账号；本地/测试必须显式开启。
+    enabled: ${MPE_SEED_ENABLED:false}
+    # 仅在学校实验/单机演示的种子模式下附带一份可真实提交、撤回的演示作业。
+    demo-homework: ${MPE_SEED_DEMO_HOMEWORK:true}
+  idempotency:
+    cleanup-interval-ms: ${MPE_IDEMPOTENCY_CLEANUP_MS:3600000}
+  outbox:
+    enabled: ${MPE_OUTBOX_ENABLED:true}
+    poll-interval-ms: ${MPE_OUTBOX_POLL_MS:2000}
+    batch-size: 20
+    max-retries: 3
+    retry-delays-ms:
+      - 60000
+      - 300000
+      - 900000
+  ai:
+    # 仅本地确定性适配器用于契约验证；接入真实模型后仍需保留限流、审计与人工复核。
+    max-requests-per-minute: ${MPE_AI_MAX_REQUESTS_PER_MINUTE:10}
+    # 生产上游主机允许列表（逗号分隔）；防止管理员任意指定地址造成 SSRF/密钥外带。
+    # 接入其他 OpenAI 兼容供应商时由运维加入其官方 HTTPS 主机名。
+    allowed-hosts: ${MPE_AI_ALLOWED_HOSTS:apihub.agnes-ai.com}
+    usage-zone: ${MPE_AI_USAGE_ZONE:Asia/Shanghai}
+  privacy:
+    # 生产环境必须覆盖为独立强密钥；用于请求幂等哈希与 AI 问题摘要，避免裸 SHA-256 被猜测。
+    hmac-secret: ${MPE_PRIVACY_HMAC_SECRET:edupotato-local-dev-only-change-me}
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
+  level:
+    com.mpe.platform: INFO

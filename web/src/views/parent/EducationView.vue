@@ -21,7 +21,7 @@ const session = useSession()
 const ui = useUi()
 
 // 家庭教育内容与具体孩子无关，不带 childId 参数；但仍需家长账号下至少有一个已确认孩子才展示
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/education')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/education')
 
 const noChild = computed(function () { return !session.child })
 const showSkeleton = computed(function () { return !noChild.value && !error.value && loading.value && !data.value })
@@ -39,6 +39,11 @@ const viewData = computed(function () {
     }
   }
   return fallbackData
+})
+
+const contentEmpty = computed(function () {
+  const d = data.value
+  return !!(d && d.empty && d.reason === 'education-content-not-connected')
 })
 
 const chip = ref('all')
@@ -189,6 +194,10 @@ defineOptions({ name: 'parent-education-EducationView' })
         <button class="btn btn-sm" type="button" @click="reload">重新加载</button>
       </template>
     </AlertBar>
+
+    <div v-else-if="contentEmpty" class="card">
+      <EmptyState title="家庭教育内容尚未接入" desc="当前没有真实的运营文章数据源；未展示内置演示文章、虚构作者或阅读量。后续接入内容运营后可在这里查看真实专栏。" />
+    </div>
 
     <template v-else>
       <!-- hero 卡：本期推荐 + 开始阅读 -->

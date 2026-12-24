@@ -234,7 +234,7 @@ async function send() {
   inputError.value = ''
   input.value = ''
   const pendingImage = photoPreview.value
-  const p = chatSend(t)
+  const p = chatSend(t, pendingImage ? { images: [pendingImage] } : undefined)
   if (pendingImage) {
     const last = chatMessages.value[chatMessages.value.length - 1]
     if (last && last.who === 'me') last.image = pendingImage

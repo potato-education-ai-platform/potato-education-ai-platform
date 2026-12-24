@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { homeForRole, isAuthRole, type AuthRole } from '@/data/accounts'
-import { authProvider, type AuthField, type AuthOpResult } from '@/api/auth'
+import { authProvider, loadSessionContext, type AuthField, type AuthOpResult } from '@/api/auth'
 import { safeRedirectForRole } from '@/utils/authRedirect'
 import { validateNewPassword } from '@/utils/passwordRules'
 import { useSession } from '@/stores/session'
@@ -76,6 +76,7 @@ const account = ref('')
 const name = ref('')
 const password = ref('')
 const confirmPassword = ref('')
+const currentPassword = ref('')
 const fieldErrors = reactive<{ account: string; name: string; password: string; confirmPassword: string }>({
   account: '', name: '', password: '', confirmPassword: ''
 })
@@ -125,6 +126,7 @@ watch([role, allowed, isFirst], async function ([next, ok]) {
   clearErrors()
   password.value = ''
   confirmPassword.value = ''
+  currentPassword.value = ''
   if (!ok) { account.value = ''; name.value = ''; return }
   if (__DEMO_MODE__) {
     let saved: { account: string; name: string } | null = null
@@ -170,6 +172,11 @@ async function submit() {
     const display = name.value.trim()
     const changingPassword = password.value.length > 0 || confirmPassword.value.length > 0
     const needPassword = firstNow || changingPassword
+    // 整合线真实后端修改密码需要当前密码；首次设密与仅改资料不要求。
+    if (!firstNow && changingPassword && !currentPassword.value) {
+      formError.value = '修改登录密码时请输入当前密码。'
+      return
+    }
     let firstBad: FieldKey | '' = ''
 
     // D-19：账号设置页（from=account 且非 first=1）账号留空表示保持当前账号；非空时仍校验 3-40 且不含空格。首次设置仍必填。
@@ -201,7 +208,7 @@ async function submit() {
     if (firstNow) {
       op = await authProvider.changePassword(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
     } else if (changingPassword) {
-      op = await authProvider.updateAccount(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value })
+      op = await authProvider.updateAccount(nextRole, { account: acc, name: display, password: password.value, confirmPassword: confirmPassword.value, currentPassword: currentPassword.value })
     } else {
       op = await authProvider.updateAccount(nextRole, { account: acc, name: display })
     }
@@ -212,6 +219,7 @@ async function submit() {
     }
     session.setDisplayName(nextRole, display)
     if (firstNow) {
+      await loadSessionContext(nextRole)
       session.signIn(nextRole, acc)
       ui.toast('新密码已保存，正在进入' + option.label + '工作台')
       await router.replace(safeRedirectForRole(route.query.redirect, nextRole))
@@ -275,6 +283,10 @@ defineOptions({ name: 'common-view-AccountSetupView' })
             <label for="setup-name">姓名 / 显示名称</label>
             <input id="setup-name" ref="nameInput" v-model="name" type="text" name="name" autocomplete="name" placeholder="登录后在工作台显示" maxlength="30" :disabled="saving" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'setup-name-error setup-status' : 'setup-status'" />
             <p v-if="fieldErrors.name" id="setup-name-error" class="setup-field-error" role="alert"><Icon name="alert-triangle" :size="14" />{{ fieldErrors.name }}</p>
+          </div>
+          <div v-if="fromAccount" class="setup-field">
+            <label for="setup-current-password">当前登录密码（修改密码时必填）</label>
+            <input id="setup-current-password" v-model="currentPassword" type="password" name="current-password" autocomplete="current-password" placeholder="只修改姓名/账号时留空" maxlength="64" :disabled="saving" />
           </div>
           <div class="setup-two">
             <div class="setup-field">

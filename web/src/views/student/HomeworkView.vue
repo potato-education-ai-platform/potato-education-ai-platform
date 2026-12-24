@@ -478,6 +478,10 @@ defineOptions({ name: 'student-homework-HomeworkView' })
       <template #ops><button class="btn btn-sm" type="button" @click="retryLoad">重新加载</button></template>
     </AlertBar>
 
+    <AlertBar v-else-if="data && data.unavailable" tone="info" title="作业服务尚未接入">
+      {{ data.message || '当前不能查看或提交作业，不会展示假作业或假回执。' }}
+    </AlertBar>
+
     <template v-else-if="data">
       <section v-if="stats.length" class="stats">
         <StatCard v-for="s in stats" :key="s.label" :item="s" />

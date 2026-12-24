@@ -20,7 +20,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 const childName = computed(function () { return session.child ? session.child.name : '' })
 
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/safety', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/safety', params)
 
 // 切换「当前孩子」后重新取数
 watch(currentChildId, function (id) {
@@ -55,14 +55,14 @@ async function save() {
   if (!currentChildId.value) return
   saving.value = true
   try {
-    await apiPost('/v1/parent/settings/save', {
+    await apiPost('/v1/bff/parent/settings/save', {
       childId: currentChildId.value,
       maxHours: form.maxHours,
       nightOff: form.nightOff,
       community: form.community,
       gameLimit: form.gameLimit
     }, newIdempotencyKey())
-    ui.toast('时段管控已更新，' + childName.value + '的设置已生效')
+    ui.toast('学习权限偏好已保存；设备/应用实际管控与使用遥测尚未接入，不会实际生效')
   } catch (e: any) {
     ui.toast(e.userMessage || '设置没能保存，请稍后再试一次。', 'bad')
     reload()
@@ -161,6 +161,7 @@ defineOptions({ name: 'parent-safety-SafetyView' })
             <h3>时段管控</h3>
             <span class="hint" style="margin-left: auto">{{ data.childName }}</span>
           </div>
+          <AlertBar tone="warn" style="margin: 0 16px 12px">这里只登记家长偏好，设备/应用实际管控尚未接入，下面的滑块与开关不会限制孩子设备。</AlertBar>
           <div class="card-body">
             <div class="row row-between">
               <span class="hint">可学习时段</span>
@@ -188,28 +189,28 @@ defineOptions({ name: 'parent-safety-SafetyView' })
                 <div class="slider-scale">
                   <span class="num">1h</span><span class="num">2h</span><span class="num">3h</span><span class="num">4h</span>
                 </div>
-                <p class="hint">超出后自动锁定学习应用{{ saving ? '（正在保存…）' : '' }}</p>
+                <p class="hint">每日时长偏好上限（不会实际锁定设备）{{ saving ? '（正在保存…）' : '' }}</p>
               </div>
             </div>
 
             <label class="toggle-row">
               <span class="txt">
-                <b class="text-sm">夜间禁用时段</b>
+                <b class="text-sm">夜间禁用偏好（未接入）</b>
                 <small class="hint num">{{ data.settings.nightWindow }}</small>
               </span>
               <span class="toggle"><input v-model="form.nightOff" type="checkbox" :disabled="saving" aria-label="夜间禁用时段" @change="save" /><i /></span>
             </label>
             <label class="toggle-row">
               <span class="txt">
-                <b class="text-sm">社区发帖与互动权限</b>
-                <small class="hint">允许在同伴社区发帖、评论与点赞</small>
+                <b class="text-sm">社区权限偏好（未接入）</b>
+                <small class="hint">仅记录偏好，不会实际限制社区权限</small>
               </span>
               <span class="toggle"><input v-model="form.community" type="checkbox" :disabled="saving" aria-label="社区发帖与互动权限" @change="save" /><i /></span>
             </label>
             <label class="toggle-row">
               <span class="txt">
-                <b class="text-sm">游戏与娱乐功能限制</b>
-                <small class="hint">限制非教育类娱乐应用的使用</small>
+                <b class="text-sm">娱乐限制偏好（未接入）</b>
+                <small class="hint">仅记录偏好，不会实际限制设备或应用</small>
               </span>
               <span class="toggle"><input v-model="form.gameLimit" type="checkbox" :disabled="saving" aria-label="游戏与娱乐功能限制" @change="save" /><i /></span>
             </label>
@@ -221,7 +222,7 @@ defineOptions({ name: 'parent-safety-SafetyView' })
           <div class="card-head">
             <Icon name="alert-triangle" :size="18" style="color: var(--color-primary)" />
             <h3>异常提醒</h3>
-            <span class="tag tag-warn num" style="margin-left: auto">{{ data.alertsTag }}</span>
+            <span class="tag" :class="'tag-' + (data.alertsTag.tone || 'outline')" style="margin-left: auto">{{ data.alertsTag.text }}</span>
           </div>
           <div class="card-body card-body-flush">
             <a v-for="a in data.alerts" :key="a.id" class="list-item">

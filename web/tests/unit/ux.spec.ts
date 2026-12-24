@@ -3,6 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -353,7 +354,7 @@ describe('D-20 教师/学生个人资料保存后同步显示名', function () {
     await flushPromises()
     expect(harness.apiPost).toHaveBeenCalledTimes(1)
     const [url, body] = harness.apiPost.mock.calls[0]
-    expect(url).toBe('/v1/teacher/profile/save')
+    expect(url).toBe('/v1/bff/teacher/profile/save')
     expect(body).toMatchObject({ name: '李老师', subject: '数学' })
     expect(session.user.name).toBe('李老师')
     // 资料卡主标题与右上角同步为同一个保存后的姓名，不再保留旧显示名
@@ -392,7 +393,7 @@ describe('D-20 教师/学生个人资料保存后同步显示名', function () {
     await flushPromises()
     expect(harness.apiPost).toHaveBeenCalledTimes(1)
     const [url, body] = harness.apiPost.mock.calls[0]
-    expect(url).toBe('/v1/student/profile')
+    expect(url).toBe('/v1/bff/student/profile')
     expect(body).toMatchObject({ name: '马小薯二号' })
     expect(session.user.name).toBe('马小薯二号')
   })
@@ -435,13 +436,19 @@ describe('D-09 favicon 静态资源与 index.html', function () {
     expect(ico.readUInt16LE(4)).toBeGreaterThan(0)
   })
 
-  it('index.html 含内联 data URI SVG 的 rel="icon"，且内容为有效 SVG', function () {
+  it('index.html 使用随包 favicon.ico 作为 rel="icon"，不再内联旧 SVG', function () {
     const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8')
-    const m = html.match(/<link[^>]*rel="icon"[^>]*type="image\/svg\+xml"[^>]*href="(data:image\/svg\+xml,[^"]+)"/)
-    expect(m).toBeTruthy()
-    const decoded = decodeURIComponent(m![1].slice('data:image/svg+xml,'.length))
-    expect(decoded).toContain('<svg')
-    expect(decoded).toContain('viewBox="0 0 64 64"')
+    expect(html).toMatch(/<link[^>]*rel="icon"[^>]*type="image\/x-icon"[^>]*href="\/favicon\.ico"/)
+    expect(html).not.toMatch(/rel="icon"[^>]*data:image\/svg\+xml/)
     expect(html).not.toMatch(/href="https?:\/\//)
+  })
+
+  it('随包 favicon.ico 与安装器使用同一份用户提供的品牌 ICO', function () {
+    const ico = fs.readFileSync(path.join(webRoot, 'public', 'favicon.ico'))
+    const installerIcon = path.resolve(webRoot, '..', 'installer', 'assets', 'edupotato.ico')
+    expect(fs.existsSync(installerIcon)).toBe(true)
+    expect(fs.readFileSync(installerIcon).equals(ico)).toBe(true)
+    // SHA256 锁定提供的品牌图标，避免后续构建误用旧默认图标。
+    expect(crypto.createHash('sha256').update(ico).digest('hex')).toBe('db1bfe9185329e43675a0dcbdb5e9d03b8d563168e10bdab12ba3e656eb7ee61')
   })
 })

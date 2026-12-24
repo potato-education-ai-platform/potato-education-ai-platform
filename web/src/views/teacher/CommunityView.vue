@@ -21,7 +21,7 @@ defineOptions({ name: 'teacher-community-CommunityView' })
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/community')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/community')
 
 /* ---------- 教研讨论：评论列表 + 发表评论（保存在本机，刷新保留） ---------- */
 interface PostComment { id: string; author: string; avatar: string; text: string; time: string }
@@ -163,7 +163,7 @@ async function interact(type: 'like' | 'mark' | 'book' | 'follow', id: string, o
   if (busy.value) return false
   busy.value = type + ':' + id
   try {
-    await apiPost('/v1/teacher/community/interact', { type: type, id: id, on: on }, newIdempotencyKey('community-' + type))
+    await apiPost('/v1/bff/teacher/community/interact', { type: type, id: id, on: on }, newIdempotencyKey('community-' + type))
     return true
   } catch (err) {
     fail(err)
@@ -214,12 +214,13 @@ async function submit() {
     const title = form.value.title.trim()
     const body = form.value.body.trim()
     const category = form.value.category
-    const res = await apiPost<PostItem>('/v1/teacher/community/topics', { title: title, category: category, body: body }, newIdempotencyKey('community-topic'))
-    const created = res.data
-    if (created && created.id) {
+    const res = await apiPost<PostItem>('/v1/bff/teacher/community/topics', { title: title, category: category, body: body }, newIdempotencyKey('community-topic'))
+    const payload: any = res.data || {}
+    const created = payload.post || payload
+    if (!payload.pendingReview && created && created.id) {
       posts.value.unshift(Object.assign({}, created, { category: created.category || CATEGORY_KEY[category] || 'lesson' }))
     }
-    ui.toast('话题已发布')
+    ui.toast(payload.pendingReview ? '话题已提交审核，通过后才会公开' : '话题已发布')
     open.value = false
     form.value.title = ''
     form.value.body = ''

@@ -28,7 +28,7 @@ const router = useRouter()
 const session = useSession()
 const ui = useUi()
 
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/profile')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/profile')
 
 // 未确认孩子：与其他家长视图一致展示空态，引导去孩子管理
 const noChild = computed(function () { return !session.child })
@@ -52,7 +52,7 @@ async function flip(s: any) {
   toggles.value = { ...toggles.value, [key]: next }
   notifySaving.value = key
   try {
-    await apiPost('/v1/parent/notify', { key: key, on: next }, newIdempotencyKey())
+    await apiPost('/v1/bff/parent/notify', { key: key, on: next }, newIdempotencyKey())
     ui.toast('「' + s.label + '」已' + (next ? '开启' : '关闭'))
   } catch (e: any) {
     toggles.value = { ...toggles.value, [key]: !next }
@@ -456,6 +456,7 @@ defineOptions({ name: 'parent-profile-ProfileView' })
 
     <!-- 编辑资料：显示名称 + 手机号 -->
     <Modal :open="editOpen" title="编辑资料" size="sm" @close="closeEdit">
+      <p class="hint" style="margin-bottom: 12px">这里的显示名称和手机号仅保存在本机浏览器，不会同步服务器账号或更换设备，也不代表已绑定手机号。</p>
       <div class="field">
         <label for="pp-edit-name">显示名称</label>
         <div class="field-stack">

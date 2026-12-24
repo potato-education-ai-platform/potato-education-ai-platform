@@ -10,7 +10,7 @@ import DonutChart from '@/components/charts/DonutChart.vue'
 import SceneArt from '@/components/art/SceneArt.vue'
 import { readLocal, writeLocal, newLocalId } from '@/utils/localStore'
 
-const { data, loading, error, reload } = useAsync<any>('/v1/student/tools')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/tools')
 const pomo = usePomodoro(1500, 3)
 
 type ToolKey = 'calc' | 'mind' | 'words' | 'poem' | 'formula' | 'plan' | ''

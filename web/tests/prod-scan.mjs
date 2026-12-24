@@ -65,10 +65,10 @@ log('目录：' + DIST)
 log('')
 const skipBuild = process.env.SCAN_SKIP_BUILD === '1' && fs.existsSync(path.join(DIST, 'index.html'))
 if (!skipBuild) {
-  const viteBin = path.join(WEB_ROOT, 'node_modules', '.bin', 'vite')
+  const viteBin = path.join(WEB_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
   if (!fs.existsSync(viteBin)) { log('FATAL: 未找到 ' + viteBin + '，请先在当前副本安装依赖'); process.exit(2) }
   log('[build] vite build --mode production')
-  const res = spawnSync(viteBin, ['build', '--mode', 'production'], { cwd: WEB_ROOT, stdio: 'inherit', env: process.env })
+  const res = spawnSync(process.execPath, [viteBin, 'build', '--mode', 'production'], { cwd: WEB_ROOT, stdio: 'inherit', env: process.env })
   if (res.status !== 0) {
     log('RESULT: FAIL — 正式构建失败，退出码 ' + res.status)
     writeReport()

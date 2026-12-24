@@ -7,7 +7,7 @@ import AlertBar from '@/components/common/AlertBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/common/Icon.vue'
 
-const { data, loading, error, reload } = useAsync<any>('/v1/student/messages')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/messages')
 const activeId = ref('')
 const text = ref('')
 const inputError = ref('')
@@ -18,6 +18,9 @@ const contacts = computed<any[]>(() => (data.value && data.value.contacts) || []
 const notices = computed<any[]>(() => (data.value && data.value.notices) || [])
 const active = computed<any>(function () {
   return contacts.value.find(function (c) { return c.id === activeId.value }) || contacts.value[0] || null
+})
+const unconnected = computed(function () {
+  return !!(data.value && data.value.message && contacts.value.length === 0)
 })
 // 会话记录来自接口：每位联系人的历史消息（对方消息 + 本机持久化的已发送消息），刷新后保留
 const thread = computed<any[]>(function () {
@@ -57,7 +60,7 @@ async function send(preset?: string) {
   const contactId = active.value.id
   const key = newIdempotencyKey('student-message')
   try {
-    const res = await apiPost<any>('/v1/student/messages/send', { contactId: contactId, text: content }, key)
+    const res = await apiPost<any>('/v1/bff/student/messages/send', { contactId: contactId, text: content }, key)
     const msg = res.data && res.data.message ? res.data.message : { id: 'm' + Date.now(), text: content, time: '刚刚', at: new Date().toISOString() }
     if (data.value) {
       const threads = data.value.threads || {}
@@ -90,6 +93,10 @@ defineOptions({ name: 'student-message-MessageView' })
     <AlertBar v-else-if="error" tone="bad" title="家校沟通没能加载出来">
       {{ error }}
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
+    </AlertBar>
+
+    <AlertBar v-else-if="unconnected" tone="info" title="消息服务尚未接入">
+      {{ (data && data.message && data.message.text) || '当前没有真实师生会话数据，消息发送尚未接入。' }}
     </AlertBar>
 
     <template v-else-if="data">

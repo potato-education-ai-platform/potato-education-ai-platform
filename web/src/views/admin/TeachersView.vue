@@ -15,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 import AdminPager from './components/AdminPager.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/teachers')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/teachers')
 
 const rows = ref<any[]>([])
 const last = ref<any>(null)
@@ -80,7 +80,7 @@ async function exportTeachers() {
   if (exporting.value) return
   exporting.value = true
   try {
-    await apiPost<any>('/v1/admin/teachers/export', { subject: chip.value }, newIdempotencyKey())
+    await apiPost<any>('/v1/bff/admin/teachers/export', { subject: chip.value }, newIdempotencyKey())
     const lines = []
     lines.push(['姓名', '职称', '任教学科与班级', '本学期课时', '学生评分', '状态'].map(csvCell).join(','))
     filtered.value.forEach(function (r) {
@@ -136,13 +136,25 @@ function maskPhone(p: string): string {
   return s.length >= 11 ? s.slice(0, 3) + '****' + s.slice(-4) : s
 }
 
+function downloadCredentialCsv(row: any) {
+  if (!row || !row.loginName || !row.initialPassword) return
+  const cell = function (v: unknown) {
+    let s = String(v == null ? '' : v)
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
+  lines.push([row.loginName, row.name, '教师', row.initialPassword].map(cell).join(','))
+  downloadText(safeFilename('教师初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+}
+
 async function submitAdd() {
   if (addSubmitting.value) return
   if (!validateAdd()) return
   addSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/teachers/create',
+      '/v1/bff/admin/teachers/create',
       {
         name: addForm.name.trim(),
         subject: addForm.subject,
@@ -168,7 +180,10 @@ async function submitAdd() {
     rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    ui.toast('教师账号创建成功，待资质审核')
+    downloadCredentialCsv(row)
+    ui.toast(row.loginName && row.initialPassword
+      ? '教师账号创建成功：初始凭据已下载，请仅交给本人并尽快删除文件'
+      : '教师账号创建成功，待资质审核')
   } catch (e: any) {
     ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {

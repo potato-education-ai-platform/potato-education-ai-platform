@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${MPE_TEST_DB_URL:jdbc:mysql://127.0.0.1:3308/mpe_platform_test?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+    username: ${MPE_DB_USERNAME:mpe_app}
+    password: ${MPE_DB_PASSWORD:mpe_dev_password}
+  flyway:
+    clean-disabled: false
+
+mpe:
+  security:
+    bcrypt-strength: 4
+    cookie-secure: false
+    login-rate-limit:
+      # 现有集成测试在同一 JVM/回环地址大量登录；限速由 LoginRateLimitIntegrationTest 单独验证。
+      max-attempts-per-window: 100000
+  seed:
+    enabled: true
+    # 原有测试以独立作业夹具验证；演示作业种子由专门用例开启并验证。
+    demo-homework: false
+  outbox:
+    enabled: false
+    retry-delays-ms:
+      - 50
+      - 100
+      - 200

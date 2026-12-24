@@ -12,7 +12,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 import SceneArt from '@/components/art/SceneArt.vue'
 
 const router = useRouter()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/explore')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/explore')
 const cat = ref('all')
 
 const list = computed(function () {

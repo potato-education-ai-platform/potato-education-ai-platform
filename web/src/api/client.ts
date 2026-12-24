@@ -129,9 +129,11 @@ async function runMock<T>(
       throw new ApiException(ERR.SYSTEM, 'internal error', id, friendly(ERR.SYSTEM))
     }
   }
-  const fn = resolvers[path]
+  // 生产 BFF 使用 /v1/bff/...；演示模式仍由既有 /v1/... Mock 注册表响应。
+  const mockPath = path.startsWith('/v1/bff/') ? '/v1/' + path.slice('/v1/bff/'.length) : path
+  const fn = resolvers[mockPath]
   if (!fn) {
-    throw new ApiException(ERR.NOT_FOUND, 'no resolver: ' + path, id, friendly(ERR.NOT_FOUND))
+    throw new ApiException(ERR.NOT_FOUND, 'no resolver: ' + mockPath, id, friendly(ERR.NOT_FOUND))
   }
   try {
     const ctx: ResolverContext = { method: method, idempotencyKey: options.idempotencyKey || '' }

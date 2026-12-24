@@ -34,6 +34,7 @@ export interface AuthUpdateAccountPayload {
   account?: string
   name: string
   password?: string
+  currentPassword?: string
   confirmPassword?: string
 }
 
@@ -125,6 +126,7 @@ async function realLogin(role: AuthRole, account: string, password: string): Pro
     const loggedInAccount = typeof data.account === 'string' && data.account.trim() ? data.account.trim() : account.trim()
     const name = typeof data.name === 'string' ? data.name : undefined
     if (data.mustChangePassword) return { status: 'first-login', name: name, account: loggedInAccount }
+    await loadSessionContext(role)
     return { status: 'ok', name: name, account: loggedInAccount }
   } catch (e) {
     if (e instanceof ApiException) {
@@ -135,6 +137,15 @@ async function realLogin(role: AuthRole, account: string, password: string): Pro
     }
     return { status: 'bad', message: '登录校验没有完成，请稍后重试。' }
   }
+}
+
+/** 正式模式登录/刷新后把教师班级、家长孩子写入会话；失败不阻断登录，业务页仍可显示空态。 */
+export async function loadSessionContext(role: AuthRole): Promise<void> {
+  if (__USE_MOCK__ || __DEMO_MODE__) return
+  try {
+    const res = await httpGet<any>('/v1/bff/me/context', {}, { suppressUnauthorized: true })
+    if (res && res.data) useSession().hydrateContext(role, res.data)
+  } catch (e) { /* 不阻断登录；由业务页错误/空态处理 */ }
 }
 
 export const authProvider: AuthProvider = {
@@ -225,6 +236,7 @@ export const authProvider: AuthProvider = {
     const account = typeof payload.account === 'string' ? payload.account.trim() : ''
     const body: Record<string, unknown> = { role: role, account: account, name: payload.name }
     if (rawPassword.length > 0) body.password = rawPassword
+    if (typeof payload.currentPassword === 'string' && payload.currentPassword.length > 0) body.currentPassword = payload.currentPassword
     try {
       await httpPost('/v1/auth/account', body, { idempotencyKey: newIdempotencyKey('account') })
       return { ok: true }
@@ -286,7 +298,10 @@ export async function bootstrapAuth(): Promise<void> {
       const account = responseAccount || session.account
       const name = typeof data.name === 'string' ? data.name : undefined
       if (data.mustChangePassword === true) session.beginFirstPasswordSetup(data.role, account || undefined)
-      else session.hydrateAuth(data.role, name, account || undefined)
+      else {
+        session.hydrateAuth(data.role, name, account || undefined)
+        await loadSessionContext(data.role)
+      }
     } else {
       session.logout()
     }

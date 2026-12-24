@@ -16,7 +16,7 @@ import AvatarEditor from '@/components/common/AvatarEditor.vue'
 
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/settings')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/settings')
 
 const last = ref<any>(null)
 const view = computed(function () { return data.value || last.value })
@@ -110,7 +110,7 @@ async function toggleEyeCare(ev: Event) {
   toggling.value = 'eyeCare'
   try {
     const res = await apiPost<any>(
-      '/v1/admin/settings/toggle',
+      '/v1/bff/admin/settings/toggle',
       { key: 'eyeCare', value: value },
       newIdempotencyKey()
     )
@@ -202,7 +202,7 @@ async function saveSchool() {
   saving.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/settings/save',
+      '/v1/bff/admin/settings/save',
       {
         panel: 'school',
         schoolName: form.schoolName.trim(),
@@ -250,7 +250,7 @@ async function saveRole() {
   roleSaving.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/settings/save',
+      '/v1/bff/admin/settings/save',
       { panel: 'role', role: target.role, menus: roleForm.menus.trim(), scope: roleForm.scope.trim() },
       newIdempotencyKey()
     )
@@ -289,7 +289,7 @@ async function saveTemplate() {
   tplSaving.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/settings/save',
+      '/v1/bff/admin/settings/save',
       { panel: 'msg', index: tplIndex.value, title: tplForm.title.trim(), sub: tplForm.sub.trim() },
       newIdempotencyKey()
     )

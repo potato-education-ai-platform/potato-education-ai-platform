@@ -23,7 +23,7 @@ type LiveMsg = LiveChatMsg & { mine?: boolean; sim?: boolean }
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/live')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/live')
 
 // 示例数据：teacher.ts 未提供学生回复语料，互动讨论里的自动回复取自这里
 const STUDENT_REPLIES = ['听懂了', '老师这题怎么做？', '打卡了', '谢谢老师']
@@ -453,7 +453,7 @@ async function submitQuiz() {
   quizError.value = ''
   quizSubmitting.value = true
   try {
-    await apiPost('/v1/teacher/live/quiz', { title: data.value.quiz.title, answer: picked.value }, newIdempotencyKey('live-quiz'))
+    await apiPost('/v1/bff/teacher/live/quiz', { title: data.value.quiz.title, answer: picked.value }, newIdempotencyKey('live-quiz'))
     const at = new Date().toISOString()
     writeLocal(QUIZ_KEY, { submitted: true, answer: picked.value, title: data.value.quiz.title, at: at })
     quizAt.value = at
@@ -472,7 +472,7 @@ async function endLive() {
   if (!ok) return
   ending.value = true
   try {
-    await apiPost('/v1/teacher/live/end', { title: data.value.title }, newIdempotencyKey('live-end'))
+    await apiPost('/v1/bff/teacher/live/end', { title: data.value.title }, newIdempotencyKey('live-end'))
     const at = new Date().toISOString()
     writeLocal(END_KEY, { ended: true, title: data.value.title, at: at })
     ended.value = true

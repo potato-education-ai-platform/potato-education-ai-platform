@@ -17,7 +17,9 @@ import Icon from '@/components/common/Icon.vue'
 const router = useRouter()
 const ui = useUi()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/classes')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/classes', (function () {
+  return { classId: session.getClassId() }
+}) as any)
 
 // 班级切换（ClassSwitcher）：切换后重取；接口按会话里的当前班级返回数据
 watch(function () { return session.klass }, function () { reload() })
@@ -139,7 +141,8 @@ async function submitNotice() {
   noticeSubmitting.value = true
   try {
     const title = noticeForm.title.trim()
-    const res = await apiPost<any>('/v1/teacher/classes/notice', {
+    const res = await apiPost<any>('/v1/bff/teacher/classes/notice', {
+      classId: session.getClassId(),
       klass: session.klass,
       title: title,
       body: noticeForm.body.trim()

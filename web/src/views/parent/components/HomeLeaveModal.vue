@@ -55,7 +55,7 @@ async function submitLeave() {
   if (!validate()) return
   submitting.value = true
   try {
-    await apiPost('/v1/parent/leave', {
+    await apiPost('/v1/bff/parent/leave', {
       childId: childId,
       type: leaveForm.type,
       date: leaveForm.date,

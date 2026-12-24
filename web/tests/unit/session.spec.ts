@@ -359,3 +359,36 @@ describe('session 账号与已有会话提示（D-16/D-21）', () => {
     expect(localStorage.getItem(SESSION_HINT_STORAGE_KEY)).toBe('1')
   })
 })
+
+describe('session 正式模式后端上下文 hydrate', () => {
+  it('教师登录后写入真实班级标签、classId 映射和选中班级', () => {
+    const s = freshStore()
+    s.hydrateContext('teacher', {
+      teacher: {
+        classes: [
+          { id: '101', name: '七年级2班', label: '七年级2班（班主任）' },
+          { id: '102', name: '七年级1班', label: '七年级1班' }
+        ],
+        defaultClassId: '101'
+      }
+    })
+    expect(s.classes).toEqual(['七年级2班（班主任）', '七年级1班'])
+    expect(s.klass).toBe('七年级2班（班主任）')
+    expect(s.getClassId()).toBe('101')
+    expect(s.getClassId('七年级1班')).toBe('102')
+  })
+
+  it('家长登录后写入真实已确认孩子并选择第一个有效孩子', () => {
+    localStorage.setItem(CHILD_STORAGE_KEY, 'stale')
+    const s = freshStore()
+    s.hydrateContext('parent', {
+      parent: {
+        children: [{ id: '7', name: '马小薯', klass: '七年级2班', studentNo: '20260702', school: '马铃薯中学', avatar: '马' }],
+        defaultChildId: '7'
+      }
+    })
+    expect(s.children).toHaveLength(1)
+    expect(s.childId).toBe('7')
+    expect(s.child?.name).toBe('马小薯')
+  })
+})

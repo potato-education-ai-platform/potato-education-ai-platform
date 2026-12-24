@@ -24,7 +24,7 @@ const childName = computed(function () { return session.child ? session.child.na
 
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/home', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/home', params)
 
 // 首屏密度（规格书 Q-19）：首屏只放 3 条核心结论，指标 / 课程 / 作业流 / 待办下沉到可展开的明细区
 const detailOpen = ref(false)

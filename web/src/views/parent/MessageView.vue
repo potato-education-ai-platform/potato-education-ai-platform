@@ -20,7 +20,7 @@ const currentChildId = computed(function () { return session.child ? session.chi
 
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/messages', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/messages', params)
 
 const activeId = ref('')
 const draft = ref('')
@@ -229,7 +229,7 @@ async function send() {
   sending.value = true
   typing.value = true
   try {
-    await apiPost('/v1/parent/messages/send', {
+    await apiPost('/v1/bff/parent/messages/send', {
       childId: currentChildId.value,
       convId: convId,
       text: text,
@@ -254,7 +254,7 @@ async function replyMeeting(action: 'join' | 'leave') {
   if (meetingStatus.value[convId]) return
   meetingSending.value = convId
   try {
-    const res = await apiPost<any>('/v1/parent/messages/meeting', {
+    const res = await apiPost<any>('/v1/bff/parent/messages/meeting', {
       childId: currentChildId.value,
       convId: convId,
       action: action

@@ -14,7 +14,7 @@ import CoverArt from '@/components/art/CoverArt.vue'
 
 const session = useSession()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/portfolio')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/portfolio')
 const cat = ref('all')
 
 const records = computed(function () {
@@ -28,7 +28,10 @@ function openRecord(r: any) { detail.value = r }
 function closeRecord() { detail.value = null }
 
 function downloadArchive() {
-  if (!data.value) return
+  if (!data.value || !data.value.records || !data.value.records.length) {
+    ui.toast('暂无成长档案记录，无法下载电子档案')
+    return
+  }
   const d = data.value
   const owner = session.user.name || '同学'
   const ok = downloadPortfolio({
@@ -48,7 +51,7 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
   <div>
     <PageHeader title="成长档案" subtitle="珍藏每一份荣誉证书、优秀作品与成长瞬间" hero hero-theme="campus">
       <template #actions>
-        <button class="btn" type="button" @click="downloadArchive">
+        <button class="btn" type="button" :disabled="!data || !data.records || !data.records.length" @click="downloadArchive">
           <Icon name="download" :size="16" />下载电子档案
         </button>
       </template>
@@ -63,6 +66,9 @@ defineOptions({ name: 'student-portfolio-PortfolioView' })
 
     <template v-else-if="data">
       <Chips v-model="cat" :options="data.chips" />
+      <AlertBar v-if="!records.length || !data.metrics.length" tone="info" title="暂无真实成长档案数据" style="margin-top: 12px">
+        当前没有真实的综合素质评价、荣誉或作品记录，未生成正式电子档案。
+      </AlertBar>
 
       <div class="card" style="margin-top: 16px">
         <div class="card-head">

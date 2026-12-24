@@ -15,7 +15,7 @@ import HomeAssistant from './components/home/HomeAssistant.vue'
 
 const router = useRouter()
 const session = useSession()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/home')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/home')
 
 function toggleTask(t: any) {
   t.done = !t.done

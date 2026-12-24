@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useAsync } from '@/composables/useAsync'
 import { useUi } from '@/stores/ui'
 import { apiPost, newIdempotencyKey } from '@/api/client'
+import { downloadText, safeFilename } from '@/utils/localStore'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StatCard from '@/components/common/StatCard.vue'
 import Chips from '@/components/common/Chips.vue'
@@ -14,7 +15,7 @@ import Icon from '@/components/common/Icon.vue'
 import AdminPager from './components/AdminPager.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/admin/users')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/admin/users')
 
 // 本地可写副本：行操作（禁用 / 启用、新增、编辑）成功后用服务端返回值同步
 const rows = ref<any[]>([])
@@ -105,7 +106,7 @@ async function toggleStatus(row: any) {
     )
     if (!ok) return
     const res = await apiPost<any>(
-      '/v1/admin/users/status',
+      '/v1/bff/admin/users/status',
       { id: row.id, status: disable ? 'disabled' : 'ok' },
       newIdempotencyKey()
     )
@@ -179,13 +180,29 @@ function maskPhone(p: string): string {
   return s.length >= 11 ? s.slice(0, 3) + '****' + s.slice(-4) : s
 }
 
+// 初始凭据只下载为本地 CSV，不放进页面 toast/DOM；文本单元格防 CSV 公式注入。
+function downloadCredentialCsv(rows: any[]) {
+  const valid = rows.filter(function (u: any) { return u && u.loginName && u.initialPassword })
+  if (!valid.length) return
+  const cell = function (v: unknown) {
+    let s = String(v == null ? '' : v)
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
+  const lines = ['账号,姓名,角色,初始密码（首次登录须修改）']
+  valid.forEach(function (u: any) {
+    lines.push([u.loginName, u.name, u.roleLabel, u.initialPassword].map(cell).join(','))
+  })
+  downloadText(safeFilename('用户初始凭据-' + Date.now() + '.csv'), '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8')
+}
+
 async function submitAdd() {
   if (addSubmitting.value) return
   if (!validateAdd()) return
   addSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/users/create',
+      '/v1/bff/admin/users/create',
       {
         role: addForm.role,
         name: addForm.name.trim(),
@@ -212,7 +229,10 @@ async function submitAdd() {
     rows.value.unshift(Object.assign({}, row))
     page.value = 1
     addOpen.value = false
-    ui.toast('用户创建成功，请线下告知用户登录信息')
+    downloadCredentialCsv([row])
+    ui.toast(row.loginName && row.initialPassword
+      ? '用户创建成功：初始凭据已下载，请仅交给本人并尽快删除文件'
+      : '用户创建成功，请线下告知用户登录信息')
   } catch (e: any) {
     ui.toast(errorText(e, '这次操作没能完成，请稍后再试一次。'), 'bad')
   } finally {
@@ -246,7 +266,7 @@ async function submitEdit() {
   editSubmitting.value = true
   try {
     const res = await apiPost<any>(
-      '/v1/admin/users/update',
+      '/v1/bff/admin/users/update',
       { id: target.id, name: editForm.name.trim(), grade: editForm.grade },
       newIdempotencyKey()
     )
@@ -395,9 +415,10 @@ async function submitImport() {
       importError.value = '没有校验通过的数据行' + (bad.length ? '：' + bad.slice(0, 5).join('、') + (bad.length > 5 ? ' 等' : '') : '')
       return
     }
-    const res = await apiPost<any>('/v1/admin/users/import', { rows: parsed }, newIdempotencyKey())
+    const res = await apiPost<any>('/v1/bff/admin/users/import', { rows: parsed }, newIdempotencyKey())
     const imported: any[] = res.data && Array.isArray(res.data.users) ? res.data.users : []
     imported.forEach(function (u: any) { rows.value.unshift(Object.assign({}, u)) })
+    downloadCredentialCsv(imported)
     page.value = 1
     importOpen.value = false
     ui.toast('已导入 ' + imported.length + ' 位用户' + (bad.length ? '，' + bad.length + ' 行未通过校验' : ''))

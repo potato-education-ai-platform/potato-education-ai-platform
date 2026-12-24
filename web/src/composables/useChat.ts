@@ -1,6 +1,7 @@
 import { nextTick, ref, unref, type Ref } from 'vue'
 import { isAuthRole, type AuthRole } from '@/data/accounts'
 import { aiChat, type AiChatHistoryItem, type AiChatResult } from '@/api/aiConfig'
+import { aiChatWithMedia } from '@/api/aiMedia'
 import { newIdempotencyKey } from '@/api/client'
 import { useUi } from '@/stores/ui'
 
@@ -25,6 +26,8 @@ export type ChatStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'disa
 export interface SendExtra {
   skill?: string
   signal?: AbortSignal
+  /** 拍照解题等图片输入：真实模式经 /v1/ai/chat 的多模态契约发送；演示模式不发送照片。 */
+  images?: string[]
 }
 
 export interface UseChatOptions {
@@ -41,6 +44,7 @@ interface Attempt {
   key: string
   msg: ChatMsg
   signal?: AbortSignal
+  images: string[]
   succeeded: boolean
 }
 
@@ -173,11 +177,18 @@ export function useChat(options: UseChatOptions) {
     }
     scroll()
     try {
-      const res = await aiChat(
-        roleValue(),
-        { text: attempt.text, skill: attempt.skill, history: attempt.history },
-        { idempotencyKey: attempt.key, signal: controller.signal }
-      )
+      const opts = { idempotencyKey: attempt.key, signal: controller.signal }
+      const res = !__USE_MOCK__ && attempt.images.length > 0
+        ? await aiChatWithMedia(
+          roleValue(),
+          { text: attempt.text, skill: attempt.skill, history: attempt.history, images: attempt.images },
+          opts
+        )
+        : await aiChat(
+          roleValue(),
+          { text: attempt.text, skill: attempt.skill, history: attempt.history },
+          opts
+        )
       if (mySeq !== seqCounter) return false
       return applyResult(res, attempt)
     } catch (e: any) {
@@ -213,6 +224,7 @@ export function useChat(options: UseChatOptions) {
       key: newIdempotencyKey('ai-chat'),
       msg,
       signal: extra ? extra.signal : undefined,
+      images: extra && Array.isArray(extra.images) ? extra.images.slice() : [],
       succeeded: false
     }
     lastAttempt = attempt

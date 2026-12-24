@@ -64,7 +64,8 @@ const HOMEWORK_QS = [
 function todoItem(over: Record<string, any> = {}) {
   return {
     id: 'h1', title: '有理数的乘法课后练习', subject: '数学', subjectKey: 'math',
-    publish: '12-22 10:00', deadline: '12-23 23:59', countdown: 3600, urgent: true,
+    // 使用相对未来的截止文案，避免测试夹具在真实日期跨过 12-23 后被计时器判为已截止。
+    publish: '12-22 10:00', deadline: '明天 23:59', countdown: 3600, urgent: true,
     questions: HOMEWORK_QS,
     ...over
   }

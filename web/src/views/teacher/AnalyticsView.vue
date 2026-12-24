@@ -19,7 +19,9 @@ import MascotArt from '@/components/art/MascotArt.vue'
 
 const session = useSession()
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/teacher/analytics')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/teacher/analytics', (function () {
+  return { classId: session.getClassId() }
+}) as any)
 const { aiState, aiBusy, statusTitle, statusUnavailable, runAi, closeAi } = useTeacherAi()
 
 // 切换班级后接口 resolver 按会话班级返回对应数据，这里只监听 klass 再重取
@@ -117,7 +119,7 @@ async function exportReport() {
   if (!ok) return
   exporting.value = true
   try {
-    await apiPost('/v1/teacher/analytics/export', { klass: session.klass }, newIdempotencyKey('analytics-export'))
+  await apiPost('/v1/bff/teacher/analytics/export', { classId: session.getClassId(), klass: session.klass }, newIdempotencyKey('analytics-export'))
     const rows = (view.value && view.value.warnings) || []
     if (downloadReport(session.klass, rows)) ui.toast('学情分析报告已导出（CSV）')
     else ui.toast('报告文件生成失败，请稍后重试。', 'bad')

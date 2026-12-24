@@ -15,7 +15,7 @@ interface AttemptRecord { id: string; mode: string; modeTitle: string; score: nu
 interface Session { key: string; title: string; questions: Question[]; index: number; answers: (number | null)[]; startedAt: number }
 
 const HISTORY_KEY = 'student.practice.history'
-const { data, loading, error, reload } = useAsync<any>('/v1/student/practice')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/practice')
 
 const session = ref<Session | null>(null)
 const showReport = ref(false)
@@ -140,6 +140,10 @@ defineOptions({ name: 'student-practice-PracticeView' })
     <AlertBar v-else-if="error" tone="bad" title="练习中心没能加载出来">
       {{ error }}
       <template #ops><button class="btn btn-sm" type="button" @click="reload">重新加载</button></template>
+    </AlertBar>
+
+    <AlertBar v-else-if="data && data.unavailable" tone="info" title="练习题库尚未接入">
+      {{ data.message || '当前不能开始练习，不会生成本地假答题结果。' }}
     </AlertBar>
 
     <template v-else-if="data">

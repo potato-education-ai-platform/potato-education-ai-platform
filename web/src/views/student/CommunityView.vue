@@ -16,7 +16,7 @@ import CatMascot from '@/components/art/CatMascot.vue'
 import PotatoAvatar, { type PotatoVariant } from '@/components/art/PotatoAvatar.vue'
 
 const ui = useUi()
-const { data, loading, error, reload } = useAsync<any>('/v1/student/community')
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/student/community')
 
 const cat = ref('all')
 const open = ref(false)
@@ -33,11 +33,20 @@ const posts = computed<any[]>(function () {
   return data.value.posts.filter(function (p: any) { return cat.value === 'all' || p.cat === cat.value })
 })
 
-/* ---------- 点赞（仅本地交互，不持久化） ---------- */
-function toggleLike(p: any) {
-  if (!p) return
-  p.liked = !p.liked
-  p.likes += p.liked ? 1 : -1
+/* ---------- 点赞：真实写入当前学校已发布内容的治理点赞表 ---------- */
+async function toggleLike(p: any) {
+  if (!p || !p.id || pendingLike.value[p.id]) return
+  const on = !p.liked
+  pendingLike.value = { ...pendingLike.value, [p.id]: true }
+  try {
+    const res = await apiPost<any>('/v1/bff/student/community/like', { postId: p.id, on: on }, newIdempotencyKey('student-like'))
+    p.liked = !!(res.data && res.data.liked)
+    p.likes = Number((res.data && res.data.likes) !== undefined ? res.data.likes : p.likes)
+  } catch (e) {
+    ui.toast((e as ApiException).userMessage || '点赞没能完成，请稍后重试。', 'bad')
+  } finally {
+    pendingLike.value = { ...pendingLike.value, [p.id]: false }
+  }
 }
 
 const detailSource = ref<any>(null)
@@ -72,11 +81,12 @@ function onReported(payload: { postId: string; reason: string }) {
 /* ---------- 收藏 / 加入小组：写接口持久化到 mockDb，刷新后保留 ---------- */
 const pendingSave = ref<Record<string, boolean>>({})
 const pendingJoin = ref<Record<string, boolean>>({})
+const pendingLike = ref<Record<string, boolean>>({})
 async function toggleSave(p: any) {
   if (!p || !p.id || pendingSave.value[p.id]) return
   pendingSave.value = { ...pendingSave.value, [p.id]: true }
   try {
-    const res = await apiPost<any>('/v1/student/community/save', { postId: p.id }, newIdempotencyKey('student-save'))
+    const res = await apiPost<any>('/v1/bff/student/community/save', { postId: p.id }, newIdempotencyKey('student-save'))
     const saved = res.data && typeof res.data.saved === 'boolean' ? res.data.saved : !p.saved
     p.saved = saved
     ui.toast(saved ? '已收藏' : '已取消收藏')
@@ -95,7 +105,7 @@ async function join(g: any) {
   if (!g || !g.id || pendingJoin.value[g.id]) return
   pendingJoin.value = { ...pendingJoin.value, [g.id]: true }
   try {
-    const res = await apiPost<any>('/v1/student/community/groups/join', { groupId: g.id }, newIdempotencyKey('student-group-join'))
+    const res = await apiPost<any>('/v1/bff/student/community/groups/join', { groupId: g.id }, newIdempotencyKey('student-group-join'))
     const joined = res.data && typeof res.data.joined === 'boolean' ? res.data.joined : !g.joined
     g.joined = joined
     ui.toast(joined ? '已加入「' + g.name + '」' : '已退出「' + g.name + '」')
@@ -145,7 +155,7 @@ async function submit() {
   const payload = { title: postTitle.value.trim(), body: postText.value.trim(), cat: postCat.value, tags: tags }
   const key = newIdempotencyKey('student-community-post')
   try {
-    const res = await apiPost<any>('/v1/student/community/posts', payload, key)
+    const res = await apiPost<any>('/v1/bff/student/community/posts', payload, key)
     const post = res.data && res.data.post ? res.data.post : null
     if (post && data.value) {
       data.value = {
@@ -158,7 +168,7 @@ async function submit() {
     postTitle.value = ''
     postText.value = ''
     postTags.value = ''
-    ui.toast('已发布，并保存在本机')
+    ui.toast('动态已提交')
   } catch (e) {
     formError.value = (e as ApiException).userMessage || '动态没能发布，请稍后重试。'
   } finally {
@@ -207,7 +217,7 @@ defineOptions({ name: 'student-community-CommunityView' })
                 <span v-for="t in p.tags" :key="t" class="tag tag-outline"># {{ t }}</span>
               </div>
               <div class="row" style="gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-line)">
-                <button class="btn-ico" type="button" :aria-label="p.liked ? '取消点赞' : '点赞'" :aria-pressed="!!p.liked" :style="p.liked ? 'color: var(--color-accent-600)' : ''" @click="toggleLike(p)">
+                <button class="btn-ico" type="button" :disabled="!!pendingLike[p.id]" :aria-busy="!!pendingLike[p.id]" :aria-label="p.liked ? '取消点赞' : '点赞'" :aria-pressed="!!p.liked" :style="p.liked ? 'color: var(--color-accent-600)' : ''" @click="toggleLike(p)">
                   <Icon name="thumb" :size="16" />
                 </button>
                 <span class="hint num">{{ p.likes }}</span>
@@ -346,7 +356,7 @@ defineOptions({ name: 'student-community-CommunityView' })
         </div>
       </div>
       <AlertBar v-if="formError" tone="bad" title="动态没能发布">{{ formError }}</AlertBar>
-      <p class="hint">发布后会立即出现在动态列表里，并保存在本机。</p>
+          <p class="hint">当前社区服务尚未接入时不会发布或保存；接入后以后端结果为准。</p>
       <template #foot>
         <button class="btn" type="button" :disabled="submitting" @click="closeForm">取消</button>
         <button class="btn btn-primary" type="button" :disabled="submitting" :aria-busy="submitting" @click="submit">

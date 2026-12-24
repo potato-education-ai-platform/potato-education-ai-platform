@@ -30,14 +30,11 @@ const childName = computed(function () { return session.child ? mergeChildProfil
 
 // 时间范围 + 当前孩子都是取数参数：切换后重新取数，切换中保留旧内容
 const range = ref('term')
-const rangeOptions = [
-  { key: 'week', label: '本周' },
-  { key: 'month', label: '本月' },
-  { key: 'term', label: '本学期' }
-]
+// 当前 BFF 只提供累计口径，不能把累计数字显示成周/月结论。
+const rangeOptions = [{ key: 'term', label: '累计（当前仅支持）' }]
 // 取数参数用普通对象：useAsync 会把它原样传给接口（Ref 参数不会被解包）
 const params = { childId: currentChildId.value, range: range.value }
-const { data, loading, error, reload } = useAsync<any>('/v1/parent/report', params)
+const { data, loading, error, reload } = useAsync<any>('/v1/bff/parent/report', params)
 
 // 切换「当前孩子」或时间范围后重新取数
 watch(function () { return currentChildId.value + ':' + range.value }, function () {
@@ -80,7 +77,7 @@ function exportReport() {
     return { name: b.label, score: b.text !== undefined && b.text !== null ? String(b.text) : String(b.value) }
   })
   const sections = [
-    { title: 'AI 家长伴学建议', lines: [adviceText.value].filter(Boolean) },
+    { title: '家长伴学建议（暂无个性化生成）', lines: [adviceText.value].filter(Boolean) },
     {
       title: '近期测评',
       lines: (Array.isArray(d.exams) ? d.exams : []).map(function (e: any) {
@@ -134,7 +131,7 @@ async function loadExams() {
     return
   }
   try {
-    const res = await apiGet<any>('/v1/parent/report', { childId: currentChildId.value, range: examsRange.value })
+    const res = await apiGet<any>('/v1/bff/parent/report', { childId: currentChildId.value, range: examsRange.value })
     if (seq !== examsSeq) return
     examsList.value = (res.data && !res.data.empty && res.data.exams) || []
   } catch (e: any) {
@@ -273,11 +270,11 @@ defineOptions({ name: 'parent-report-ReportView' })
           </div>
         </div>
 
-        <!-- AI 家长伴学建议 -->
+        <!-- 家长伴学建议（当前BFF不生成个性化建议） -->
         <div class="card card-tint">
           <div class="card-head">
             <Icon name="sparkles" :size="18" style="color: var(--color-accent)" />
-            <h3>AI 家长伴学建议</h3>
+            <h3>家长伴学建议（暂无个性化生成）</h3>
             <span v-if="aiUnavailable" class="tag tag-outline" style="margin-left: auto">模板建议</span>
           </div>
           <div class="card-body">

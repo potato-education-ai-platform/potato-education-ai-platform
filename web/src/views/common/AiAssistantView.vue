@@ -11,6 +11,7 @@ import AlertBar from '@/components/common/AlertBar.vue'
 import Modal from '@/components/common/Modal.vue'
 import Icon from '@/components/common/Icon.vue'
 import AiAvatar from '@/components/art/AiAvatar.vue'
+import AdminAiConfigPanel from '@/views/admin/AdminAiConfigPanel.vue'
 
 // 教师 / 家长 / 管理端共用同一套 AI 助手界面：按当前登录角色（路由屏定义的 role 优先）取数
 const route = useRoute()
@@ -162,6 +163,8 @@ defineOptions({ name: 'common-ai-AiAssistantView' })
 <template>
   <div>
     <PageHeader :title="data ? data.title : 'AI 助手'" :subtitle="data ? data.subtitle : ''" hero hero-theme="data" />
+
+    <AdminAiConfigPanel v-if="role === 'admin'" />
 
     <div v-if="loading" class="card"><div class="card-body"><div class="skeleton" style="height: 260px" /></div></div>
 
