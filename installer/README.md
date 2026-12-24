@@ -62,7 +62,7 @@ cd web; npm ci; cd ..
 - 升级同前：下载新版本 MSI 安装；`%LOCALAPPDATA%\EduPotatoData` 数据和 `config/application-demo.yml` 保留
 - 若升级遇到问题，可先运行安装目录 `scripts\stop-demo.ps1` 停止当前进程再安装
 
-## 验收记录（2026-12-22）
+## 历史验收记录（v0.1.0，2026-12-22）
 
 - 本地构建 MSI：约 100MB，SHA256 记录在输出 `.sha256`
 - 非管理员账户静默安装：成功（exit 0）
@@ -72,3 +72,12 @@ cd web; npm ci; cd ..
 - GitHub `v0.1.0` Release（`https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0`）由 Actions 自动产出成功；实际下载 MSI（104,717,293 bytes）与 `.sha256` 后校验一致：`2e35a5d500d8a22d23f80aeab2e247c6b24fd5587c12193d25ed3ffe8f485928`
 - 用 GitHub 下载的 MSI 做全新安装：exit 0；首次 bootstrap 生成 MySQL 数据与随机凭据；快捷方式启动后健康、首页及管理员/教师/学生/家长四端登录均通过；卸载 exit0，快捷方式/程序/进程清理干净、数据保留
 - GitHub Actions 运行：分支手动触发 `51104373225` success（只上传 artifact）；标签 `v0.1.0` 触发 `51105593651` success（上传 artifact 并创建 Release）。首次标签运行因 Oracle 下载拒绝失败，已改为发布并校验固定 MySQL 运行时资产 `runtime-mysql-9.7.0`（56.3MB，SHA256 `4b7e504a069b1760a96b332e84afab386f1c90c7e56840aef74d8cf82295a080`）
+
+## 验收记录（v0.1.1，2026-12-24）
+
+- 发布提交：`feat/backend-mvp` 的 `93abb2bc5e6be90fd7d6c5ca70bdca7355dbb2e0`，标签 `v0.1.1`（annotated）；整合最新前端逐题文字作答提交 `a2be73b` 与后端提交 `28d3e84`。
+- 本地完整构建（前后端测试均运行）：前端 typecheck 通过，单测 **281/281**（221 mock + 60 real）；后端 `mvn test` **48/48**；使用 Release `runtime-mysql-9.7.0`（SHA256 `4b7e504a069b1760a96b332e84afab386f1c90c7e56840aef74d8cf82295a080`）生成约 100MB MSI，JAR Manifest `Implementation-Version: 0.1.1`。
+- 本地 MSI 真实安装：`msiexec` exit 0；安装为每用户 `EduPotato Demo 0.1.1`；安装内置脚本调用 bootstrap 成功检查/迁移既有 `%LOCALAPPDATA%\EduPotatoData`。以安装目录内 JRE/JAR/MySQL/脚本在隔离数据目录首次启动，18080/33306 health UP；内置前端 `index-Dl1elCus.js`、favicon 200；学生首次改密后读取到《一次函数巩固练习（演示）》2 题，逐题提交、回执、撤回均成功。卸载 exit 0，安装目录移除、用户数据保留。
+- GitHub Actions：`Release Windows MSI` 运行 `51498140107`（tag `v0.1.1`）**success**；自动运行前后端测试、构建并上传 MSI/`.sha256`、创建正式 Release。
+- 正式 Release：<https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.1>；资产 `EduPotato-Demo-Setup-0.1.1-x64.msi`（**104,745,965 bytes**）与 `.sha256`。重新从 GitHub Release 下载后校验一致：`65b1ff85858dcd0b6307bf4be10f531e965f180a8010377e50a2b517c7bf296c`。
+- 说明：当前安装包仍未做 Authenticode 代码签名；学校实验室内演示可忽略 SmartScreen 提示，正式对外分发前再签名。前端 E2E 在本地 Windows Edge 运行 `report-fixes` 56/56、`homework-flow` 70/70 通过，`cleanup` 为 57/59（单词本两个检查在该测试序列中失败，孤立浏览器复现添加与持久化成功，记为非阻断测试时序问题）。

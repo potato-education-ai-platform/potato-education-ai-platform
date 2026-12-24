@@ -6,7 +6,7 @@
 
 - 默认分支 `main`：前端交付与下载说明
 - 完整后端、BFF、数据库迁移、MSI 打包源码与发布工作流：[`feat/backend-mvp`](https://github.com/potato-education-ai-platform/potato-education-ai-platform/tree/feat/backend-mvp)
-- 当前发布：[EduPotato Demo v0.1.0](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.0)
+- 当前发布：[EduPotato Demo v0.1.1](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/tag/v0.1.1)
 - 在线预览：[马铃薯教育 AI 学习平台预览站](https://8qoycna4v1hf3.space.mcode.cn/)
 
 ## Windows 单机演示版下载安装教程
@@ -16,9 +16,9 @@
 ### 1. 下载
 
 1. 打开 [GitHub Releases](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases)。
-2. 在最新正式版（当前为 `EduPotato Demo v0.1.0`）的 **Assets** 中下载：
-   - [EduPotato-Demo-Setup-0.1.0-x64.msi](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.0/EduPotato-Demo-Setup-0.1.0-x64.msi)（约 100MB）
-   - [EduPotato-Demo-Setup-0.1.0-x64.msi.sha256](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.0/EduPotato-Demo-Setup-0.1.0-x64.msi.sha256)（推荐一并下载）
+2. 在最新正式版（当前为 `EduPotato Demo v0.1.1`）的 **Assets** 中下载：
+   - [EduPotato-Demo-Setup-0.1.1-x64.msi](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.1/EduPotato-Demo-Setup-0.1.1-x64.msi)（约 100MB）
+   - [EduPotato-Demo-Setup-0.1.1-x64.msi.sha256](https://github.com/potato-education-ai-platform/potato-education-ai-platform/releases/download/v0.1.1/EduPotato-Demo-Setup-0.1.1-x64.msi.sha256)（推荐一并下载）
 3. Releases 中的 `Runtime dependency: MySQL 9.7.0 ...` 是构建用预发布依赖，普通用户不需要下载。
 
 ### 2. 校验（推荐）
@@ -26,20 +26,20 @@
 在 PowerShell 中运行：
 
 ```powershell
-Get-FileHash "$env:USERPROFILE\Downloads\EduPotato-Demo-Setup-0.1.0-x64.msi" -Algorithm SHA256
+Get-FileHash "$env:USERPROFILE\Downloads\EduPotato-Demo-Setup-0.1.1-x64.msi" -Algorithm SHA256
 ```
 
-将输出 Hash 与 `.sha256` 文件中第一段比较。`v0.1.0` 应为：
+将输出 Hash 与 `.sha256` 文件中第一段比较。`v0.1.1` 应为：
 
 ```text
-2e35a5d500d8a22d23f80aeab2e247c6b24fd5587c12193d25ed3ffe8f485928
+65b1ff85858dcd0b6307bf4be10f531e965f180a8010377e50a2b517c7bf296c
 ```
 
 不一致时不要安装，请重新从 Release 下载。
 
 ### 3. 安装
 
-1. 双击 `EduPotato-Demo-Setup-0.1.0-x64.msi`，等待安装完成；这是每用户安装，不需要管理员权限。
+1. 双击 `EduPotato-Demo-Setup-0.1.1-x64.msi`，等待安装完成；这是每用户安装，不需要管理员权限。
 2. 安装包当前未做代码签名。若 SmartScreen 提示“Windows 已保护你的电脑”，确认来源并完成 SHA256 校验后，选择“更多信息 → 仍要运行”。
 3. 安装会创建开始菜单和桌面快捷方式 **EduPotato Demo**，默认安装目录为 `%LOCALAPPDATA%\Programs\EduPotato`。
 
@@ -111,18 +111,18 @@ npm run build:prod
 在功能分支、满足 Node.js 20+、JDK 17、Maven 和本机 MySQL 9.7 运行时的 Windows 环境执行：
 
 ```powershell
-.\installer\build-msi.ps1 -Version 0.1.0
+.\installer\build-msi.ps1 -Version 0.1.1
 ```
 
-脚本会运行前后端测试、构建同源前端与后端 JAR、生成 JRE、裁剪 MySQL 运行时并输出 `installer/out/EduPotato-Demo-Setup-0.1.0-x64.msi` 和 `.sha256`。WiX 会自动下载；其他 MySQL 路径可用 `-MysqlBase` 指定。后端测试需要本机 MySQL 测试库，详见后端文档。
+脚本会运行前后端测试、构建同源前端与后端 JAR、生成 JRE、裁剪 MySQL 运行时并输出 `installer/out/EduPotato-Demo-Setup-0.1.1-x64.msi` 和 `.sha256`。WiX 会自动下载；其他 MySQL 路径可用 `-MysqlBase` 指定。后端测试需要本机 MySQL 测试库，详见后端文档。
 
 ### 发布版本
 
-推送形如 `v0.1.1` 的标签即可触发 GitHub Actions，自动测试、构建 MSI 并创建 GitHub Release：
+发布下一个版本时，推送形如 `v0.1.2` 的新标签即可触发 GitHub Actions，自动测试、构建 MSI 并创建 GitHub Release：
 
 ```powershell
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 也可以在 Actions 中手动运行 `Release Windows MSI`（只上传构建产物，不创建 Release）。完整发布与验收信息见 [installer/README.md](https://github.com/potato-education-ai-platform/potato-education-ai-platform/blob/feat/backend-mvp/installer/README.md)。
