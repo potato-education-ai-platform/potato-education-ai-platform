@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'MSI 版本（x.y.z，不手动建正式 Release）'
+        description: '发布版本（x.y.z 或 x.y.z.字母后缀如 0.1.1.a；不手动建正式 Release）'
         required: true
         default: '0.1.0'
 
@@ -68,7 +68,7 @@ jobs:
         run: |
           $ref = "${{ github.ref }}"
           $version = if ($ref.StartsWith('refs/tags/v')) { "${{ github.ref_name }}".TrimStart('v') } else { "${{ inputs.version }}" }
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version '$version'. Use vMAJOR.MINOR.PATCH." }
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:\.[a-z][a-z0-9]*)?$') { throw "Invalid release version '$version'. Use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH.label (e.g. v0.1.1.a)." }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           & ./installer/build-msi.ps1 -Version $version -MysqlBase $env:MYSQL_BASE

@@ -21,6 +21,12 @@
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/potato-education-ai-platform/potato-education-ai-platform" />
     <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPPRODUCTICON" Value="EduPotato.ico" />
+    <Property Id="ARPCOMMENTS" Value="EduPotato Demo：单机演示版；安装目录可选择当前用户可写位置，用户数据保留在 %LOCALAPPDATA%\EduPotatoData。" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Icon Id="EduPotato.ico" SourceFile="$(var.StageDir)\edupotato.ico" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.StageDir)\license.rtf" />
+    <UIRef Id="WixUI_InstallDir" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
@@ -45,6 +51,9 @@
         <File Id="ReadmeFile" Name="README.txt" Source="$(var.StageDir)\README.txt" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       </Component>
+      <Component Id="AppIconComponent" Guid="A8E358D4-626F-4B2B-9F0B-78D5D3BC2F13" Win64="yes">
+        <File Id="AppIconFile" Name="edupotato.ico" Source="$(var.StageDir)\edupotato.ico" KeyPath="yes" />
+      </Component>
       <Component Id="ShortcutsComponent" Guid="38624693-154F-40BA-94AD-EDCDA00E3195" Win64="yes">
         <RegistryValue Root="HKCU" Key="Software\EduPotato" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
         <Shortcut Id="StartMenuShortcut"
@@ -53,14 +62,18 @@
                   Description="Start EduPotato single-machine demo"
                   Target="[SystemFolder]wscript.exe"
                   Arguments="&quot;[INSTALLFOLDER]scripts\start-demo.vbs&quot;"
-                  WorkingDirectory="INSTALLFOLDER" />
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="EduPotato.ico"
+                  IconIndex="0" />
         <Shortcut Id="DesktopShortcut"
                   Directory="DesktopFolder"
                   Name="EduPotato Demo"
                   Description="Start EduPotato single-machine demo"
                   Target="[SystemFolder]wscript.exe"
                   Arguments="&quot;[INSTALLFOLDER]scripts\start-demo.vbs&quot;"
-                  WorkingDirectory="INSTALLFOLDER" />
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="EduPotato.ico"
+                  IconIndex="0" />
         <RemoveFolder Id="RemoveProgramMenuDir" Directory="ProgramMenuDir" On="uninstall" />
       </Component>
     </DirectoryRef>
@@ -79,6 +92,7 @@
       <ComponentGroupRef Id="RuntimeFiles" />
       <ComponentGroupRef Id="MysqlFiles" />
       <ComponentRef Id="ReadmeComponent" />
+      <ComponentRef Id="AppIconComponent" />
       <ComponentRef Id="ScriptsComponent" />
       <ComponentRef Id="ShortcutsComponent" />
     </Feature>

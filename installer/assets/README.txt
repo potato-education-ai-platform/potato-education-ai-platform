@@ -1,5 +1,14 @@
-EduPotato 单机演示版
-====================
+EduPotato 单机演示版 v{{VERSION}}
+=================================
+
+本版（v{{VERSION}}）安装与图标说明：
+- 安装向导可选择程序安装目录；默认仍为 %LOCALAPPDATA%\Programs\EduPotato。
+- 安装包保持每用户、免管理员权限。请选择当前用户有写入权限的目录；不要选择
+  C:\Program Files、C:\Windows 等受保护位置，否则安装会因权限不足失败并回滚。
+- 程序安装位置与用户数据相互独立：无论安装到哪里，数据仍固定保存在
+  %LOCALAPPDATA%\EduPotatoData，升级或卸载不会随程序目录移动或删除。
+- 安装包/卸载项、开始菜单与桌面快捷方式、浏览器标签页以及安装目录内的
+  edupotato.ico 均使用本版提供的马铃薯教育品牌图标。
 
 启动：开始菜单或桌面上的 “EduPotato Demo” 快捷方式。
 停止：关闭浏览器不会停止本机服务；可在 Windows 任务管理器结束 EduPotato 的 java / mysqld 进程，

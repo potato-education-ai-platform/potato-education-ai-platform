@@ -12,9 +12,11 @@ $serverDir = Join-Path $repo 'server'
 $workDir = Join-Path $repo '.tmp-build\msi'
 $outDir = Join-Path $PSScriptRoot 'out'
 
-if ($Version -notmatch '^\d+\.\d+\.\d+$') {
-    throw "MSI Version 必须是 x.y.z 数字格式（收到 '$Version'）。"
+if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:\.([a-z][a-z0-9]*))?$') {
+    throw "Version 必须是 x.y.z 或带字母后缀的 x.y.z.标签（如 0.1.1.a；收到 '$Version'）。"
 }
+# Windows Installer 的 ProductVersion 仅接受三段纯数字；发布标签/文件名/JAR 可使用字母后缀。
+$msiVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
 if (-not $MysqlBase) {
     $MysqlBase = $env:MYSQL_BASE
     if (-not $MysqlBase) { $MysqlBase = 'C:\Program Files\MySQL\MySQL Server 9.7' }
@@ -99,7 +101,12 @@ foreach ($d in 'app', 'mysql\bin', 'mysql\lib', 'scripts') {
     New-Item -ItemType Directory -Force -Path (Join-Path $stage $d) | Out-Null
 }
 Copy-Item -LiteralPath $jar -Destination (Join-Path $stage 'app\edu-potato-server.jar') -Force
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'assets\README.txt') -Destination (Join-Path $stage 'README.txt') -Force
+$readmeText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'assets\README.txt'), [Text.Encoding]::UTF8).Replace('{{VERSION}}', $Version)
+[IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readmeText, [Text.UTF8Encoding]::new($true))
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'assets\license.rtf') -Destination (Join-Path $stage 'license.rtf') -Force
+$iconSource = Join-Path $PSScriptRoot 'assets\edupotato.ico'
+if (-not (Test-Path -LiteralPath $iconSource)) { throw "找不到安装包/快捷方式图标：$iconSource" }
+Copy-Item -LiteralPath $iconSource -Destination (Join-Path $stage 'edupotato.ico') -Force
 foreach ($f in 'bootstrap.ps1', 'start-demo.ps1', 'stop-demo.ps1', 'start-demo.vbs') {
     if ($f.EndsWith('.vbs')) {
         # VBScript rejects a UTF-8 BOM (800A0408); this launcher is ASCII-only.
@@ -148,9 +155,12 @@ Invoke-Heat (Join-Path $stage 'mysql') 'MYSQLDIR' 'MysqlFiles' (Join-Path $workD
 # 5) Compile + link MSI.
 Push-Location $workDir
 try {
-    & $candle -nologo -arch x64 "-dVersion=$Version" "-dStageDir=$stage" `
+    $wixUiExt = Join-Path $WixBin 'WixUIExtension.dll'
+    if (-not (Test-Path -LiteralPath $wixUiExt)) { throw "WiX UI 扩展缺失：$wixUiExt" }
+    & $candle -nologo -arch x64 "-dVersion=$msiVersion" "-dStageDir=$stage" `
         "-dAppDir=$(Join-Path $stage 'app')" "-dRuntimeDir=$(Join-Path $stage 'runtime')" `
         "-dMysqlDir=$(Join-Path $stage 'mysql')" `
+        -ext $wixUiExt `
         (Join-Path $PSScriptRoot 'EduPotato.wxs') (Join-Path $workDir 'AppFiles.wxs') `
         (Join-Path $workDir 'RuntimeFiles.wxs') (Join-Path $workDir 'MysqlFiles.wxs') `
         -out (Join-Path $objDir '\')
@@ -158,7 +168,7 @@ try {
     $wixobjs = Get-ChildItem -LiteralPath $objDir -Filter '*.wixobj' | ForEach-Object { $_.FullName }
     $msiName = "EduPotato-Demo-Setup-$Version-x64.msi"
     $msiPath = Join-Path $outDir $msiName
-    & $light -nologo -sice:ICE38 -sice:ICE64 -sice:ICE50 -out $msiPath @wixobjs
+    & $light -nologo -ext $wixUiExt -cultures:zh-cn -sice:ICE38 -sice:ICE64 -sice:ICE50 -out $msiPath @wixobjs
     if ($LASTEXITCODE -ne 0) { throw 'light 链接 MSI 失败。' }
     $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $hashLine = "$hash  $msiName"
