@@ -234,6 +234,11 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(get("/v1/bff/student/home").cookie(access))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("首次登录必须先修改初始密码"));
+        // 首次改密页面依赖懒加载 JS/CSS；登录 Cookie 不能导致这些静态资源被 403 拦截。
+        mockMvc.perform(get("/assets/AccountSetupView-probe.js").cookie(access))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/assets/AccountSetupView-probe.css").cookie(access))
+                .andExpect(status().isNotFound());
 
         mockMvc.perform(post("/v1/auth/first-password").cookie(access)
                         .contentType(MediaType.APPLICATION_JSON)

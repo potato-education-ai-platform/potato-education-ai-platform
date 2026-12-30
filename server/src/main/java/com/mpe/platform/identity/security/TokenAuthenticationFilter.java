@@ -26,6 +26,8 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> PASSWORD_CHANGE_ALLOWED_PATHS = Set.of(
             "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/me",
             "/v1/auth/account", "/v1/auth/first-password", "/v1/bff/me/context");
+    private static final Set<String> PUBLIC_RESOURCE_PATHS = Set.of(
+            "/", "/index.html", "/favicon.ico", "/favicon.svg", "/robots.txt");
     private final AuthService authService;
     private final ObjectMapper objectMapper;
 
@@ -54,7 +56,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof AuthPrincipal principal
                 && principal.mustChangePassword()
-                && !PASSWORD_CHANGE_ALLOWED_PATHS.contains(request.getRequestURI())
+                && !isAllowedWhilePasswordChangeRequired(request)
                 && !"OPTIONS".equalsIgnoreCase(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setCharacterEncoding("UTF-8");
@@ -64,6 +66,16 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private static boolean isAllowedWhilePasswordChangeRequired(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if (PASSWORD_CHANGE_ALLOWED_PATHS.contains(path)) {
+            return true;
+        }
+        // 首次改密页面本身是懒加载分块；浏览器会携带登录 Cookie 请求其 JS/CSS。
+        return "GET".equalsIgnoreCase(request.getMethod())
+                && (PUBLIC_RESOURCE_PATHS.contains(path) || path.startsWith("/assets/"));
     }
 
     private boolean authenticate(String token) {
