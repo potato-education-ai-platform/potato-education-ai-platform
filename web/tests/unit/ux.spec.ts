@@ -448,7 +448,13 @@ describe('D-09 favicon 静态资源与 index.html', function () {
     const installerIcon = path.resolve(webRoot, '..', 'installer', 'assets', 'edupotato.ico')
     expect(fs.existsSync(installerIcon)).toBe(true)
     expect(fs.readFileSync(installerIcon).equals(ico)).toBe(true)
-    // SHA256 锁定提供的品牌图标，避免后续构建误用旧默认图标。
-    expect(crypto.createHash('sha256').update(ico).digest('hex')).toBe('db1bfe9185329e43675a0dcbdb5e9d03b8d563168e10bdab12ba3e656eb7ee61')
+    // SHA256 锁定已修复的品牌图标，避免后续构建误用旧默认图标或含重复 256 帧的旧文件。
+    expect(crypto.createHash('sha256').update(ico).digest('hex')).toBe('2e539f67cbaf552a39dfd6c3e36565bfd811f8f593b73062f22eaa1e2ef56701')
+    const count = ico.readUInt16LE(4)
+    const sizes = Array.from({ length: count }, function (_, i) {
+      const o = 6 + i * 16
+      return (ico[o] || 256) + 'x' + (ico[o + 1] || 256)
+    }).sort()
+    expect(sizes).toEqual(['16x16', '24x24', '256x256', '32x32', '64x64'])
   })
 })

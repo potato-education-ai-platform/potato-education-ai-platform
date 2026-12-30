@@ -26,6 +26,8 @@
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Icon Id="EduPotato.ico" SourceFile="$(var.StageDir)\edupotato.ico" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.StageDir)\license.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.StageDir)\wixui-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.StageDir)\wixui-dialog.bmp" />
     <UIRef Id="WixUI_InstallDir" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">

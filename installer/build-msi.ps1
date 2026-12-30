@@ -104,6 +104,11 @@ Copy-Item -LiteralPath $jar -Destination (Join-Path $stage 'app\edu-potato-serve
 $readmeText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'assets\README.txt'), [Text.Encoding]::UTF8).Replace('{{VERSION}}', $Version)
 [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readmeText, [Text.UTF8Encoding]::new($true))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'assets\license.rtf') -Destination (Join-Path $stage 'license.rtf') -Force
+foreach ($bmp in 'wixui-dialog.bmp', 'wixui-banner.bmp') {
+    $bmpSource = Join-Path $PSScriptRoot "assets\$bmp"
+    if (-not (Test-Path -LiteralPath $bmpSource)) { throw "找不到安装向导位图：$bmpSource" }
+    Copy-Item -LiteralPath $bmpSource -Destination (Join-Path $stage $bmp) -Force
+}
 $iconSource = Join-Path $PSScriptRoot 'assets\edupotato.ico'
 if (-not (Test-Path -LiteralPath $iconSource)) { throw "找不到安装包/快捷方式图标：$iconSource" }
 Copy-Item -LiteralPath $iconSource -Destination (Join-Path $stage 'edupotato.ico') -Force
