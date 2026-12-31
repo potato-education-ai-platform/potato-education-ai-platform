@@ -702,4 +702,25 @@ describe('R2 学生作业列表（HomeworkView）', function () {
     expect(blank.wrapper.text()).toContain('太棒了，作业都完成啦')
     expect(blank.wrapper.text()).not.toContain('NaN')
   })
+
+  it('跨年截止：优先使用精确 deadlineAt，忽略旧缓存中的错误日期并保持可提交', async function () {
+    const id = 'cross-year'
+    const stale = new Date(2026, 0, 6, 14, 38).getTime()
+    localStorage.setItem('mpe-hw-due-' + id, String(stale))
+    const data = baseData({
+      todo: [todoItem({
+        id: id,
+        deadline: '01-06 14:38',
+        deadlineAt: '2099-01-06T06:38:00Z',
+        countdown: 2000000000,
+        urgent: false
+      })]
+    })
+    const { wrapper } = await mountList(data)
+    expect(wrapper.text()).toContain('倒计时')
+    expect(wrapper.text()).not.toContain('已截止')
+    expect(wrapper.find('.hw-go').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+    localStorage.removeItem('mpe-hw-due-' + id)
+  })
 })

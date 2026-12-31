@@ -719,6 +719,7 @@ public class StudentBffService {
             item.put("subjectKey", subjectKey);
             item.put("publish", publish);
             item.put("deadline", deadline);
+            item.put("deadlineAt", hw.dueAt() == null ? "" : hw.dueAt().toString());
             long countdown = hw.dueAt() != null && hw.dueAt().isAfter(now)
                     ? java.time.Duration.between(now, hw.dueAt()).getSeconds() : 0L;
             item.put("countdown", countdown);

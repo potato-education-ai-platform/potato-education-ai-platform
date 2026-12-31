@@ -241,7 +241,13 @@ function parseTimedDeadline(text: string, base: Date): number | null {
     const hh = Number(m[3])
     const mm = Number(m[4])
     if (hh > 23 || mm > 59) return null
-    const ts = new Date(base.getFullYear(), Number(m[1]) - 1, Number(m[2]), hh, mm, 0, 0).getTime()
+    const year = base.getFullYear()
+    let ts = new Date(year, Number(m[1]) - 1, Number(m[2]), hh, mm, 0, 0).getTime()
+    // 无年份的展示文案跨年时（例如 12 月看到 01-06）应指向下一年，而不是今年年初。
+    const sixMonths = 183 * 24 * 60 * 60 * 1000
+    if (ts < base.getTime() - sixMonths) {
+      ts = new Date(year + 1, Number(m[1]) - 1, Number(m[2]), hh, mm, 0, 0).getTime()
+    }
     return ts
   }
   return null
@@ -251,9 +257,13 @@ function expiryOf(h: any): number {
   const hit = expiryCache.get(id)
   if (hit !== undefined) return hit
   let ts = NaN
+  const exact = Date.parse(String(h.deadlineAt || ''))
+  if (Number.isFinite(exact)) ts = exact
   try {
-    const raw = Number(localStorage.getItem(DUE_KEY_PREFIX + id))
-    if (Number.isFinite(raw) && raw > 0 && raw > Date.now() - DUE_STALE_MS) ts = raw
+    if (!Number.isFinite(ts)) {
+      const raw = Number(localStorage.getItem(DUE_KEY_PREFIX + id))
+      if (Number.isFinite(raw) && raw > 0 && raw > Date.now() - DUE_STALE_MS) ts = raw
+    }
   } catch (e) { /* 隐私模式忽略 */ }
   if (!Number.isFinite(ts)) {
     const parsed = parseTimedDeadline(String(h.deadline || ''), new Date())

@@ -252,6 +252,7 @@ class StudentBffIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.todo[0].subject").value("数学"))
                 .andExpect(jsonPath("$.data.todo[0].subjectKey").value("math"))
                 .andExpect(jsonPath("$.data.todo[0].deadline").isNotEmpty())
+                .andExpect(jsonPath("$.data.todo[0].deadlineAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.todo[0].questions").isArray())
                 .andExpect(jsonPath("$.data.submitted").isEmpty())
                 .andExpect(jsonPath("$.data.graded").isEmpty())
